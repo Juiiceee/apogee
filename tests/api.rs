@@ -1,0 +1,520 @@
+//! Tests d'intégration de l'API, sur une base temporaire et avec un Claude simulé.
+
+use std::sync::{Arc, Mutex};
+
+use apogee::ai::{AiError, AiFuture, AiRequest, ClaudeRunner};
+use apogee::api::{self, AppState};
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+/// Claude simulé : renvoie une réponse fixée et garde les prompts reçus.
+struct FakeClaude {
+    reply: Mutex<Result<String, String>>,
+    prompts: Mutex<Vec<(String, Option<&'static str>)>>,
+}
+
+impl ClaudeRunner for FakeClaude {
+    fn run(&self, req: AiRequest) -> AiFuture {
+        self.prompts.lock().expect("verrou").push((req.prompt, req.tools));
+        let reply = self.reply.lock().expect("verrou").clone();
+        Box::pin(async move { reply.map_err(AiError::Failed) })
+    }
+}
+
+struct App {
+    router: Router,
+    claude: Arc<FakeClaude>,
+    dir: tempfile::TempDir,
+}
+
+fn app() -> App {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let claude = Arc::new(FakeClaude {
+        reply: Mutex::new(Ok(String::new())),
+        prompts: Mutex::default(),
+    });
+    let state = AppState::open(dir.path().to_path_buf(), claude.clone()).expect("ouverture");
+    App {
+        router: api::router(state),
+        claude,
+        dir,
+    }
+}
+
+struct Resp {
+    status: StatusCode,
+    content_type: String,
+    cache: String,
+    body: Vec<u8>,
+}
+
+impl Resp {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).expect("réponse JSON")
+    }
+}
+
+impl App {
+    async fn send(&self, method: &str, path: &str, body: Option<Value>) -> Resp {
+        let mut req = Request::builder().method(method).uri(path);
+        let body = match body {
+            Some(b) => {
+                req = req.header(header::CONTENT_TYPE, "application/json");
+                Body::from(b.to_string())
+            }
+            None => Body::empty(),
+        };
+        let resp = self
+            .router
+            .clone()
+            .oneshot(req.body(body).expect("requête"))
+            .await
+            .expect("réponse");
+        let h = |k| {
+            resp.headers()
+                .get(k)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let (content_type, cache) = (h(header::CONTENT_TYPE), h(header::CACHE_CONTROL));
+        let status = resp.status();
+        let body = resp.into_body().collect().await.expect("corps").to_bytes().to_vec();
+        Resp {
+            status,
+            content_type,
+            cache,
+            body,
+        }
+    }
+
+    async fn ok(&self, method: &str, path: &str, body: Value) -> Value {
+        let r = self.send(method, path, Some(body)).await;
+        assert_eq!(
+            r.status,
+            StatusCode::OK,
+            "{method} {path} → {}",
+            String::from_utf8_lossy(&r.body)
+        );
+        r.json()
+    }
+
+    async fn state(&self) -> Value {
+        self.send("GET", "/api/state", None).await.json()
+    }
+
+    fn reply(&self, text: &str) {
+        *self.claude.reply.lock().expect("verrou") = Ok(text.to_owned());
+    }
+}
+
+fn year() -> i64 {
+    apogee::db::current_year()
+}
+
+#[tokio::test]
+async fn fresh_db_has_default_zone_and_empty_cellar() {
+    let a = app();
+    let s = a.state().await;
+    assert_eq!(
+        s["zones"],
+        json!([{"id": 1, "name": "Casier", "kind": "grid", "rows": 4, "cols": 6, "sort": 0}])
+    );
+    assert_eq!(s["wines"], json!([]));
+    assert_eq!(s["year"], json!(year()));
+    let r = a.send("GET", "/api/summary", None).await;
+    assert_eq!(r.content_type, "application/json; charset=utf-8");
+    assert_eq!(r.cache, "no-store");
+    assert_eq!(
+        r.json(),
+        json!({"bottles": 0, "ready": 0, "drink_soon": 0, "value": 0, "drink_soon_names": []})
+    );
+}
+
+#[tokio::test]
+async fn create_wine_normalizes_fields_and_autoplaces() {
+    let a = app();
+    let r = a
+        .ok(
+            "POST",
+            "/api/wines",
+            json!({
+                "producer": "  Domaine A ", "name": "", "color": "orange", "vintage": "2019.7", "price": "12,5",
+                "size_ml": "750", "drink_from": "2024", "drink_until": 2030, "photo": "pas-une-photo.jpg",
+                "unknown": "ignoré", "quantity": "3"
+            }),
+        )
+        .await;
+    assert_eq!(r, json!({"id": 1}));
+    let s = a.state().await;
+    let w = &s["wines"][0];
+    assert_eq!(w["producer"], "Domaine A");
+    assert_eq!(w["name"], Value::Null);
+    assert_eq!(w["color"], "red");
+    assert_eq!(w["vintage"], 2019);
+    assert_eq!(w["price"], 12.5);
+    assert_eq!(w["photo"], Value::Null);
+    assert_eq!(w["garde_source"], "auto");
+    assert_eq!(w["in_cellar"], 3);
+    assert_eq!(w["drunk"], 0);
+    assert_eq!(w["avg_rating"], Value::Null);
+    let places: Vec<(i64, i64)> = s["bottles"]
+        .as_array()
+        .expect("bouteilles")
+        .iter()
+        .map(|b| (b["row"].as_i64().unwrap_or(-1), b["col"].as_i64().unwrap_or(-1)))
+        .collect();
+    assert_eq!(places, vec![(0, 0), (0, 1), (0, 2)]);
+}
+
+#[tokio::test]
+async fn bad_input_gives_400_json() {
+    let a = app();
+    let r = a.send("POST", "/api/wines", Some(json!({"vintage": "abc"}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.json()["error"].is_string());
+    // Rien n'a été écrit (rollback).
+    assert_eq!(a.state().await["wines"], json!([]));
+    let r = a.send("POST", "/api/zones", Some(json!({"rows": 2, "cols": 2}))).await;
+    assert_eq!(
+        (r.status, r.json()),
+        (StatusCode::BAD_REQUEST, json!({"error": "'name'"}))
+    );
+    let r = a.send("POST", "/api/wines/99/bottles", Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn unknown_routes_are_404_json() {
+    let a = app();
+    for (m, p) in [
+        ("GET", "/nope"),
+        ("GET", "/api/wines"),
+        ("PUT", "/api/zones"),
+        ("POST", "/api/wines/1"),
+        ("GET", "/x.html"),
+    ] {
+        let r = a.send(m, p, None).await;
+        assert_eq!(
+            (r.status, r.json()),
+            (StatusCode::NOT_FOUND, json!({"error": "introuvable"})),
+            "{m} {p}"
+        );
+    }
+    let r = a.send("POST", "/api/bottles/5/drink", Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn move_swaps_and_unplaces() {
+    let a = app();
+    a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 2}))
+        .await;
+    // Bouteilles 1 → A1, 2 → A2. On met 1 sur A2 : échange.
+    a.ok("POST", "/api/bottles/1/move", json!({"zone_id": 1, "row": 0, "col": 1}))
+        .await;
+    let b = a.state().await["bottles"].clone();
+    assert_eq!((b[0]["col"].clone(), b[1]["col"].clone()), (json!(1), json!(0)));
+    // Hors grille → 400.
+    let r = a
+        .send(
+            "POST",
+            "/api/bottles/1/move",
+            Some(json!({"zone_id": 1, "row": 4, "col": 0})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.json()),
+        (StatusCode::BAD_REQUEST, json!({"error": "emplacement invalide"}))
+    );
+    // zone_id null → « à ranger ».
+    a.ok("POST", "/api/bottles/1/move", json!({"zone_id": null})).await;
+    assert_eq!(a.state().await["bottles"][0]["zone_id"], Value::Null);
+    // Une bouteille à ranger déplacée sur une place occupée : l'autre va « à ranger ».
+    a.ok("POST", "/api/bottles/1/move", json!({"zone_id": 1, "row": 0, "col": 0}))
+        .await;
+    let b = a.state().await["bottles"].clone();
+    assert_eq!(b[0]["row"], 0);
+    assert_eq!(b[1]["zone_id"], Value::Null);
+}
+
+#[tokio::test]
+async fn drink_and_gift_record_tastings() {
+    let a = app();
+    a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 2}))
+        .await;
+    a.ok(
+        "POST",
+        "/api/bottles/1/drink",
+        json!({"rating": "15.5", "notes": "bon", "food": "", "occasion": "x", "date": "2026-01-02", "gifted": false}),
+    )
+    .await;
+    a.ok("POST", "/api/bottles/2/drink", json!({"gifted": true})).await;
+    let s = a.state().await;
+    assert_eq!(s["bottles"], json!([]));
+    assert_eq!(s["wines"][0]["drunk"], 2);
+    assert_eq!(s["wines"][0]["avg_rating"], 15.5);
+    let t = &s["tastings"];
+    assert_eq!(t.as_array().map(Vec::len), Some(1));
+    assert_eq!(t[0]["bottle_id"], 1);
+    assert_eq!(t[0]["date"], "2026-01-02");
+    assert_eq!(t[0]["food"], "");
+    // Déjà bue → 404.
+    let r = a.send("POST", "/api/bottles/1/drink", Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn zones_resize_delete_and_autoplace() {
+    let a = app();
+    a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 8}))
+        .await;
+    // 4×6 → 1×2 : 6 bouteilles passent « à ranger ».
+    a.ok(
+        "PUT",
+        "/api/zones/1",
+        json!({"name": "  ", "rows": "1", "cols": 2, "kind": "shelves"}),
+    )
+    .await;
+    let s = a.state().await;
+    assert_eq!(s["zones"][0]["name"], "Zone");
+    assert_eq!(s["zones"][0]["kind"], "shelves");
+    let loose = s["bottles"]
+        .as_array()
+        .map(|b| b.iter().filter(|x| x["zone_id"].is_null()).count());
+    assert_eq!(loose, Some(6));
+    // ⚠ sort à 0 → 99 ; dimensions bornées à 1..30.
+    a.ok(
+        "POST",
+        "/api/zones",
+        json!({"name": "Cave", "kind": "shelves", "rows": 50, "cols": 0, "sort": 0}),
+    )
+    .await;
+    let z = &a.state().await["zones"][1];
+    assert_eq!(
+        (z["rows"].clone(), z["cols"].clone(), z["sort"].clone()),
+        (json!(30), json!(1), json!(99))
+    );
+    a.ok("POST", "/api/bottles/autoplace", json!({})).await;
+    let s = a.state().await;
+    let loose = s["bottles"]
+        .as_array()
+        .map(|b| b.iter().filter(|x| x["zone_id"].is_null()).count());
+    assert_eq!(loose, Some(0));
+    a.ok("DELETE", "/api/zones/2", json!({})).await;
+    let s = a.state().await;
+    assert_eq!(s["zones"].as_array().map(Vec::len), Some(1));
+    let loose = s["bottles"]
+        .as_array()
+        .map(|b| b.iter().filter(|x| x["zone_id"].is_null()).count());
+    assert_eq!(loose, Some(6));
+}
+
+#[tokio::test]
+async fn update_and_delete_wine_cascades() {
+    let a = app();
+    a.ok("POST", "/api/wines", json!({"producer": "A", "notes": "x"})).await;
+    a.ok("PUT", "/api/wines/1", json!({"notes": "", "garde_source": "manual"}))
+        .await;
+    let w = a.state().await["wines"][0].clone();
+    assert_eq!(
+        (w["notes"].clone(), w["producer"].clone(), w["garde_source"].clone()),
+        (Value::Null, json!("A"), json!("manual"))
+    );
+    a.ok("POST", "/api/bottles/1/drink", json!({"rating": 12})).await;
+    a.ok("DELETE", "/api/wines/1", json!({})).await;
+    let s = a.state().await;
+    assert_eq!((s["wines"].clone(), s["tastings"].clone()), (json!([]), json!([])));
+}
+
+#[tokio::test]
+async fn tasting_put_overwrites_all_columns() {
+    let a = app();
+    a.ok("POST", "/api/wines", json!({"producer": "A"})).await;
+    a.ok(
+        "POST",
+        "/api/bottles/1/drink",
+        json!({"rating": 12, "notes": "n", "date": "2026-01-01"}),
+    )
+    .await;
+    a.ok("PUT", "/api/tastings/1", json!({"date": "2026-02-02", "rating": 14}))
+        .await;
+    let t = a.state().await["tastings"][0].clone();
+    assert_eq!((t["rating"].clone(), t["notes"].clone()), (json!(14.0), Value::Null));
+    let r = a.send("PUT", "/api/tastings/1", Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST); // date NOT NULL
+}
+
+#[tokio::test]
+async fn summary_counts() {
+    let a = app();
+    let y = year();
+    a.ok("POST", "/api/wines", json!({"producer": "P", "name": "N", "vintage": 2020, "drink_from": y - 1, "drink_until": y + 1, "price": 10, "quantity": 2})).await;
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "Q", "drink_from": y + 3, "drink_until": y + 9, "price": 5.25}),
+    )
+    .await;
+    let s = a.send("GET", "/api/summary", None).await.json();
+    assert_eq!(
+        s,
+        json!({"bottles": 3, "ready": 2, "drink_soon": 2, "value": 25, "drink_soon_names": ["P N 2020"]})
+    );
+}
+
+#[tokio::test]
+async fn photo_upload_and_serving() {
+    let a = app();
+    let r = a
+        .send(
+            "POST",
+            "/api/photo",
+            Some(json!({"data": "data:image/png;base64,iVBORw0KGgo="})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.json()),
+        (StatusCode::BAD_REQUEST, json!({"error": "JPEG attendu"}))
+    );
+    let photo = a
+        .ok("POST", "/api/photo", json!({"data": "data:image/jpeg;base64,/9j/4AAQ"}))
+        .await["photo"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(apogee::photos::is_photo_name(&photo));
+    let r = a.send("GET", &format!("/photos/{photo}"), None).await;
+    assert_eq!(
+        (r.status, r.content_type.as_str(), r.cache.as_str()),
+        (StatusCode::OK, "image/jpeg", "public, max-age=31536000")
+    );
+    assert_eq!(r.body, vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+    assert!(a.dir.path().join("photos").join(&photo).exists());
+    // Le vin peut référencer la photo.
+    a.ok("POST", "/api/wines", json!({"producer": "A", "photo": photo}))
+        .await;
+    assert_eq!(a.state().await["wines"][0]["photo"], json!(photo));
+    let r = a
+        .send("GET", "/photos/00000000000000000000000000000000.jpg", None)
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn body_limit() {
+    let a = app();
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/photo")
+        .header(header::CONTENT_LENGTH, "12000001")
+        .body(Body::empty())
+        .expect("requête");
+    let r = a.router.clone().oneshot(req).await.expect("réponse");
+    assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn static_front_is_embedded() {
+    let a = app();
+    let r = a.send("GET", "/", None).await;
+    assert_eq!(
+        (r.status, r.content_type.as_str(), r.cache.as_str()),
+        (StatusCode::OK, "text/html; charset=utf-8", "no-cache")
+    );
+    assert!(String::from_utf8_lossy(&r.body).contains("<script src=\"app.js\">"));
+    for (p, t) in [
+        ("/app.js", "application/javascript; charset=utf-8"),
+        ("/app.css", "text/css; charset=utf-8"),
+        ("/icon-180.png", "image/png; charset=utf-8"),
+        ("/manifest.webmanifest", "application/manifest+json; charset=utf-8"),
+    ] {
+        let r = a.send("GET", p, None).await;
+        assert_eq!((r.status, r.content_type.as_str()), (StatusCode::OK, t), "{p}");
+    }
+    assert_eq!(a.send("GET", "/missing.js", None).await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn ai_label_uses_photo_and_sanitizes_color() {
+    let a = app();
+    let r = a
+        .send(
+            "POST",
+            "/api/ai/label",
+            Some(json!({"photo": "0123456789abcdef0123456789abcdef.jpg"})),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.json()),
+        (StatusCode::BAD_REQUEST, json!({"error": "photo inconnue"}))
+    );
+    let photo = a.ok("POST", "/api/photo", json!({"data": "/9j/4AAQ"})).await["photo"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    a.reply("Voilà :\n{\"producer\": \"Dom\", \"color\": \"orange\", \"vintage\": 2019}\nfin");
+    let out = a.ok("POST", "/api/ai/label", json!({"photo": photo})).await;
+    assert_eq!(out, json!({"producer": "Dom", "color": null, "vintage": 2019}));
+    let prompts = a.claude.prompts.lock().expect("verrou").clone();
+    assert_eq!(prompts.len(), 1);
+    assert!(
+        prompts[0]
+            .0
+            .starts_with(&format!("Lis l'image {photo} (étiquette de vin)"))
+    );
+    assert!(prompts[0].0.contains(&format!("nous sommes en {}", year())));
+    assert_eq!(prompts[0].1, Some("Read"));
+    // Erreur du CLI → 503 ; réponse sans JSON → 503.
+    *a.claude.reply.lock().expect("verrou") = Err("quota".into());
+    let r = a.send("POST", "/api/ai/label", Some(json!({"photo": photo}))).await;
+    assert_eq!(
+        (r.status, r.json()),
+        (StatusCode::SERVICE_UNAVAILABLE, json!({"error": "quota"}))
+    );
+    a.reply("désolé");
+    let r = a.send("POST", "/api/ai/label", Some(json!({"photo": photo}))).await;
+    assert_eq!(
+        (r.status, r.json()),
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            json!({"error": "Réponse de Claude illisible."})
+        )
+    );
+}
+
+#[tokio::test]
+async fn ai_pairing_filters_picks() {
+    let a = app();
+    let r = a.send("POST", "/api/ai/pairing", Some(json!({"dish": "magret"}))).await;
+    assert_eq!(
+        (r.status, r.json()),
+        (StatusCode::BAD_REQUEST, json!({"error": "la cave est vide"}))
+    );
+    let r = a.send("POST", "/api/ai/pairing", Some(json!({"dish": "   "}))).await;
+    assert_eq!(
+        (r.status, r.json()),
+        (StatusCode::BAD_REQUEST, json!({"error": "plat vide"}))
+    );
+    a.ok("POST", "/api/wines", json!({"producer": "Dom", "name": "Cuv", "appellation": "Cahors", "vintage": 2018, "grapes": "Malbec", "drink_from": 2022, "drink_until": 2030})).await;
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "Autre", "region": "Loire", "color": "white"}),
+    )
+    .await;
+    a.reply("{\"picks\": [{\"wine_id\": 7, \"why\": \"x\"}, {\"wine_id\": 1, \"why\": \"y\"}], \"tip\": \"chambré\"}");
+    let out = a.ok("POST", "/api/ai/pairing", json!({"dish": "  magret  "})).await;
+    assert_eq!(out, json!({"picks": [{"wine_id": 1, "why": "y"}], "tip": "chambré"}));
+    let prompts = a.claude.prompts.lock().expect("verrou").clone();
+    let p = &prompts[0].0;
+    assert!(p.starts_with("Tu es sommelier. Plat de ce soir : « magret »."));
+    assert!(p.contains("\n1 | red | Dom Cuv | Cahors | 2018 | Malbec | garde 2022-2030\n"));
+    assert!(p.contains("\n2 | white | Autre  | Loire | NM |  | garde None-None\n"));
+    assert!(p.contains("Réponds UNIQUEMENT par un JSON : {\"picks\": [{\"wine_id\": <id>,"));
+    assert_eq!(prompts[0].1, None);
+}
