@@ -37,7 +37,7 @@ fn app() -> App {
         reply: Mutex::new(Ok(String::new())),
         prompts: Mutex::default(),
     });
-    let state = AppState::open(dir.path().to_path_buf(), claude.clone()).expect("ouverture");
+    let state = AppState::open(dir.path().to_path_buf(), Some(claude.clone())).expect("ouverture");
     App {
         router: api::router(state),
         claude,
@@ -517,4 +517,30 @@ async fn ai_pairing_filters_picks() {
     assert!(p.contains("\n2 | white | Autre  | Loire | NM |  | garde None-None\n"));
     assert!(p.contains("Réponds UNIQUEMENT par un JSON : {\"picks\": [{\"wine_id\": <id>,"));
     assert_eq!(prompts[0].1, None);
+}
+
+#[tokio::test]
+async fn healthz() {
+    let a = app();
+    let r = a.send("GET", "/healthz", None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json(), json!({"ok": true}));
+}
+
+#[tokio::test]
+async fn ai_disabled() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let a = App {
+        router: api::router(AppState::open(dir.path().to_path_buf(), None).expect("ouverture")),
+        claude: Arc::new(FakeClaude {
+            reply: Mutex::new(Ok(String::new())),
+            prompts: Mutex::default(),
+        }),
+        dir,
+    };
+    a.ok("POST", "/api/wines", json!({"name": "Test", "color": "red"}))
+        .await;
+    let r = a.send("POST", "/api/ai/pairing", Some(json!({"dish": "magret"}))).await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(r.json(), json!({"error": "L'IA n'est pas configurée."}));
 }

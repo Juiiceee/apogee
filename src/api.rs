@@ -30,14 +30,15 @@ struct Assets;
 pub struct AppState {
     db: Mutex<Connection>,
     data_dir: PathBuf,
-    ai: Arc<dyn ClaudeRunner>,
+    /// `None` quand l'IA est désactivée (`APOGEE_AI_PROVIDER=none`).
+    ai: Option<Arc<dyn ClaudeRunner>>,
     /// Un seul appel IA à la fois.
     ai_lock: tokio::sync::Mutex<()>,
 }
 
 impl AppState {
     /// Ouvre (et migre) `data_dir/cave.db`, crée `data_dir/photos/`.
-    pub fn open(data_dir: PathBuf, ai: Arc<dyn ClaudeRunner>) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn open(data_dir: PathBuf, ai: Option<Arc<dyn ClaudeRunner>>) -> Result<Self, Box<dyn std::error::Error>> {
         std::fs::create_dir_all(data_dir.join("photos"))?;
         let conn = db::open(&data_dir.join("cave.db"))?;
         Ok(Self {
@@ -147,6 +148,11 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
             return with_tx(st, db::summary)
                 .await
                 .map(|v| json_response(StatusCode::OK, &v));
+        }
+        "/healthz" => {
+            return with_tx(st, |c| Ok(c.query_row("SELECT 1", [], |_| Ok(()))?))
+                .await
+                .map(|()| json_response(StatusCode::OK, &serde_json::json!({"ok": true})));
         }
         "/" | "/index.html" => return asset("index.html", "text/html; charset=utf-8"),
         _ => {}
@@ -327,11 +333,15 @@ async fn ai_pairing(st: &Shared, body: &Map<String, Value>) -> Result<Value, Api
 }
 
 async fn run_ai(st: &Shared, req: AiRequest) -> Result<String, ApiError> {
+    let ai = st
+        .ai
+        .as_ref()
+        .ok_or_else(|| ApiError::Unavailable("L'IA n'est pas configurée.".into()))?;
     let _guard = st
         .ai_lock
         .try_lock()
         .map_err(|_| ApiError::Unavailable("Une demande à Claude est déjà en cours.".into()))?;
-    Ok(st.ai.run(req).await?)
+    Ok(ai.run(req).await?)
 }
 
 #[cfg(test)]

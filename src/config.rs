@@ -1,37 +1,127 @@
-//! Configuration de la phase 1 : la même que le Python (port via `PORT`, données dans `./data`).
+//! Configuration par variables d'environnement (`APOGEE_*`).
 
 use std::path::PathBuf;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiProvider {
+    None,
+    Anthropic,
+    OpenAiCompat,
+    ClaudeCli,
+}
 
 #[derive(Debug, Clone)]
 pub struct Config {
     pub port: u16,
     /// Contient `cave.db` et `photos/`.
     pub data_dir: PathBuf,
-    /// CLI Claude Code (`~/.local/bin/claude`).
+    /// URL publique (liens absolus), si l'appli est derrière un proxy.
+    pub base_url: Option<String>,
+    pub ai_provider: AiProvider,
+    pub ai_api_key: Option<String>,
+    pub ai_base_url: Option<String>,
+    pub ai_model: Option<String>,
+    pub lang: String,
+    /// CLI Claude Code (`~/.local/bin/claude`), pour `claude_cli`.
     pub claude_bin: PathBuf,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    #[error("PORT invalide : {0}")]
+    #[error("APOGEE_PORT invalide : {0}")]
     Port(String),
+    #[error("APOGEE_AI_PROVIDER invalide : {0} (none, anthropic, openai_compat, claude_cli)")]
+    Provider(String),
+    #[error("APOGEE_LANG invalide : {0} (fr, en)")]
+    Lang(String),
 }
 
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
-        let port = match std::env::var("PORT") {
-            Ok(p) => p.trim().parse().map_err(|_| ConfigError::Port(p))?,
-            Err(_) => 8096,
+        Self::from_vars(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()))
+    }
+
+    /// `var` renvoie la valeur d'une variable, `None` si absente ou vide.
+    pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        // `PORT` reste accepté pour les installations de la phase 1.
+        let port = match var("APOGEE_PORT").or_else(|| var("PORT")) {
+            Some(p) => p.trim().parse().map_err(|_| ConfigError::Port(p))?,
+            None => 8096,
         };
-        let data_dir = std::env::var_os("APOGEE_DATA_DIR").map_or_else(|| PathBuf::from("data"), PathBuf::from);
-        let claude_bin = std::env::var_os("HOME").map_or_else(
+        let ai_provider = match var("APOGEE_AI_PROVIDER").as_deref().map(str::trim) {
+            None | Some("none") => AiProvider::None,
+            Some("anthropic") => AiProvider::Anthropic,
+            Some("openai_compat") => AiProvider::OpenAiCompat,
+            Some("claude_cli") => AiProvider::ClaudeCli,
+            Some(other) => return Err(ConfigError::Provider(other.into())),
+        };
+        let lang = var("APOGEE_LANG").map_or_else(|| "fr".into(), |l| l.trim().to_lowercase());
+        if !matches!(lang.as_str(), "fr" | "en") {
+            return Err(ConfigError::Lang(lang));
+        }
+        let claude_bin = var("HOME").map_or_else(
             || PathBuf::from("claude"),
             |h| PathBuf::from(h).join(".local/bin/claude"),
         );
         Ok(Self {
             port,
-            data_dir,
+            data_dir: PathBuf::from(var("APOGEE_DATA_DIR").unwrap_or_else(|| "/data".into())),
+            base_url: var("APOGEE_BASE_URL").map(|u| u.trim_end_matches('/').to_string()),
+            ai_provider,
+            ai_api_key: var("APOGEE_AI_API_KEY"),
+            ai_base_url: var("APOGEE_AI_BASE_URL"),
+            ai_model: var("APOGEE_AI_MODEL"),
+            lang,
             claude_bin,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn cfg(pairs: &[(&str, &str)]) -> Result<Config, ConfigError> {
+        let m: HashMap<String, String> = pairs.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
+        Config::from_vars(|k| m.get(k).cloned())
+    }
+
+    #[test]
+    fn defaults() {
+        let c = cfg(&[]).unwrap();
+        assert_eq!(c.port, 8096);
+        assert_eq!(c.data_dir, PathBuf::from("/data"));
+        assert_eq!(c.ai_provider, AiProvider::None);
+        assert_eq!(c.lang, "fr");
+        assert!(c.base_url.is_none() && c.ai_api_key.is_none());
+    }
+
+    #[test]
+    fn port_precedence_and_errors() {
+        assert_eq!(cfg(&[("PORT", "9000")]).unwrap().port, 9000);
+        assert_eq!(cfg(&[("PORT", "9000"), ("APOGEE_PORT", "9001")]).unwrap().port, 9001);
+        assert!(matches!(cfg(&[("APOGEE_PORT", "abc")]), Err(ConfigError::Port(_))));
+    }
+
+    #[test]
+    fn provider_and_lang() {
+        assert_eq!(
+            cfg(&[("APOGEE_AI_PROVIDER", "claude_cli")]).unwrap().ai_provider,
+            AiProvider::ClaudeCli
+        );
+        assert!(matches!(
+            cfg(&[("APOGEE_AI_PROVIDER", "gpt")]),
+            Err(ConfigError::Provider(_))
+        ));
+        assert_eq!(cfg(&[("APOGEE_LANG", "EN")]).unwrap().lang, "en");
+        assert!(matches!(cfg(&[("APOGEE_LANG", "de")]), Err(ConfigError::Lang(_))));
+        assert_eq!(
+            cfg(&[("APOGEE_BASE_URL", "https://cave.example/")])
+                .unwrap()
+                .base_url
+                .as_deref(),
+            Some("https://cave.example")
+        );
     }
 }
