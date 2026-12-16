@@ -27,9 +27,12 @@ let ui = { caveFilter: "all", moving: null, listQuery: "", listFilter: "all", li
 const wineById = (id) => S.wines.find((w) => w.id === id);
 
 /* ---------- API ---------- */
+let AUTH = { mode: "none", setup: false, user: null };
 async function api(path, method = "GET", body) {
   const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
+  // Session expirée ou révoquée : retour à l'écran de connexion.
+  if (r.status === 401 && !path.startsWith("/api/auth")) { AUTH.user = null; showAuth(); }
   if (!r.ok) throw new Error(data.error || `Erreur ${r.status}`);
   return data;
 }
@@ -383,7 +386,80 @@ function renderSettings() {
       <div class="grid2"><button class="btn primary" data-save>Enregistrer</button><button class="btn danger" data-del>Supprimer</button></div></div>`).join("")}
   </div>
   <div class="actions"><button class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Ajouter une zone</button>
-    <a class="btn ghost wide" href="/api/state" download="cave-export.json">Exporter toutes les données (JSON)</a></div>`;
+    <a class="btn ghost wide" href="/api/state" download="cave-export.json">Exporter toutes les données (JSON)</a></div>
+  ${renderAccount()}`;
+}
+
+/* ---------- Connexion ---------- */
+function showAuth() {
+  closeSheet();
+  $("#tabbar").hidden = true;
+  const setup = AUTH.setup;
+  $("#view").innerHTML = `<div class="auth"><img src="icon.svg" alt="" width="56" height="56">
+    <h1 class="title">${setup ? "Bienvenue" : "Connexion"}</h1>
+    <p class="sub">${setup ? "Crée le compte administrateur de ta cave. Tu pourras ensuite ajouter les autres membres du foyer dans les réglages." : "Connecte-toi pour ouvrir ta cave."}</p>
+    <form class="card form mt" id="authForm">
+      <label class="f">Nom d'utilisateur<input type="text" name="username" autocomplete="username" autocapitalize="none" required></label>
+      <label class="f">Mot de passe<input type="password" name="password" autocomplete="${setup ? "new-password" : "current-password"}" minlength="${setup ? 8 : 1}" required></label>
+      <button class="btn primary" type="submit">${setup ? "Créer le compte" : "Se connecter"}</button></form></div>`;
+  const f = $("#authForm");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api(setup ? "/api/auth/setup" : "/api/auth/login", "POST", { username: f.username.value, password: f.password.value });
+      AUTH = { ...AUTH, setup: false, user: r.user };
+      $("#tabbar").hidden = false;
+      await reload(); route();
+    } catch (err) { toast(err.message, true); }
+  };
+  f.username.focus();
+}
+
+function renderAccount() {
+  if (AUTH.mode !== "local" || !AUTH.user) return "";
+  return `<h2 class="section">Compte</h2>
+  <div class="card form" id="account"><p class="sub" style="margin:0">Connecté en tant que <b>${esc(AUTH.user.username)}</b>${AUTH.user.is_admin ? " (administrateur)" : ""}.</p>
+    <div class="grid2"><label class="f">Mot de passe actuel<input type="password" name="current" autocomplete="current-password"></label>
+      <label class="f">Nouveau mot de passe<input type="password" name="new" autocomplete="new-password" minlength="8"></label></div>
+    <div class="grid2"><button class="btn" data-pw>Changer le mot de passe</button><button class="btn danger" data-logout>Se déconnecter</button></div></div>
+  ${AUTH.user.is_admin ? `<h2 class="section">Membres du foyer</h2><div class="list" id="users"><p class="sub">Chargement…</p></div>
+  <form class="card form mt" id="addUser"><div class="grid2"><label class="f">Nom<input type="text" name="username" autocapitalize="none" required></label>
+      <label class="f">Mot de passe<input type="password" name="password" autocomplete="new-password" minlength="8" required></label></div>
+    <label class="toggle">Administrateur<input type="checkbox" name="is_admin"></label>
+    <button class="btn" type="submit">Ajouter un membre</button></form>` : ""}`;
+}
+
+async function bindAccount() {
+  const acc = $("#account");
+  if (!acc) return;
+  $("[data-logout]", acc).onclick = async () => { await api("/api/auth/logout", "POST").catch(() => {}); AUTH.user = null; showAuth(); };
+  $("[data-pw]", acc).onclick = async () => {
+    try {
+      await api("/api/auth/password", "POST", { current: $("[name=current]", acc).value, new: $("[name=new]", acc).value });
+      $("[name=current]", acc).value = $("[name=new]", acc).value = ""; toast("Mot de passe changé");
+    } catch (e) { toast(e.message, true); }
+  };
+  const list = $("#users");
+  if (!list) return;
+  const draw = async () => {
+    const users = await api("/api/users");
+    list.innerHTML = users.map((u) => `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+      <span><b>${esc(u.username)}</b>${u.is_admin ? ` <small class="muted">admin</small>` : ""}</span>
+      ${u.id === AUTH.user.id ? `<small class="muted">toi</small>` : `<button class="btn small danger" data-deluser="${u.id}">Supprimer</button>`}</div>`).join("");
+    $$("[data-deluser]", list).forEach((b) => b.onclick = async () => {
+      if (!confirm("Supprimer ce membre ? Il sera déconnecté.")) return;
+      try { await api(`/api/users/${b.dataset.deluser}`, "DELETE"); draw(); } catch (e) { toast(e.message, true); }
+    });
+  };
+  draw().catch((e) => toast(e.message, true));
+  const f = $("#addUser");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/users", "POST", { username: f.username.value, password: f.password.value, is_admin: f.is_admin.checked });
+      f.reset(); toast("Membre ajouté"); draw();
+    } catch (err) { toast(err.message, true); }
+  };
 }
 
 /* ---------- Liaisons ---------- */
@@ -432,6 +508,7 @@ function bindView(name, arg) {
   }
   if (name === "carnet") $$("[data-wine]").forEach((t) => t.onclick = () => (location.hash = `#/vin/${t.dataset.wine}`));
   if (name === "reglages") {
+    bindAccount();
     $$("[data-zone]").forEach((card) => {
       const id = card.dataset.zone;
       let kind = $(".seg .on", card).dataset.kind;
@@ -688,4 +765,9 @@ function openAddChooser() {
 }
 $("#tabAdd").onclick = () => (isDesktop() ? openAddChooser() : S.ai ? startScan() : openWineForm(null));
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeSheet());
-reload().then(route).catch((e) => ($("#view").innerHTML = `<div class="empty mt"><b>Cave injoignable</b>${esc(e.message)}</div>`));
+async function boot() {
+  AUTH = await api("/api/auth");
+  if (AUTH.setup || !AUTH.user) return showAuth();
+  await reload(); route();
+}
+boot().catch((e) => ($("#view").innerHTML = `<div class="empty mt"><b>Cave injoignable</b>${esc(e.message)}</div>`));
