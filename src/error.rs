@@ -18,6 +18,15 @@ pub enum ApiError {
     /// 504 : le CLI Claude a dépassé le délai.
     #[error("L'IA a mis trop de temps à répondre.")]
     Timeout,
+    /// 401 : pas connecté.
+    #[error("non connecté")]
+    Unauthorized,
+    /// 403 : réservé aux administrateurs.
+    #[error("réservé aux administrateurs")]
+    Forbidden,
+    /// 429 : trop de tentatives de connexion.
+    #[error("{0}")]
+    TooManyRequests(String),
     /// 500 : erreur inattendue (le Python coupait la connexion sans réponse).
     #[error("{0}")]
     Internal(String),
@@ -71,6 +80,9 @@ impl IntoResponse for ApiError {
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Timeout => StatusCode::GATEWAY_TIMEOUT,
+            Self::Unauthorized => StatusCode::UNAUTHORIZED,
+            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal(msg) => {
                 tracing::error!(error = %msg, "erreur interne");
                 return json_response(StatusCode::INTERNAL_SERVER_ERROR, &json!({"error": "erreur interne"}));

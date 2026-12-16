@@ -9,12 +9,13 @@ use std::sync::{Arc, Mutex};
 use axum::Router;
 use axum::body::to_bytes;
 use axum::extract::{Request, State};
-use axum::http::{Method, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
 use crate::ai::{self, AiProvider, AiRequest};
+use crate::auth::{self, AuthMode, Throttle, User};
 use crate::compat::{get, strip_truncate};
 use crate::db;
 use crate::error::{ApiError, json_response};
@@ -34,11 +35,20 @@ pub struct AppState {
     ai: Option<Arc<dyn AiProvider>>,
     /// Un seul appel IA à la fois.
     ai_lock: tokio::sync::Mutex<()>,
+    auth: AuthMode,
+    /// Cookie `Secure` (appli servie en HTTPS).
+    secure_cookie: bool,
+    throttle: Throttle,
 }
 
 impl AppState {
     /// Ouvre (et migre) `data_dir/cave.db`, crée `data_dir/photos/`.
-    pub fn open(data_dir: PathBuf, ai: Option<Arc<dyn AiProvider>>) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn open(
+        data_dir: PathBuf,
+        ai: Option<Arc<dyn AiProvider>>,
+        auth: AuthMode,
+        secure_cookie: bool,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         std::fs::create_dir_all(data_dir.join("photos"))?;
         let conn = db::open(&data_dir.join("cave.db"))?;
         Ok(Self {
@@ -46,6 +56,9 @@ impl AppState {
             data_dir,
             ai,
             ai_lock: tokio::sync::Mutex::new(()),
+            auth,
+            secure_cookie,
+            throttle: Throttle::default(),
         })
     }
 
@@ -63,6 +76,18 @@ type Shared = Arc<AppState>;
 async fn handle(State(st): State<Shared>, req: Request) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
+    if path == "/api/auth" || path.starts_with("/api/auth/") || path == "/api/users" || path.starts_with("/api/users/")
+    {
+        return auth_route(&st, req).await.unwrap_or_else(IntoResponse::into_response);
+    }
+    // Le front (fichiers statiques) reste public pour afficher l'écran de connexion ; données et photos non.
+    if path.starts_with("/api/") || path.starts_with("/photos/") {
+        match current_user(&st, req.headers()).await {
+            Ok(Some(_)) => {}
+            Ok(None) => return ApiError::Unauthorized.into_response(),
+            Err(e) => return e.into_response(),
+        }
+    }
     let result = match method {
         Method::GET | Method::HEAD => get_route(&st, &path).await,
         Method::POST | Method::PUT | Method::DELETE => match read_body(req, &method).await {
@@ -325,6 +350,190 @@ async fn ai_pairing(st: &Shared, body: &Map<String, Value>) -> Result<Value, Api
     let text = run_ai(st, AiRequest { prompt, image: None }).await?;
     let ids: Vec<i64> = wines.iter().map(|w| w.id).collect();
     Ok(Value::Object(ai::finish_pairing(ai::extract_json(&text)?, &ids)))
+}
+
+// ---------- Authentification ----------
+
+fn session_token(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find_map(auth::token_from_cookie)
+        .map(str::to_owned)
+}
+
+/// Utilisateur de la requête selon le mode d'authentification, `None` si non connecté.
+async fn current_user(st: &Shared, headers: &HeaderMap) -> Result<Option<User>, ApiError> {
+    match &st.auth {
+        AuthMode::None => Ok(Some(User {
+            id: None,
+            username: String::new(),
+            is_admin: false,
+        })),
+        AuthMode::Proxy { header } => Ok(headers
+            .get(header.as_str())
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(|name| User {
+                id: None,
+                username: name.to_owned(),
+                is_admin: false,
+            })),
+        AuthMode::Local => match session_token(headers) {
+            Some(token) => with_tx(st, move |c| auth::session_user(c, &token)).await,
+            None => Ok(None),
+        },
+    }
+}
+
+fn mode_name(mode: &AuthMode) -> &'static str {
+    match mode {
+        AuthMode::Local => "local",
+        AuthMode::None => "none",
+        AuthMode::Proxy { .. } => "proxy",
+    }
+}
+
+fn with_cookie(body: &Value, cookie: String) -> Response {
+    let mut resp = json_response(StatusCode::OK, body);
+    if let Ok(v) = header::HeaderValue::from_str(&cookie) {
+        resp.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    resp
+}
+
+async fn hash(password: String) -> Result<String, ApiError> {
+    tokio::task::spawn_blocking(move || auth::hash_password(&password))
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+}
+
+/// Empreinte factice : un nom inconnu coûte autant de calcul qu'un mauvais mot de passe.
+static DUMMY_HASH: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| auth::hash_password("apogee-dummy-password").unwrap_or_default());
+
+async fn verify(password: String, hash: Option<String>) -> Result<bool, ApiError> {
+    tokio::task::spawn_blocking(move || {
+        let ok = auth::verify_password(&password, hash.as_deref().unwrap_or(&DUMMY_HASH));
+        ok && hash.is_some()
+    })
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))
+}
+
+/// Ouvre une session et renvoie la réponse qui pose le cookie.
+async fn open_session(st: &Shared, user: User) -> Result<Response, ApiError> {
+    let token = auth::new_token()?;
+    let user_id = user
+        .id
+        .ok_or_else(|| ApiError::Internal("utilisateur sans id".into()))?;
+    let t = token.clone();
+    with_tx(st, move |c| auth::create_session(c, user_id, &t)).await?;
+    Ok(with_cookie(
+        &json!({"user": user.json()}),
+        auth::set_cookie(&token, st.secure_cookie),
+    ))
+}
+
+async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
+    let method = req.method().clone();
+    let path = req.uri().path().to_owned();
+    let headers = req.headers().clone();
+    let body = match method {
+        Method::POST | Method::PUT | Method::DELETE => read_body(req, &method).await?,
+        _ => Map::new(),
+    };
+    let ok = |v: Value| Ok(json_response(StatusCode::OK, &v));
+    let local = st.auth == AuthMode::Local;
+    let me = current_user(st, &headers).await?;
+
+    match (method.as_str(), path.as_str()) {
+        ("GET", "/api/auth") => {
+            let setup = local && with_tx(st, auth::user_count).await? == 0;
+            ok(json!({"mode": mode_name(&st.auth), "setup": setup, "user": me.map(|u| u.json())}))
+        }
+        ("POST", "/api/auth/setup") if local => {
+            let username = auth::clean_username(get(&body, "username"))?;
+            let hashed = hash(auth::clean_password(get(&body, "password"))?).await?;
+            let user = with_tx(st, move |c| {
+                if auth::user_count(c)? > 0 {
+                    return Err(ApiError::bad("le compte administrateur existe déjà"));
+                }
+                auth::create_user(c, &username, &hashed, true)
+            })
+            .await?;
+            open_session(st, user).await
+        }
+        ("POST", "/api/auth/login") if local => {
+            let username = get(&body, "username").as_str().unwrap_or_default().trim().to_owned();
+            let password = get(&body, "password").as_str().unwrap_or_default().to_owned();
+            st.throttle.check(&username)?;
+            let name = username.clone();
+            let found = with_tx(st, move |c| auth::find_for_login(c, &name)).await?;
+            let (user, stored) = match found {
+                Some((u, h)) => (Some(u), Some(h)),
+                None => (None, None),
+            };
+            let valid = verify(password, stored).await?;
+            st.throttle.record(&username, valid);
+            match user.filter(|_| valid) {
+                Some(user) => open_session(st, user).await,
+                None => Err(ApiError::bad("nom d'utilisateur ou mot de passe incorrect")),
+            }
+        }
+        ("POST", "/api/auth/logout") => {
+            if let Some(token) = session_token(&headers) {
+                with_tx(st, move |c| auth::delete_session(c, &token)).await?;
+            }
+            Ok(with_cookie(&json!({"ok": true}), auth::clear_cookie(st.secure_cookie)))
+        }
+        ("POST", "/api/auth/password") if local => {
+            let user_id = me.and_then(|u| u.id).ok_or(ApiError::Unauthorized)?;
+            let current = get(&body, "current").as_str().unwrap_or_default().to_owned();
+            let new_hash = hash(auth::clean_password(get(&body, "new"))?).await?;
+            let stored = with_tx(st, move |c| auth::password_hash_of(c, user_id)).await?;
+            if !verify(current, stored).await? {
+                return Err(ApiError::bad("mot de passe actuel incorrect"));
+            }
+            let token = session_token(&headers).unwrap_or_default();
+            with_tx(st, move |c| {
+                auth::set_password(c, user_id, &new_hash)?;
+                auth::delete_other_sessions(c, user_id, &token)
+            })
+            .await?;
+            ok(json!({"ok": true}))
+        }
+        (m, p) if local && (p == "/api/users" || p.starts_with("/api/users/")) => {
+            let admin = me.ok_or(ApiError::Unauthorized)?;
+            if !admin.is_admin {
+                return Err(ApiError::Forbidden);
+            }
+            match (m, p.strip_prefix("/api/users").unwrap_or_default()) {
+                ("GET", "") => ok(with_tx(st, auth::list_users).await?),
+                ("POST", "") => {
+                    let username = auth::clean_username(get(&body, "username"))?;
+                    let hashed = hash(auth::clean_password(get(&body, "password"))?).await?;
+                    let is_admin = crate::compat::truthy(get(&body, "is_admin"));
+                    let user = with_tx(st, move |c| auth::create_user(c, &username, &hashed, is_admin)).await?;
+                    ok(user.json())
+                }
+                ("DELETE", rest) => {
+                    let target = rest.strip_prefix('/').and_then(id).ok_or(ApiError::NotFound)?;
+                    if admin.id == Some(target) {
+                        return Err(ApiError::bad("impossible de supprimer son propre compte"));
+                    }
+                    if !with_tx(st, move |c| auth::delete_user(c, target)).await? {
+                        return Err(ApiError::NotFound);
+                    }
+                    ok(json!({"ok": true}))
+                }
+                _ => Err(ApiError::NotFound),
+            }
+        }
+        _ => Err(ApiError::NotFound),
+    }
 }
 
 async fn run_ai(st: &Shared, req: AiRequest) -> Result<String, ApiError> {

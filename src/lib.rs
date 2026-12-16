@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod api;
+pub mod auth;
 pub mod compat;
 pub mod config;
 pub mod db;

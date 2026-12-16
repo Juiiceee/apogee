@@ -20,13 +20,15 @@ async fn main() -> ExitCode {
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_env()?;
     let ai = provider(&cfg)?;
-    let state = AppState::open(cfg.data_dir.clone(), ai)?;
+    let secure_cookie = cfg.base_url.as_deref().is_some_and(|u| u.starts_with("https://"));
+    let state = AppState::open(cfg.data_dir.clone(), ai, cfg.auth.clone(), secure_cookie)?;
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await?;
     tracing::info!(
-        "Apogee sur :{} (données : {}, IA : {:?})",
+        "Apogee sur :{} (données : {}, IA : {:?}, auth : {:?})",
         cfg.port,
         cfg.data_dir.display(),
-        cfg.ai_provider
+        cfg.ai_provider,
+        cfg.auth
     );
     axum::serve(listener, api::router(state)).await?;
     Ok(())

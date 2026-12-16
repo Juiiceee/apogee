@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use apogee::ai::{AiError, AiFuture, AiProvider, AiRequest};
 use apogee::api::{self, AppState};
+use apogee::auth::AuthMode;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
@@ -37,7 +38,8 @@ fn app() -> App {
         reply: Mutex::new(Ok(String::new())),
         prompts: Mutex::default(),
     });
-    let state = AppState::open(dir.path().to_path_buf(), Some(claude.clone())).expect("ouverture");
+    let state =
+        AppState::open(dir.path().to_path_buf(), Some(claude.clone()), AuthMode::None, false).expect("ouverture");
     App {
         router: api::router(state),
         claude,
@@ -528,7 +530,7 @@ async fn healthz() {
 async fn ai_disabled() {
     let dir = tempfile::tempdir().expect("tempdir");
     let a = App {
-        router: api::router(AppState::open(dir.path().to_path_buf(), None).expect("ouverture")),
+        router: api::router(AppState::open(dir.path().to_path_buf(), None, AuthMode::None, false).expect("ouverture")),
         claude: Arc::new(FakeClaude {
             reply: Mutex::new(Ok(String::new())),
             prompts: Mutex::default(),

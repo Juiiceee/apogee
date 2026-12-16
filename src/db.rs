@@ -31,8 +31,19 @@ CREATE TABLE IF NOT EXISTS tastings (
   bottle_id INTEGER, date TEXT NOT NULL, rating REAL, notes TEXT, occasion TEXT, food TEXT);
 ";
 
+/// v2 = comptes locaux et sessions (empreinte SHA-256 du jeton).
+const SCHEMA_V2: &str = "
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE INDEX sessions_user ON sessions(user_id);
+";
+
 /// Migrations dans l'ordre : la migration d'indice i fait passer de la version i à i + 1.
-const MIGRATIONS: &[&str] = &[SCHEMA_V1];
+const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

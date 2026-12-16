@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use crate::auth::AuthMode;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiProvider {
     None,
@@ -22,6 +24,7 @@ pub struct Config {
     pub ai_base_url: Option<String>,
     pub ai_model: Option<String>,
     pub lang: String,
+    pub auth: AuthMode,
     /// CLI Claude Code (`~/.local/bin/claude`), pour `claude_cli`.
     pub claude_bin: PathBuf,
 }
@@ -32,6 +35,8 @@ pub enum ConfigError {
     Port(String),
     #[error("APOGEE_AI_PROVIDER invalide : {0} (none, anthropic, openai_compat, claude_cli)")]
     Provider(String),
+    #[error("APOGEE_AUTH invalide : {0} (local, none, proxy)")]
+    Auth(String),
     #[error("APOGEE_LANG invalide : {0} (fr, en)")]
     Lang(String),
 }
@@ -59,6 +64,14 @@ impl Config {
         if !matches!(lang.as_str(), "fr" | "en") {
             return Err(ConfigError::Lang(lang));
         }
+        let auth = match var("APOGEE_AUTH").as_deref().map(str::trim) {
+            None | Some("local") => AuthMode::Local,
+            Some("none") => AuthMode::None,
+            Some("proxy") => AuthMode::Proxy {
+                header: var("APOGEE_AUTH_HEADER").map_or_else(|| "Remote-User".into(), |h| h.trim().to_owned()),
+            },
+            Some(other) => return Err(ConfigError::Auth(other.into())),
+        };
         let claude_bin = var("HOME").map_or_else(
             || PathBuf::from("claude"),
             |h| PathBuf::from(h).join(".local/bin/claude"),
@@ -72,6 +85,7 @@ impl Config {
             ai_base_url: var("APOGEE_AI_BASE_URL"),
             ai_model: var("APOGEE_AI_MODEL"),
             lang,
+            auth,
             claude_bin,
         })
     }
@@ -94,6 +108,7 @@ mod tests {
         assert_eq!(c.data_dir, PathBuf::from("/data"));
         assert_eq!(c.ai_provider, AiProvider::None);
         assert_eq!(c.lang, "fr");
+        assert_eq!(c.auth, AuthMode::Local);
         assert!(c.base_url.is_none() && c.ai_api_key.is_none());
     }
 
@@ -116,6 +131,14 @@ mod tests {
         ));
         assert_eq!(cfg(&[("APOGEE_LANG", "EN")]).unwrap().lang, "en");
         assert!(matches!(cfg(&[("APOGEE_LANG", "de")]), Err(ConfigError::Lang(_))));
+        assert_eq!(
+            cfg(&[("APOGEE_AUTH", "proxy")]).unwrap().auth,
+            AuthMode::Proxy {
+                header: "Remote-User".into()
+            }
+        );
+        assert_eq!(cfg(&[("APOGEE_AUTH", "none")]).unwrap().auth, AuthMode::None);
+        assert!(matches!(cfg(&[("APOGEE_AUTH", "ldap")]), Err(ConfigError::Auth(_))));
         assert_eq!(
             cfg(&[("APOGEE_BASE_URL", "https://cave.example/")])
                 .unwrap()
