@@ -21,6 +21,14 @@ pub const COOKIE: &str = "apogee_session";
 pub const SESSION_DAYS: i64 = 365;
 const MAX_FAILURES: u32 = 5;
 const LOCKOUT: Duration = Duration::from_secs(60);
+/// Failures older than this are forgotten.
+const FORGET_AFTER: Duration = Duration::from_secs(3600);
+/// Tracked user names at most: past it, stale entries are dropped first, then unlocked ones.
+const MAX_TRACKED: usize = 10_000;
+/// Longest password accepted: Argon2 reads the whole input, a huge one would only cost CPU.
+pub const MAX_PASSWORD: usize = 1024;
+/// Longest user name (also checked at sign-in, before anything is stored).
+pub const MAX_USERNAME: usize = 40;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthMode {
@@ -102,7 +110,7 @@ pub fn clear_cookie(secure: bool) -> String {
 
 pub fn clean_username(v: &Value) -> Result<String, ApiError> {
     let name = v.as_str().map(str::trim).unwrap_or_default();
-    if name.is_empty() || name.chars().count() > 40 {
+    if name.is_empty() || name.chars().count() > MAX_USERNAME {
         return Err(ApiError::bad("nom d'utilisateur requis (40 caractères max)"));
     }
     Ok(name.to_owned())
@@ -113,14 +121,24 @@ pub fn clean_password(v: &Value) -> Result<String, ApiError> {
     if pw.chars().count() < 8 {
         return Err(ApiError::bad("mot de passe trop court (8 caractères minimum)"));
     }
+    if pw.len() > MAX_PASSWORD {
+        return Err(ApiError::bad("mot de passe trop long (1024 caractères maximum)"));
+    }
     Ok(pw.to_owned())
 }
 
 // ---------- Brute-force protection ----------
 
 /// Locks a user name for one minute after 5 consecutive failures.
+/// Bounded: at most `MAX_TRACKED` names, failures forgotten after an hour.
 #[derive(Default)]
-pub struct Throttle(Mutex<HashMap<String, (u32, Option<Instant>)>>);
+pub struct Throttle(Mutex<HashMap<String, Failures>>);
+
+struct Failures {
+    count: u32,
+    last: Instant,
+    until: Option<Instant>,
+}
 
 impl Throttle {
     pub fn check(&self, username: &str) -> Result<(), ApiError> {
@@ -129,7 +147,7 @@ impl Throttle {
             .lock()
             .map_err(|_| ApiError::Internal("verrou empoisonné".into()))?;
         match map.get(&username.to_lowercase()) {
-            Some((_, Some(until))) if Instant::now() < *until => Err(ApiError::TooManyRequests(
+            Some(Failures { until: Some(until), .. }) if Instant::now() < *until => Err(ApiError::TooManyRequests(
                 "Trop de tentatives, réessaie dans une minute.".into(),
             )),
             _ => Ok(()),
@@ -143,14 +161,37 @@ impl Throttle {
             map.remove(&key);
             return;
         }
-        let entry = map.entry(key).or_insert((0, None));
-        if entry.1.is_some_and(|until| Instant::now() >= until) {
-            *entry = (0, None);
+        let now = Instant::now();
+        if map.len() >= MAX_TRACKED && !map.contains_key(&key) {
+            let locked = |f: &Failures| f.until.is_some_and(|u| now < u);
+            map.retain(|_, f| locked(f) || now.duration_since(f.last) < FORGET_AFTER);
+            if map.len() >= MAX_TRACKED {
+                map.retain(|_, f| locked(f));
+            }
         }
-        entry.0 += 1;
-        if entry.0 >= MAX_FAILURES {
-            entry.1 = Some(Instant::now() + LOCKOUT);
+        let entry = map.entry(key).or_insert(Failures {
+            count: 0,
+            last: now,
+            until: None,
+        });
+        let lock_over = entry.until.is_some_and(|until| now >= until);
+        if lock_over || now.duration_since(entry.last) >= FORGET_AFTER {
+            *entry = Failures {
+                count: 0,
+                last: now,
+                until: None,
+            };
         }
+        entry.count += 1;
+        entry.last = now;
+        if entry.count >= MAX_FAILURES {
+            entry.until = Some(now + LOCKOUT);
+        }
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.0.lock().map(|m| m.len()).unwrap_or(0)
     }
 }
 
@@ -300,11 +341,28 @@ mod tests {
     }
 
     #[test]
+    fn throttle_stays_bounded() {
+        let t = Throttle::default();
+        t.record("victim", false);
+        for _ in 0..4 {
+            t.record("victim", false);
+        }
+        // A flood of made-up names: the map never grows past its cap, and the locked name stays locked.
+        for i in 0..(MAX_TRACKED + 500) {
+            t.record(&format!("u{i}"), false);
+        }
+        assert!(t.len() <= MAX_TRACKED);
+        assert!(matches!(t.check("victim"), Err(ApiError::TooManyRequests(_))));
+    }
+
+    #[test]
     fn validation() {
         assert_eq!(clean_username(&json!("  Lou  ")).unwrap(), "Lou");
         assert!(clean_username(&json!("")).is_err());
         assert!(clean_username(&json!(3)).is_err());
         assert!(clean_password(&json!("1234567")).is_err());
         assert!(clean_password(&json!("12345678")).is_ok());
+        assert!(clean_password(&json!("x".repeat(MAX_PASSWORD))).is_ok());
+        assert!(clean_password(&json!("x".repeat(MAX_PASSWORD + 1))).is_err());
     }
 }
