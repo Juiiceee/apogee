@@ -37,6 +37,8 @@ pub struct Options {
     pub secure_cookie: bool,
     /// Jeton qui ouvre `/api/stats` sans session (widget homepage).
     pub stats_token: Option<String>,
+    /// Langue par défaut de l'interface (`fr` ou `en`).
+    pub lang: String,
 }
 
 impl Default for Options {
@@ -46,6 +48,7 @@ impl Default for Options {
             auth: AuthMode::Local,
             secure_cookie: false,
             stats_token: None,
+            lang: "fr".into(),
         }
     }
 }
@@ -60,6 +63,7 @@ pub struct AppState {
     auth: AuthMode,
     secure_cookie: bool,
     stats_token: Option<String>,
+    lang: String,
     throttle: Throttle,
 }
 
@@ -76,6 +80,7 @@ impl AppState {
             auth: opts.auth,
             secure_cookie: opts.secure_cookie,
             stats_token: opts.stats_token,
+            lang: opts.lang,
             throttle: Throttle::default(),
         })
     }
@@ -361,7 +366,7 @@ async fn ai_label(st: &Shared, body: &Map<String, Value>) -> Result<Value, ApiEr
     let text = run_ai(
         st,
         AiRequest {
-            prompt: ai::label_prompt(db::current_year()),
+            prompt: ai::label_prompt(db::current_year(), lang(st, body)),
             image: Some(path),
         },
     )
@@ -382,7 +387,7 @@ async fn ai_pairing(st: &Shared, body: &Map<String, Value>) -> Result<Value, Api
     if wines.is_empty() {
         return Err(ApiError::bad("la cave est vide"));
     }
-    let prompt = ai::pairing_prompt(&dish, db::current_year(), &wines);
+    let prompt = ai::pairing_prompt(&dish, db::current_year(), &wines, lang(st, body));
     let text = run_ai(st, AiRequest { prompt, image: None }).await?;
     let ids: Vec<i64> = wines.iter().map(|w| w.id).collect();
     Ok(Value::Object(ai::finish_pairing(ai::extract_json(&text)?, &ids)))
@@ -513,7 +518,7 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
     match (method.as_str(), path.as_str()) {
         ("GET", "/api/auth") => {
             let setup = local && with_tx(st, auth::user_count).await? == 0;
-            ok(json!({"mode": mode_name(&st.auth), "setup": setup, "user": me.map(|u| u.json())}))
+            ok(json!({"mode": mode_name(&st.auth), "setup": setup, "user": me.map(|u| u.json()), "lang": st.lang}))
         }
         ("POST", "/api/auth/setup") if local => {
             let username = auth::clean_username(get(&body, "username"))?;
@@ -594,6 +599,14 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
             }
         }
         _ => Err(ApiError::NotFound),
+    }
+}
+
+/// Langue demandée par le front (`lang`), sinon celle du serveur.
+fn lang<'a>(st: &'a AppState, body: &'a Map<String, Value>) -> &'a str {
+    match get(body, "lang").as_str() {
+        Some(l @ ("fr" | "en")) => l,
+        _ => &st.lang,
     }
 }
 

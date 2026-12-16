@@ -1,0 +1,152 @@
+/* Apogee — traductions. Le français sert de clé : une chaîne absente du dictionnaire reste en français. */
+"use strict";
+
+let LANG = "fr";
+const LANGS = { fr: "Français", en: "English" };
+
+const EN = {
+  // Navigation et en-têtes
+  "Accueil": "Home", "Cave": "Cellar", "Vins": "Wines", "Carnet": "Journal", "Ajouter un vin": "Add a wine",
+  "Réglages": "Settings", "Configurer les emplacements": "Configure storage",
+  "Bonne nuit": "Good night", "Bonjour": "Hello", "Bonsoir": "Good evening", "Ma cave": "My cellar",
+  "La cave": "The cellar", "Les vins": "The wines", "Le carnet": "The journal", "Carnet de dégustation": "Tasting journal",
+
+  // Couleurs et maturité
+  "Rouge": "Red", "Blanc": "White", "Rosé": "Rosé", "Effervescent": "Sparkling", "Liquoreux": "Sweet", "Muté": "Fortified",
+  "Patience": "Wait", "Prête": "Ready", "Apogée": "Peak", "À boire vite": "Drink soon", "Passée ?": "Past?",
+  "Garde inconnue": "Unknown window", "À attendre": "Wait", "Passée": "Past", "?": "?",
+
+  // Accueil
+  "bouteille": "bottle", "bouteilles": "bottles", "prêtes à boire": "ready to drink", "référence": "wine", "références": "wines",
+  "valeur estimée": "estimated value", "Ta cave est vide": "Your cellar is empty",
+  "Scanne l'étiquette de ta première bouteille": "Scan the label of your first bottle",
+  "Ajoute ta première bouteille": "Add your first bottle", "avec le bouton": "with the button",
+  "Scanner une étiquette": "Scan a label", "Saisir à la main": "Enter manually",
+  "Ce soir": "Tonight", "Qu'est-ce qu'on mange ?": "What's for dinner?",
+  "L'IA choisit dans <i>ta</i> cave, de préférence ce qui est à son apogée.": "The AI picks from <i>your</i> cellar, preferably what's at its peak.",
+  "Magret, raclette, sushis…": "Duck breast, raclette, sushi…", "Accorder": "Pair",
+  "À boire en priorité": "Drink first", "vin": "wine", "vins": "wines",
+  "Rien d'urgent : aucune bouteille à son apogée ou en fin de garde.": "Nothing urgent: no bottle at its peak or nearing the end of its window.",
+  "Bientôt prêtes": "Ready soon", "dès {y}": "from {y}", "encore {n} an": "{n} more year", "encore {n} ans": "{n} more years",
+  "Répartition": "Breakdown", "Autre": "Other", "jusqu'à {y}": "until {y}",
+  "Aucun vin de la cave ne convient vraiment.": "No wine in the cellar really fits.",
+  "L'IA parcourt ta cave… (~15 s)": "The AI is going through your cellar… (~15 s)",
+
+  // Plan de la cave
+  "Toutes": "All", "Prêtes": "Ready", "places": "slots", "Touche la nouvelle place de « {w} »": "Tap the new slot for “{w}”",
+  "Annuler": "Cancel", "À ranger ({n})": "To place ({n})", "Ranger automatiquement": "Place automatically",
+  "Touche une bouteille puis sa place.": "Tap a bottle, then its slot.", "Place {s} vide": "Empty slot {s}",
+  "Bouteilles rangées": "Bottles placed", "Bouteilles échangées": "Bottles swapped", "Bouteille déplacée": "Bottle moved",
+
+  // Liste
+  "Tous": "All", "Prêts": "Ready", "Domaine, appellation, cépage, millésime…": "Producer, appellation, grape, vintage…",
+  "Inclure les bus": "Include finished", "Par urgence": "By urgency", "Par millésime": "By vintage", "Ajout récent": "Recently added",
+  "Par nom": "By name", "Par note": "By rating", "Aucun vin ne correspond.": "No matching wine.", "Aucun vin pour l'instant.": "No wines yet.",
+  "btl": "btl", "Vin sans nom": "Unnamed wine", "NM": "NV",
+
+  // Fiche vin
+  "Ce vin n'existe plus.": "This wine no longer exists.", "Encore {n} an de patience.": "{n} more year to wait.",
+  "Encore {n} ans de patience.": "{n} more years to wait.", "Prêt à boire, sans urgence.": "Ready to drink, no rush.",
+  "À son apogée : c'est le moment.": "At its peak: now is the time.", "À boire avant fin {y}.": "Drink before the end of {y}.",
+  "Fenêtre dépassée : à ouvrir sans tarder.": "Window passed: open it soon.", "Étiquette": "Label", "Non millésimé": "Non-vintage",
+  "Fenêtre de garde": "Drinking window", "estimée par l'IA": "estimated by AI", "saisie": "entered", "règle générale": "general rule",
+  "Boire de <b>{a}</b> à <b>{b}</b>.": "Drink from <b>{a}</b> to <b>{b}</b>.", "Domaine": "Producer", "Appellation": "Appellation",
+  "Région": "Region", "Cépages": "Grapes", "Format": "Size", "Prix": "Price", "Acheté": "Bought", "Notes": "Notes",
+  "Dans la cave": "In the cellar", "À ranger": "To place", "Plus aucune bouteille en cave.": "No bottles left in the cellar.",
+  "Ouvrir une bouteille": "Open a bottle", "Bouteilles": "Bottles", "Modifier": "Edit", "Dégustations": "Tastings",
+  "Pas encore goûté. Tes notes apparaîtront ici à chaque bouteille ouverte.": "Not tasted yet. Your notes will show up here for each bottle opened.",
+  "Supprimer ce vin": "Delete this wine", "Supprimer « {w} », ses bouteilles et ses dégustations ?": "Delete “{w}”, its bottles and its tastings?",
+  "Vin supprimé": "Wine deleted", "Pas de fenêtre de garde renseignée.": "No drinking window set.",
+  "Fenêtre de garde {a} à {b}": "Drinking window {a} to {b}", "apogée {y}": "peak {y}", "aujourd'hui": "today",
+
+  // Carnet
+  "ouverte": "opened", "ouvertes": "opened", "note moyenne": "average rating", "coup de cœur": "favourite", "Rien encore": "Nothing yet",
+  "Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.": "When you open a bottle, note it here: date, rating, dish, impressions.",
+
+  // Réglages
+  "Emplacements": "Storage",
+  "Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).": "A zone is a rack (grid) or a wine fridge (shelves). Slots are named A1, A2… (row, column).",
+  "Nom": "Name", "Casier (grille)": "Rack (grid)", "Clayettes": "Shelves", "Lignes": "Rows", "Bouteilles par clayette": "Bottles per shelf",
+  "Colonnes": "Columns", "Enregistrer": "Save", "Supprimer": "Delete", "Ajouter une zone": "Add a zone",
+  "Exporter toutes les données (JSON)": "Export all data (JSON)", "Importer (CSV, CellarTracker, Vivino, export Apogee)": "Import (CSV, CellarTracker, Vivino, Apogee export)",
+  "{n} bouteille(s) sortiront de la zone et iront dans « À ranger ». Continuer ?": "{n} bottle(s) will leave the zone and go to “To place”. Continue?",
+  "« {z} » enregistrée": "“{z}” saved", "Supprimer cette zone ? Ses bouteilles iront dans « À ranger ».": "Delete this zone? Its bottles will go to “To place”.",
+  "Cave électrique": "Wine fridge", "Zone ajoutée": "Zone added", "Langue": "Language",
+
+  // Connexion et comptes
+  "Bienvenue": "Welcome", "Connexion": "Sign in",
+  "Crée le compte administrateur de ta cave. Tu pourras ensuite ajouter les autres membres du foyer dans les réglages.": "Create your cellar's admin account. You can add the rest of your household in the settings afterwards.",
+  "Connecte-toi pour ouvrir ta cave.": "Sign in to open your cellar.", "Nom d'utilisateur": "Username", "Mot de passe": "Password",
+  "Créer le compte": "Create account", "Se connecter": "Sign in", "Compte": "Account", "Connecté en tant que": "Signed in as",
+  "(administrateur)": "(admin)", "Mot de passe actuel": "Current password", "Nouveau mot de passe": "New password",
+  "Changer le mot de passe": "Change password", "Se déconnecter": "Sign out", "Membres du foyer": "Household members",
+  "Chargement…": "Loading…", "Administrateur": "Admin", "Ajouter un membre": "Add a member", "admin": "admin", "toi": "you",
+  "Supprimer ce membre ? Il sera déconnecté.": "Delete this member? They will be signed out.", "Membre ajouté": "Member added",
+  "Mot de passe changé": "Password changed",
+
+  // Import
+  "Domaine / producteur": "Producer", "Cuvée": "Wine name", "Millésime": "Vintage", "Couleur": "Colour", "Pays": "Country",
+  "Contenance": "Bottle size", "Quantité en cave": "Quantity in cellar", "Boire à partir de": "Drink from", "Boire jusqu'à": "Drink until",
+  "Acheté chez": "Bought from", "Fichier JSON illisible": "Unreadable JSON file",
+  "Ajouter à ta cave les {n} vins de cet export ?": "Add the {n} wines from this export to your cellar?",
+  "{w} vins et {b} bouteilles importés": "{w} wines and {b} bottles imported", "Aucune ligne trouvée dans ce fichier": "No rows found in this file",
+  "Import": "Import", "ligne": "row", "lignes": "rows",
+  "Associe chaque information à une colonne du fichier (les colonnes connues sont déjà choisies).": "Match each field to a column of the file (known columns are already selected).",
+  "— ignorer —": "— skip —", "Importer": "Import",
+  "{w} vins et {b} bouteilles seront ajoutés. Les lignes sans domaine, cuvée ni appellation sont ignorées.": "{w} wines and {b} bottles will be added. Rows with no producer, wine name or appellation are skipped.",
+
+  // Bouteille, dégustation, ajout
+  "Ouvrir cette bouteille": "Open this bottle", "Déplacer": "Move", "Voir la fiche": "View wine", "Retirer de sa place (à ranger)": "Remove from its slot (to place)",
+  "Impressions": "Impressions", "Nez, bouche, finale, évolution…": "Nose, palate, finish, development…", "Plat": "Dish", "Côte de bœuf": "Rib steak",
+  "Occasion": "Occasion", "Dîner entre amis": "Dinner with friends", "Date": "Date", "Offerte (pas de dégustation)": "Given away (no tasting)",
+  "Valider": "Confirm", "Bouteille offerte 🎁": "Bottle given away 🎁", "Santé ! 🍷 Ajoutée au carnet": "Cheers! 🍷 Added to the journal",
+  "Ajouter des bouteilles": "Add bottles", "Nombre": "Number", "Ranger automatiquement dans les places libres": "Place automatically in free slots",
+  "Ajouter": "Add", "{n} bouteille ajoutée": "{n} bottle added", "{n} bouteilles ajoutées": "{n} bottles added",
+
+  // Formulaire vin
+  "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "✨ Lire l'étiquette": "✨ Read the label",
+  "Touche la photo pour la changer.": "Tap the photo to change it.", "Lecture en cours…": "Reading…",
+  "Photographie l'étiquette (facultatif).": "Take a photo of the label (optional).", "Domaine / Château": "Producer / Château",
+  "Garde": "Drinking window", "Suggestion": "Suggest", "Dès": "From", "Jusqu'à": "Until", "Achat": "Purchase", "Prix (€ / btl)": "Price (€ / btl)",
+  "Où": "Where", "Quand": "When", "Conseil du caviste, occasion prévue…": "Merchant's advice, planned occasion…",
+  "Nombre de bouteilles": "Number of bottles", "La 1re bouteille ira en {s}.": "The 1st bottle will go in {s}.",
+  "L'IA peut pré-remplir la fiche (1 appel).": "The AI can pre-fill the form (1 call).", "Lecture…": "Reading…",
+  "L'IA lit l'étiquette et estime la garde… (~20 s)": "The AI is reading the label and estimating the window… (~20 s)",
+  "✓ Fiche pré-remplie, vérifie avant d'enregistrer.": "✓ Form pre-filled, check it before saving.", "✨ Relire l'étiquette": "✨ Read the label again",
+  "Ce vin est déjà dans ta cave ({n} {b}).": "This wine is already in your cellar ({n} {b}).", "Ajouter des bouteilles à ce vin": "Add bottles to this wine",
+  "Envoi de la photo…": "Uploading photo…", "Donne au moins un domaine, une cuvée ou une appellation": "Give at least a producer, wine name or appellation",
+  "Fiche mise à jour": "Wine updated", "Importer une photo d'étiquette": "Upload a label photo", "Scanner l'étiquette": "Scan the label",
+  "Le scan lit l'étiquette et estime la garde (1 appel à l'IA, ~10 s). Tu vérifies avant d'enregistrer.": "The scan reads the label and estimates the drinking window (1 AI call, ~10 s). You check before saving.",
+  "Apogee injoignable": "Apogee unreachable", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
+
+  // Erreurs du serveur
+  "non connecté": "not signed in", "réservé aux administrateurs": "admins only", "introuvable": "not found", "erreur interne": "internal error",
+  "nom d'utilisateur ou mot de passe incorrect": "wrong username or password", "mot de passe actuel incorrect": "current password is wrong",
+  "mot de passe trop court (8 caractères minimum)": "password too short (8 characters minimum)",
+  "nom d'utilisateur requis (40 caractères max)": "username required (40 characters max)", "ce nom d'utilisateur existe déjà": "this username already exists",
+  "impossible de supprimer son propre compte": "you can't delete your own account", "Trop de tentatives, réessaie dans une minute.": "Too many attempts, try again in a minute.",
+  "L'IA n'est pas configurée.": "AI is not configured.", "Une demande à l'IA est déjà en cours.": "An AI request is already running.",
+  "L'IA a mis trop de temps à répondre.": "The AI took too long to answer.", "Réponse de l'IA illisible.": "Unreadable AI answer.",
+  "la cave est vide": "the cellar is empty", "plat vide": "empty dish", "photo inconnue": "unknown photo", "JPEG attendu": "JPEG expected",
+  "emplacement invalide": "invalid slot", "requête trop grosse": "request too large",
+};
+
+/** Traduit `fr` (avec `{clé}` remplacées par `vars`). */
+function t(fr, vars) {
+  let s = (LANG === "en" && EN[fr]) || fr;
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  return s;
+}
+/** Singulier ou pluriel selon la langue (`n > 1` en français, `n !== 1` en anglais), puis traduit. */
+function pl(n, one, many, vars) {
+  const plural = LANG === "en" ? n !== 1 : n > 1;
+  return t(plural ? many : one, { n, ...vars });
+}
+const LOCALE = () => (LANG === "en" ? "en-GB" : "fr-FR");
+
+function setLang(lang) {
+  LANG = LANGS[lang] ? lang : "fr";
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
+  document.querySelectorAll("[data-i18n-label]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.i18nLabel)));
+}

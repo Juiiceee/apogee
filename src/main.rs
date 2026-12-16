@@ -28,6 +28,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             auth: cfg.auth.clone(),
             secure_cookie,
             stats_token: cfg.stats_token.clone(),
+            lang: cfg.lang.clone(),
         },
     )?);
     tokio::spawn(daily_backups(Arc::clone(&state)));

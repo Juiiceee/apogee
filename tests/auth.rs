@@ -90,7 +90,10 @@ async fn first_launch_setup_then_login() {
     let a = app(AuthMode::Local);
     // Avant tout compte : seul l'écran de création est accessible.
     let r = a.call("GET", "/api/auth", None, &[]).await;
-    assert_eq!(r.json, json!({"mode": "local", "setup": true, "user": null}));
+    assert_eq!(
+        r.json,
+        json!({"mode": "local", "setup": true, "user": null, "lang": "fr"})
+    );
     assert_eq!(
         a.call("GET", "/api/state", None, &[]).await.status,
         StatusCode::UNAUTHORIZED

@@ -282,14 +282,20 @@ pub fn extract_json(text: &str) -> Result<Map<String, Value>, ApiError> {
 }
 
 /// Consigne du scan. Le fournisseur y joint l'image (le CLI ajoute « Lis l'image … avec l'outil Read. »).
-pub fn label_prompt(year: i64) -> String {
+/// Langue des phrases rédigées par l'IA (`garde_note`, `why`, `tip`).
+fn language(lang: &str) -> &'static str {
+    if lang == "en" { "en anglais" } else { "en français" }
+}
+
+pub fn label_prompt(year: i64, lang: &str) -> String {
+    let lang = language(lang);
     format!(
         "Réponds UNIQUEMENT par un objet JSON, sans texte autour, avec ces clés (null si inconnu) :
 name (cuvée), producer (domaine/château), appellation, region (ex: Bordeaux, Bourgogne, Vallée du Rhône),
 country, color (un parmi red, white, rose, sparkling, sweet, fortified), vintage (entier), grapes (texte court),
 size_ml (entier, 750 par défaut), drink_from, drink_peak, drink_until (années entières : fenêtre de garde
 réaliste pour CE vin et CE millésime, selon ta connaissance de l'appellation et du producteur ; nous sommes en {year}),
-garde_note (1 phrase en français qui justifie la garde)."
+garde_note (1 phrase {lang} qui justifie la garde)."
     )
 }
 
@@ -302,15 +308,16 @@ pub fn finish_label(mut out: Map<String, Value>) -> Map<String, Value> {
     out
 }
 
-pub fn pairing_prompt(dish: &str, year: i64, wines: &[PairingWine]) -> String {
+pub fn pairing_prompt(dish: &str, year: i64, wines: &[PairingWine], lang: &str) -> String {
+    let lang = language(lang);
     let cave = wines.iter().map(|w| w.line.as_str()).collect::<Vec<_>>().join("\n");
     format!(
         "Tu es sommelier. Plat de ce soir : « {dish} ». Nous sommes en {year}.
 Voici MA cave (id | couleur | vin | appellation | millésime | cépages | fenêtre de garde) :
 {cave}
 Choisis 1 à 3 vins UNIQUEMENT dans cette liste, en privilégiant ceux qui sont dans leur fenêtre de garde.
-Réponds UNIQUEMENT par un JSON : {{\"picks\": [{{\"wine_id\": <id>, \"why\": \"<1 phrase en français>\"}}],
-\"tip\": \"<1 phrase : température de service / carafe, ou ce qui manque dans la cave pour ce plat>\"}}"
+Réponds UNIQUEMENT par un JSON : {{\"picks\": [{{\"wine_id\": <id>, \"why\": \"<1 phrase {lang}>\"}}],
+\"tip\": \"<1 phrase {lang} : température de service / carafe, ou ce qui manque dans la cave pour ce plat>\"}}"
     )
 }
 
@@ -356,6 +363,14 @@ mod tests {
         assert_eq!(finish_label(m(json!({"color": "white"})))["color"], json!("white"));
         assert_eq!(finish_label(m(json!({"color": "orange"})))["color"], json!(null));
         assert_eq!(finish_label(m(json!({})))["color"], json!(null));
+    }
+
+    #[test]
+    fn prompts_follow_language() {
+        assert!(label_prompt(2026, "fr").contains("1 phrase en français"));
+        assert!(label_prompt(2026, "en").contains("1 phrase en anglais"));
+        let p = pairing_prompt("magret", 2026, &[], "en");
+        assert!(p.contains("<1 phrase en anglais>") && p.contains("<1 phrase en anglais : température"));
     }
 
     #[test]

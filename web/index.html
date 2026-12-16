@@ -22,11 +22,11 @@
 
 <nav class="tabbar" id="tabbar">
   <div class="brand"><img src="icon.svg" alt="" width="34" height="34"><span>Apogee</span></div>
-  <a href="#/" data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-5.5h-5V21H5a1 1 0 0 1-1-1z"/></svg><span>Accueil</span></a>
-  <a href="#/cave" data-tab="cave"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><circle cx="8.5" cy="8.5" r="2"/><circle cx="15.5" cy="8.5" r="2"/><circle cx="8.5" cy="15.5" r="2"/><circle cx="15.5" cy="15.5" r="2"/></svg><span>Cave</span></a>
-  <button class="tab-add" id="tabAdd" aria-label="Ajouter un vin"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Ajouter un vin</span></button>
-  <a href="#/vins" data-tab="vins"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v4.5c0 1-1.5 2-1.5 4V20a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-8.5c0-2-1.5-3-1.5-4V3"/></svg><span>Vins</span></a>
-  <a href="#/carnet" data-tab="carnet"><svg viewBox="0 0 24 24"><path d="M6 3.5h11a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6zM6 3.5v17M9.5 8h5M9.5 11.5h5"/></svg><span>Carnet</span></a>
+  <a href="#/" data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-5.5h-5V21H5a1 1 0 0 1-1-1z"/></svg><span data-i18n="Accueil">Accueil</span></a>
+  <a href="#/cave" data-tab="cave"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><circle cx="8.5" cy="8.5" r="2"/><circle cx="15.5" cy="8.5" r="2"/><circle cx="8.5" cy="15.5" r="2"/><circle cx="15.5" cy="15.5" r="2"/></svg><span data-i18n="Cave">Cave</span></a>
+  <button class="tab-add" id="tabAdd" aria-label="Ajouter un vin" data-i18n-label="Ajouter un vin"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="Ajouter un vin">Ajouter un vin</span></button>
+  <a href="#/vins" data-tab="vins"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v4.5c0 1-1.5 2-1.5 4V20a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-8.5c0-2-1.5-3-1.5-4V3"/></svg><span data-i18n="Vins">Vins</span></a>
+  <a href="#/carnet" data-tab="carnet"><svg viewBox="0 0 24 24"><path d="M6 3.5h11a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6zM6 3.5v17M9.5 8h5M9.5 11.5h5"/></svg><span data-i18n="Carnet">Carnet</span></a>
 </nav>
 
 <div class="sheet-backdrop" id="backdrop"></div>
@@ -34,6 +34,7 @@
 <div class="toast" id="toast"></div>
 <input type="file" id="fileInput" accept="image/*" capture="environment" hidden>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
