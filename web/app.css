@@ -230,7 +230,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .btn:disabled { opacity: .5; }
 .btn.ai { background: linear-gradient(135deg, #c9a45c, #e3c487); color: #1b130b; border: 0; }
 
-input[type=text], input[type=number], input[type=date], input[type=search], select, textarea {
+input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea {
   width: 100%; color: var(--ink); background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 13px; font-size: 16px; outline: none; -webkit-appearance: none; appearance: none;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--brass); }
