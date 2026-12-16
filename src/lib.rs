@@ -1,4 +1,4 @@
-//! Apogee — gestion de cave à vin auto-hébergée (portage Rust de « Cave »).
+//! Apogee — self-hosted wine cellar manager (Rust port of « Cave »).
 
 pub mod ai;
 pub mod api;

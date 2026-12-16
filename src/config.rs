@@ -1,4 +1,4 @@
-//! Configuration par variables d'environnement (`APOGEE_*`).
+//! Configuration from environment variables (`APOGEE_*`).
 
 use std::path::PathBuf;
 
@@ -15,21 +15,21 @@ pub enum AiProvider {
 #[derive(Debug, Clone)]
 pub struct Config {
     pub port: u16,
-    /// Contient `cave.db` et `photos/`.
+    /// Holds `cave.db` and `photos/`.
     pub data_dir: PathBuf,
-    /// URL publique (liens absolus), si l'appli est derrière un proxy.
+    /// Public URL (absolute links), when the app sits behind a proxy.
     pub base_url: Option<String>,
     pub ai_provider: AiProvider,
     pub ai_api_key: Option<String>,
     pub ai_base_url: Option<String>,
     pub ai_model: Option<String>,
-    /// Configuration de l'IA invalide : Apogee démarre sans IA et affiche ce message.
+    /// Invalid AI configuration: Apogee starts without AI and shows this message.
     pub ai_error: Option<String>,
     pub lang: String,
     pub auth: AuthMode,
-    /// Jeton d'accès à `/api/stats` (widget homepage).
+    /// Access token for `/api/stats` (homepage widget).
     pub stats_token: Option<String>,
-    /// CLI Claude Code pour `claude_cli` (`APOGEE_CLAUDE_BIN`, sinon `~/.local/bin/claude` ou le PATH).
+    /// Claude Code CLI for `claude_cli` (`APOGEE_CLAUDE_BIN`, else `~/.local/bin/claude` or the PATH).
     pub claude_bin: PathBuf,
 }
 
@@ -48,9 +48,9 @@ impl Config {
         Self::from_vars(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()))
     }
 
-    /// `var` renvoie la valeur d'une variable, `None` si absente ou vide.
+    /// `var` returns a variable's value, `None` if unset or empty.
     pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
-        // `PORT` reste accepté pour les installations de la phase 1.
+        // `PORT` is still accepted for phase 1 installs.
         let port = match var("APOGEE_PORT").or_else(|| var("PORT")) {
             Some(p) => p.trim().parse().map_err(|_| ConfigError::Port(p))?,
             None => 8096,
@@ -74,7 +74,7 @@ impl Config {
             },
             Some(other) => return Err(ConfigError::Auth(other.into())),
         };
-        // `claude` du PATH, sauf s'il est installé à l'endroit par défaut de Claude Code (~/.local/bin).
+        // `claude` from the PATH, unless it is installed in Claude Code's default location (~/.local/bin).
         let claude_bin = var("APOGEE_CLAUDE_BIN").map(PathBuf::from).unwrap_or_else(|| {
             var("HOME")
                 .map(|h| PathBuf::from(h).join(".local/bin/claude"))
@@ -98,7 +98,7 @@ impl Config {
     }
 }
 
-/// Message pour une valeur inconnue de `APOGEE_AI_PROVIDER`, souvent un nom de modèle ou de service.
+/// Message for an unknown `APOGEE_AI_PROVIDER` value, often a model or service name.
 fn provider_hint(value: &str) -> String {
     let lower = value.to_lowercase();
     let fix = if lower.starts_with("claude") {
@@ -150,7 +150,7 @@ mod tests {
             cfg(&[("APOGEE_AI_PROVIDER", "claude_cli")]).unwrap().ai_provider,
             AiProvider::ClaudeCli
         );
-        // Valeur inconnue : pas d'erreur fatale, l'IA est désactivée avec une explication.
+        // Unknown value: not fatal, the AI is disabled with an explanation.
         let c = cfg(&[("APOGEE_AI_PROVIDER", "deepseek-flash")]).unwrap();
         assert_eq!(c.ai_provider, AiProvider::None);
         let e = c.ai_error.unwrap();

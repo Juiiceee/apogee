@@ -1,19 +1,19 @@
-//! Logique métier en fonctions pures : maturité, règles de garde, résumé, places libres, échange de places.
+//! Business logic as pure functions: maturity, drinking-window rules, summary, free slots, slot swaps.
 //!
-//! `maturity` et `guess_garde` sont la copie exacte des fonctions du front (`web/app.js`), qui garde
-//! sa propre version en phase 1. Les tests les comparent aux sorties du JS (`tests/fixtures/js_domain.json`).
+//! `maturity` and `guess_garde` are exact copies of the front-end functions (`web/app.js`), which keeps
+//! its own version since phase 1. Tests compare them with the JS outputs (`tests/fixtures/js_domain.json`).
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-/// Couleurs acceptées. Toute autre valeur devient `red` à l'écriture.
+/// Accepted colours. Any other value becomes `red` when written.
 pub const COLORS: [&str; 6] = ["red", "white", "rose", "sparkling", "sweet", "fortified"];
 
 pub fn is_color(s: &str) -> bool {
     COLORS.contains(&s)
 }
 
-// ---------- Maturité ----------
+// ---------- Maturity ----------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Maturity {
@@ -37,7 +37,7 @@ impl Maturity {
         }
     }
 
-    /// Ordre du tri « par urgence » du front.
+    /// Sort order of the front end's « by urgency » sort.
     pub fn priority(self) -> u8 {
         match self {
             Self::Past => 0,
@@ -50,7 +50,7 @@ impl Maturity {
     }
 }
 
-/// Statut de maturité pour l'année `year`. Une année à 0 compte comme absente (comme en JS).
+/// Maturity status for year `year`. A year of 0 counts as missing (as in JS).
 pub fn maturity(from: Option<i64>, peak: Option<i64>, until: Option<i64>, year: i64) -> Maturity {
     let (Some(f), Some(u)) = (from.filter(|&x| x != 0), until.filter(|&x| x != 0)) else {
         return Maturity::Unknown;
@@ -71,14 +71,14 @@ pub fn maturity(from: Option<i64>, peak: Option<i64>, until: Option<i64>, year: 
     Maturity::Ready
 }
 
-// ---------- Règles de garde ----------
+// ---------- Drinking-window rules ----------
 
-/// `[dès, apogée, jusqu'à]` en années après le millésime.
+/// `[from, peak, until]` in years after the vintage.
 type Rule = [i64; 3];
-/// Règles d'une appellation, par couleur.
+/// Rules for one appellation, per colour.
 type ByColor = &'static [(&'static str, Rule)];
 
-/// Règles du front, dans le même ordre (la première qui matche et connaît la couleur gagne).
+/// The front end's rules, in the same order (the first one that matches and knows the colour wins).
 const GARDE_RULES: [(&str, ByColor); 13] = [
     (
         r"bordeaux|médoc|medoc|pauillac|margaux|saint[- ]?julien|saint[- ]?est[eè]phe|pessac|graves|pomerol|saint[- ]?[ée]milion",
@@ -134,8 +134,8 @@ const GARDE_DEFAULT: [(&str, Rule); 6] = [
     ("fortified", [2, 10, 30]),
 ];
 
-/// Regex compilées une fois. Le JS est insensible à la casse : on met le texte en minuscules
-/// et les motifs sont déjà en minuscules (`regex-lite` ne gère pas la casse Unicode).
+/// Regexes compiled once. The JS is case-insensitive: the text is lowercased
+/// and the patterns are already lowercase (`regex-lite` has no Unicode case folding).
 static COMPILED_RULES: LazyLock<Vec<(regex_lite::Regex, ByColor)>> = LazyLock::new(|| {
     GARDE_RULES
         .iter()
@@ -164,7 +164,7 @@ fn lookup(by: &[(&str, Rule)], color: &str) -> Option<Rule> {
     by.iter().find(|(c, _)| *c == color).map(|(_, r)| *r)
 }
 
-/// Fenêtre de garde par défaut (règles locales), comme `guessGarde` du front.
+/// Default drinking window (local rules), like the front end's `guessGarde`.
 pub fn guess_garde(w: &GardeInput<'_>, year: i64) -> Garde {
     let hay = [w.appellation, w.region, w.name, w.grapes]
         .into_iter()
@@ -193,24 +193,24 @@ pub fn guess_garde(w: &GardeInput<'_>, year: i64) -> Garde {
     }
 }
 
-// ---------- Statistiques (/api/stats) ----------
+// ---------- Statistics (/api/stats) ----------
 
-/// Un vin avec au moins une bouteille en cave.
+/// A wine with at least one bottle in the cellar.
 #[derive(Debug, Clone, Default)]
 pub struct StockedWine {
-    /// Nombre de bouteilles `in`.
+    /// Number of bottles `in`.
     pub n: i64,
     pub color: String,
     pub drink_from: Option<i64>,
     pub drink_peak: Option<i64>,
     pub drink_until: Option<i64>,
     pub price: Option<f64>,
-    /// `"producer name vintage"` déjà mis en forme.
+    /// `"producer name vintage"`, already formatted.
     pub label: String,
 }
 
-/// Statistiques de la cave (JSON stable, documenté pour le widget homepage).
-/// La maturité suit les mêmes règles que l'interface.
+/// Cellar statistics (stable JSON, documented for the homepage widget).
+/// Maturity follows the same rules as the UI.
 pub fn stats(wines: &[StockedWine], year: i64) -> serde_json::Value {
     const ALL: [Maturity; 6] = [
         Maturity::Wait,
@@ -244,7 +244,7 @@ pub fn stats(wines: &[StockedWine], year: i64) -> serde_json::Value {
     })
 }
 
-// ---------- Places ----------
+// ---------- Slots ----------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Slot {
@@ -260,7 +260,7 @@ pub struct ZoneDims {
     pub cols: i64,
 }
 
-/// Places libres, zone par zone (dans l'ordre donné), ligne par ligne, colonne par colonne.
+/// Free slots, zone by zone (in the given order), row by row, column by column.
 pub fn free_slots(zones: &[ZoneDims], used: &HashSet<Slot>) -> Vec<Slot> {
     zones
         .iter()
@@ -277,12 +277,12 @@ pub fn free_slots(zones: &[ZoneDims], used: &HashSet<Slot>) -> Vec<Slot> {
         .collect()
 }
 
-/// Nombre de bouteilles ajoutées en une fois (1..120).
+/// Number of bottles added at once (1..120).
 pub fn clamp_quantity(n: i64) -> i64 {
     n.clamp(1, 120)
 }
 
-/// Lignes ou colonnes d'une zone (1..30).
+/// Rows or columns of a zone (1..30).
 pub fn clamp_dim(n: i64) -> i64 {
     n.clamp(1, 30)
 }
@@ -291,8 +291,8 @@ pub fn slot_in_zone(z: &ZoneDims, row: i64, col: i64) -> bool {
     (0..z.rows).contains(&row) && (0..z.cols).contains(&col)
 }
 
-/// Déplacements à appliquer pour mettre `bottle` en `to`. Si une autre bouteille occupe `to`,
-/// elle prend l'ancienne place de `bottle` (« à ranger » si celle-ci n'était pas placée).
+/// Moves to apply to put `bottle` at `to`. If another bottle occupies `to`,
+/// it takes `bottle`'s old slot (« to place » if `bottle` was not placed).
 pub fn plan_move(bottle: i64, from: Option<Slot>, to: Slot, occupant: Option<i64>) -> Vec<(i64, Option<Slot>)> {
     let mut moves = Vec::with_capacity(2);
     if let Some(other) = occupant.filter(|&o| o != bottle) {
@@ -368,11 +368,11 @@ mod tests {
             label: label.into(),
         };
         let wines = [
-            w(2, "red", Some(2020), Some(2026), Some(2035), Some(10.5), "A"), // apogée
-            w(1, "white", Some(2020), None, Some(2026), None, "B"),           // à boire vite
-            w(3, "red", Some(2028), None, Some(2035), Some(1.0), "C"),        // patience
-            w(1, "rose", Some(2018), None, Some(2024), Some(0.5), "D"),       // passée
-            w(1, "red", None, None, Some(2030), None, "E"),                   // inconnue
+            w(2, "red", Some(2020), Some(2026), Some(2035), Some(10.5), "A"), // peak
+            w(1, "white", Some(2020), None, Some(2026), None, "B"),           // drink soon
+            w(3, "red", Some(2028), None, Some(2035), Some(1.0), "C"),        // wait
+            w(1, "rose", Some(2018), None, Some(2024), Some(0.5), "D"),       // past
+            w(1, "red", None, None, Some(2030), None, "E"),                   // unknown
         ];
         let s = stats(&wines, 2026);
         assert_eq!(s["bottles"], 8);

@@ -1,4 +1,4 @@
-//! Photos d'étiquettes : `data/photos/<32 hex>.jpg`, envoyées déjà redimensionnées par le front.
+//! Label photos: `data/photos/<32 hex>.jpg`, already resized by the front end.
 
 use std::path::{Path, PathBuf};
 
@@ -17,8 +17,8 @@ pub fn photo_path(dir: &Path, name: &str) -> Option<PathBuf> {
     is_photo_name(name).then(|| dir.join(name))
 }
 
-/// Décode `{"data": "<data URL ou base64>"}` et vérifie que c'est un JPEG.
-/// Comme `base64.b64decode` de Python, les caractères hors alphabet sont ignorés.
+/// Decodes `{"data": "<data URL or base64>"}` and checks that it is a JPEG.
+/// Like Python's `base64.b64decode`, characters outside the alphabet are ignored.
 pub fn decode_upload(body: &Map<String, Value>) -> Result<Vec<u8>, ApiError> {
     let data = require(body, "data")?
         .as_str()
@@ -37,7 +37,7 @@ pub fn decode_upload(body: &Map<String, Value>) -> Result<Vec<u8>, ApiError> {
     Ok(raw)
 }
 
-/// Enregistre la photo sous un nom aléatoire et renvoie ce nom.
+/// Saves the photo under a random name and returns that name.
 pub async fn save(dir: &Path, raw: &[u8]) -> Result<String, ApiError> {
     let name = format!("{}.jpg", uuid::Uuid::new_v4().simple());
     tokio::fs::write(dir.join(&name), raw).await?;

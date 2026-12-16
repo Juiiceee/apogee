@@ -1,22 +1,22 @@
-/* Apogee — traductions. Le français sert de clé : une chaîne absente du dictionnaire reste en français. */
+/* Apogee — translations. French is the key: a string missing from the dictionary stays in French. */
 "use strict";
 
 let LANG = "fr";
 const LANGS = { fr: "Français", en: "English" };
 
 const EN = {
-  // Navigation et en-têtes
+  // Navigation and headers
   "Accueil": "Home", "Cave": "Cellar", "Vins": "Wines", "Carnet": "Journal", "Ajouter un vin": "Add a wine",
   "Réglages": "Settings", "Configurer les emplacements": "Configure storage",
   "Bonne nuit": "Good night", "Bonjour": "Hello", "Bonsoir": "Good evening", "Ma cave": "My cellar",
   "La cave": "The cellar", "Les vins": "The wines", "Le carnet": "The journal", "Carnet de dégustation": "Tasting journal",
 
-  // Couleurs et maturité
+  // Colours and maturity
   "Rouge": "Red", "Blanc": "White", "Rosé": "Rosé", "Effervescent": "Sparkling", "Liquoreux": "Sweet", "Muté": "Fortified",
   "Patience": "Wait", "Prête": "Ready", "Apogée": "Peak", "À boire vite": "Drink soon", "Passée ?": "Past?",
   "Garde inconnue": "Unknown window", "À attendre": "Wait", "Passée": "Past", "?": "?",
 
-  // Accueil
+  // Home
   "bouteille": "bottle", "bouteilles": "bottles", "prêtes à boire": "ready to drink", "référence": "wine", "références": "wines",
   "valeur estimée": "estimated value", "Ta cave est vide": "Your cellar is empty",
   "Scanne l'étiquette de ta première bouteille": "Scan the label of your first bottle",
@@ -32,19 +32,19 @@ const EN = {
   "Aucun vin de la cave ne convient vraiment.": "No wine in the cellar really fits.",
   "L'IA parcourt ta cave… (~15 s)": "The AI is going through your cellar… (~15 s)",
 
-  // Plan de la cave
+  // Cellar map
   "Toutes": "All", "Prêtes": "Ready", "places": "slots", "Touche la nouvelle place de « {w} »": "Tap the new slot for “{w}”",
   "Annuler": "Cancel", "À ranger ({n})": "To place ({n})", "Ranger automatiquement": "Place automatically",
   "Touche une bouteille puis sa place.": "Tap a bottle, then its slot.", "Place {s} vide": "Empty slot {s}",
   "Bouteilles rangées": "Bottles placed", "Bouteilles échangées": "Bottles swapped", "Bouteille déplacée": "Bottle moved",
 
-  // Liste
+  // List
   "Tous": "All", "Prêts": "Ready", "Domaine, appellation, cépage, millésime…": "Producer, appellation, grape, vintage…",
   "Inclure les bus": "Include finished", "Par urgence": "By urgency", "Par millésime": "By vintage", "Ajout récent": "Recently added",
   "Par nom": "By name", "Par note": "By rating", "Aucun vin ne correspond.": "No matching wine.", "Aucun vin pour l'instant.": "No wines yet.",
   "btl": "btl", "Vin sans nom": "Unnamed wine", "NM": "NV",
 
-  // Fiche vin
+  // Wine page
   "Ce vin n'existe plus.": "This wine no longer exists.", "Encore {n} an de patience.": "{n} more year to wait.",
   "Encore {n} ans de patience.": "{n} more years to wait.", "Prêt à boire, sans urgence.": "Ready to drink, no rush.",
   "À son apogée : c'est le moment.": "At its peak: now is the time.", "À boire avant fin {y}.": "Drink before the end of {y}.",
@@ -59,11 +59,11 @@ const EN = {
   "Vin supprimé": "Wine deleted", "Pas de fenêtre de garde renseignée.": "No drinking window set.",
   "Fenêtre de garde {a} à {b}": "Drinking window {a} to {b}", "apogée {y}": "peak {y}", "aujourd'hui": "today",
 
-  // Carnet
+  // Journal
   "ouverte": "opened", "ouvertes": "opened", "note moyenne": "average rating", "coup de cœur": "favourite", "Rien encore": "Nothing yet",
   "Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.": "When you open a bottle, note it here: date, rating, dish, impressions.",
 
-  // Réglages
+  // Settings
   "Emplacements": "Storage",
   "Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).": "A zone is a rack (grid) or a wine fridge (shelves). Slots are named A1, A2… (row, column).",
   "Nom": "Name", "Casier (grille)": "Rack (grid)", "Clayettes": "Shelves", "Lignes": "Rows", "Bouteilles par clayette": "Bottles per shelf",
@@ -75,7 +75,7 @@ const EN = {
   "IA désactivée": "AI disabled",
   "Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.": "Fix the configuration (docker-compose.yml or environment variables), then restart Apogee.",
 
-  // Connexion et comptes
+  // Sign-in and accounts
   "Bienvenue": "Welcome", "Connexion": "Sign in",
   "Crée le compte administrateur de ta cave. Tu pourras ensuite ajouter les autres membres du foyer dans les réglages.": "Create your cellar's admin account. You can add the rest of your household in the settings afterwards.",
   "Connecte-toi pour ouvrir ta cave.": "Sign in to open your cellar.", "Nom d'utilisateur": "Username", "Mot de passe": "Password",
@@ -97,7 +97,7 @@ const EN = {
   "— ignorer —": "— skip —", "Importer": "Import",
   "{w} vins et {b} bouteilles seront ajoutés. Les lignes sans domaine, cuvée ni appellation sont ignorées.": "{w} wines and {b} bottles will be added. Rows with no producer, wine name or appellation are skipped.",
 
-  // Bouteille, dégustation, ajout
+  // Bottle, tasting, adding
   "Ouvrir cette bouteille": "Open this bottle", "Déplacer": "Move", "Voir la fiche": "View wine", "Retirer de sa place (à ranger)": "Remove from its slot (to place)",
   "Impressions": "Impressions", "Nez, bouche, finale, évolution…": "Nose, palate, finish, development…", "Plat": "Dish", "Côte de bœuf": "Rib steak",
   "Occasion": "Occasion", "Dîner entre amis": "Dinner with friends", "Date": "Date", "Offerte (pas de dégustation)": "Given away (no tasting)",
@@ -105,7 +105,7 @@ const EN = {
   "Ajouter des bouteilles": "Add bottles", "Nombre": "Number", "Ranger automatiquement dans les places libres": "Place automatically in free slots",
   "Ajouter": "Add", "{n} bouteille ajoutée": "{n} bottle added", "{n} bouteilles ajoutées": "{n} bottles added",
 
-  // Formulaire vin
+  // Wine form
   "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "✨ Lire l'étiquette": "✨ Read the label",
   "Touche la photo pour la changer.": "Tap the photo to change it.", "Lecture en cours…": "Reading…",
   "Photographie l'étiquette (facultatif).": "Take a photo of the label (optional).", "Domaine / Château": "Producer / Château",
@@ -124,7 +124,7 @@ const EN = {
   "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image.": "Add a photo of the label (optional): click, paste or drop an image.",
   "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Apogee.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Apogee.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
 
-  // Erreurs du serveur
+  // Server errors
   "non connecté": "not signed in", "réservé aux administrateurs": "admins only", "introuvable": "not found", "erreur interne": "internal error",
   "nom d'utilisateur ou mot de passe incorrect": "wrong username or password", "mot de passe actuel incorrect": "current password is wrong",
   "mot de passe trop court (8 caractères minimum)": "password too short (8 characters minimum)",
@@ -136,13 +136,13 @@ const EN = {
   "emplacement invalide": "invalid slot", "requête trop grosse": "request too large",
 };
 
-/** Traduit `fr` (avec `{clé}` remplacées par `vars`). */
+/** Translates `fr` (with `{key}` replaced by `vars`). */
 function t(fr, vars) {
   let s = (LANG === "en" && EN[fr]) || fr;
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
   return s;
 }
-/** Singulier ou pluriel selon la langue (`n > 1` en français, `n !== 1` en anglais), puis traduit. */
+/** Singular or plural depending on the language (`n > 1` in French, `n !== 1` in English), then translates. */
 function pl(n, one, many, vars) {
   const plural = LANG === "en" ? n !== 1 : n > 1;
   return t(plural ? many : one, { n, ...vars });

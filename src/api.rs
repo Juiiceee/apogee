@@ -1,7 +1,7 @@
-//! Serveur HTTP : mêmes routes, mêmes JSON et mêmes codes que la version Python.
+//! HTTP server: same routes, same JSON and same status codes as the Python version.
 //!
-//! Le routage est fait à la main (comme `dispatch()` en Python) pour garder le même comportement
-//! sur les cas limites : une route inconnue ou une mauvaise méthode donne 404 JSON, jamais 405.
+//! Routing is done by hand (like Python's `dispatch()`) to keep the same behaviour
+//! on edge cases: an unknown route or a wrong method gives a JSON 404, never a 405.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -21,15 +21,15 @@ use crate::db;
 use crate::error::{ApiError, json_response};
 use crate::photos;
 
-/// Taille maximale d'un corps de requête (photo en base64 comprise).
+/// Maximum request body size (base64 photo included).
 pub const MAX_BODY: usize = 12_000_000;
 
 #[derive(rust_embed::Embed)]
 #[folder = "web/"]
 struct Assets;
 
-/// Empreinte du front embarqué : elle change dès qu'un fichier de `web/` change.
-/// Le front la compare à son retour au premier plan pour se recharger après une mise à jour.
+/// Fingerprint of the embedded front end: it changes as soon as a file in `web/` changes.
+/// The front end compares it when it comes back to the foreground, to reload after an update.
 fn web_version() -> &'static str {
     static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         use sha2::{Digest, Sha256};
@@ -47,18 +47,18 @@ fn web_version() -> &'static str {
     &VERSION
 }
 
-/// Réglages du serveur (hors dossier de données).
+/// Server settings (other than the data folder).
 pub struct Options {
-    /// `None` : IA désactivée.
+    /// `None`: AI disabled.
     pub ai: Option<Arc<dyn AiProvider>>,
-    /// Pourquoi l'IA est désactivée alors qu'elle était demandée (affiché dans les réglages).
+    /// Why the AI is disabled although it was requested (shown in the settings).
     pub ai_error: Option<String>,
     pub auth: AuthMode,
-    /// Cookie `Secure` (appli servie en HTTPS).
+    /// `Secure` cookie (app served over HTTPS).
     pub secure_cookie: bool,
-    /// Jeton qui ouvre `/api/stats` sans session (widget homepage).
+    /// Token that opens `/api/stats` without a session (homepage widget).
     pub stats_token: Option<String>,
-    /// Langue par défaut de l'interface (`fr` ou `en`).
+    /// Default UI language (`fr` or `en`).
     pub lang: String,
 }
 
@@ -78,10 +78,10 @@ impl Default for Options {
 pub struct AppState {
     db: Mutex<Connection>,
     data_dir: PathBuf,
-    /// `None` quand l'IA est désactivée (`APOGEE_AI_PROVIDER=none`).
+    /// `None` when the AI is disabled (`APOGEE_AI_PROVIDER=none`).
     ai: Option<Arc<dyn AiProvider>>,
     ai_error: Option<String>,
-    /// Un seul appel IA à la fois.
+    /// One AI call at a time.
     ai_lock: tokio::sync::Mutex<()>,
     auth: AuthMode,
     secure_cookie: bool,
@@ -91,7 +91,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Ouvre (et migre) `data_dir/cave.db`, crée `data_dir/photos/`.
+    /// Opens (and migrates) `data_dir/cave.db`, creates `data_dir/photos/`.
     pub fn open(data_dir: PathBuf, opts: Options) -> Result<Self, Box<dyn std::error::Error>> {
         let photos = data_dir.join("photos");
         std::fs::create_dir_all(&photos).map_err(|e| {
@@ -116,7 +116,7 @@ impl AppState {
         })
     }
 
-    /// Sauvegarde du jour si elle n'existe pas encore (appel bloquant).
+    /// Today's backup if it does not exist yet (blocking call).
     pub fn backup(&self) -> Result<Option<PathBuf>, Box<dyn std::error::Error + Send + Sync>> {
         let conn = self.db.lock().map_err(|_| "verrou de la base empoisonné")?;
         Ok(crate::backup::run(&conn, &self.data_dir, &db::today())?)
@@ -131,7 +131,7 @@ pub fn router(state: AppState) -> Router {
     router_shared(Arc::new(state))
 }
 
-/// Comme `router`, quand l'état sert aussi ailleurs (sauvegardes).
+/// Like `router`, when the state is also used elsewhere (backups).
 pub fn router_shared(state: Arc<AppState>) -> Router {
     Router::new().fallback(handle).with_state(state)
 }
@@ -145,7 +145,7 @@ async fn handle(State(st): State<Shared>, req: Request) -> Response {
     {
         return auth_route(&st, req).await.unwrap_or_else(IntoResponse::into_response);
     }
-    // Le front (fichiers statiques) reste public pour afficher l'écran de connexion ; données et photos non.
+    // The front end (static files) stays public to show the sign-in screen; data and photos do not.
     let stats_by_token = path == "/api/stats" && stats_token_ok(&st, &req);
     if !stats_by_token && (path.starts_with("/api/") || path.starts_with("/photos/")) {
         match current_user(&st, req.headers()).await {
@@ -167,7 +167,7 @@ async fn handle(State(st): State<Shared>, req: Request) -> Response {
     result.unwrap_or_else(IntoResponse::into_response)
 }
 
-/// Corps JSON (objet). Vide → `{}`. Ignoré pour DELETE, comme en Python.
+/// JSON body (object). Empty → `{}`. Ignored for DELETE, as in Python.
 async fn read_body(req: Request, method: &Method) -> Result<Map<String, Value>, ApiError> {
     if *method == Method::DELETE {
         return Ok(Map::new());
@@ -215,7 +215,7 @@ fn asset(name: &str, content_type: &str) -> Result<Response, ApiError> {
     ))
 }
 
-/// Nom de fichier statique servi : `^[\w.-]+\.(css|js|svg|png|webmanifest)$`, renvoie son type MIME.
+/// Served static file name: `^[\w.-]+\.(css|js|svg|png|webmanifest)$`, returns its MIME type.
 fn static_type(name: &str) -> Option<&'static str> {
     let (stem, ext) = name.rsplit_once('.')?;
     let valid = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '-');
@@ -236,7 +236,7 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
     match path {
         "/api/state" => {
             let mut v = with_tx(st, db::state).await?;
-            // Le front masque le scan et « Ce soir » quand l'IA est désactivée.
+            // The front end hides the scan and « Tonight » when the AI is disabled.
             v["ai"] = Value::Bool(st.ai.is_some());
             v["ai_error"] = st.ai_error.clone().map_or(Value::Null, Value::String);
             return Ok(json_response(StatusCode::OK, &v));
@@ -259,7 +259,7 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
     }
     let name = path.strip_prefix('/').unwrap_or(path);
     match static_type(name) {
-        // ⚠ `; charset=utf-8` ajouté à tous les types, PNG compris, comme le Python.
+        // ⚠ `; charset=utf-8` added to every type, PNG included, as in Python.
         Some(t) => asset(name, &format!("{t}; charset=utf-8")),
         None => Err(ApiError::NotFound),
     }
@@ -267,7 +267,7 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
 
 // ---------- POST / PUT / DELETE ----------
 
-/// Exécute `f` dans une transaction (commit si Ok, rollback sinon), hors du runtime async.
+/// Runs `f` in a transaction (commit if Ok, rollback otherwise), off the async runtime.
 async fn with_tx<T, F>(st: &Shared, f: F) -> Result<T, ApiError>
 where
     T: Send + 'static,
@@ -288,7 +288,7 @@ where
     .map_err(|e| ApiError::Internal(e.to_string()))?
 }
 
-/// `\d+` → id. Un nombre trop grand ne correspond à aucune ligne : 404.
+/// `\d+` → id. A number too large matches no row: 404.
 fn id(s: &str) -> Option<i64> {
     (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
         .then(|| s.parse().ok())
@@ -302,7 +302,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
     let seg: Vec<&str> = rest.split('/').collect();
     let m = method.as_str();
 
-    // Routes sans base de données (traitées avant, comme dans le Python).
+    // Routes without a database (handled first, as in Python).
     match (m, seg.as_slice()) {
         ("POST", ["photo"]) => {
             let raw = photos::decode_upload(&body)?;
@@ -382,7 +382,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
     found.ok_or(ApiError::NotFound)
 }
 
-// ---------- IA ----------
+// ---------- AI ----------
 
 async fn ai_label(st: &Shared, body: &Map<String, Value>) -> Result<Value, ApiError> {
     let unknown = || ApiError::bad("photo inconnue");
@@ -425,7 +425,7 @@ async fn ai_pairing(st: &Shared, body: &Map<String, Value>) -> Result<Value, Api
     Ok(Value::Object(ai::finish_pairing(ai::extract_json(&text)?, &ids)))
 }
 
-// ---------- Authentification ----------
+// ---------- Authentication ----------
 
 fn session_token(headers: &HeaderMap) -> Option<String> {
     headers
@@ -436,7 +436,7 @@ fn session_token(headers: &HeaderMap) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Utilisateur de la requête selon le mode d'authentification, `None` si non connecté.
+/// The request's user according to the auth mode, `None` if not signed in.
 async fn current_user(st: &Shared, headers: &HeaderMap) -> Result<Option<User>, ApiError> {
     match &st.auth {
         AuthMode::None => Ok(Some(User {
@@ -461,7 +461,7 @@ async fn current_user(st: &Shared, headers: &HeaderMap) -> Result<Option<User>, 
     }
 }
 
-/// `Authorization: Bearer <jeton>` ou `?token=<jeton>`, comparé en temps constant.
+/// `Authorization: Bearer <token>` or `?token=<token>`, compared in constant time.
 fn stats_token_ok(st: &AppState, req: &Request) -> bool {
     let Some(expected) = st.stats_token.as_deref() else {
         return false;
@@ -508,7 +508,7 @@ async fn hash(password: String) -> Result<String, ApiError> {
         .map_err(|e| ApiError::Internal(e.to_string()))?
 }
 
-/// Empreinte factice : un nom inconnu coûte autant de calcul qu'un mauvais mot de passe.
+/// Dummy hash: an unknown user name costs as much computation as a wrong password.
 static DUMMY_HASH: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| auth::hash_password("apogee-dummy-password").unwrap_or_default());
 
@@ -521,7 +521,7 @@ async fn verify(password: String, hash: Option<String>) -> Result<bool, ApiError
     .map_err(|e| ApiError::Internal(e.to_string()))
 }
 
-/// Ouvre une session et renvoie la réponse qui pose le cookie.
+/// Opens a session and returns the response that sets the cookie.
 async fn open_session(st: &Shared, user: User) -> Result<Response, ApiError> {
     let token = auth::new_token()?;
     let user_id = user
@@ -634,7 +634,7 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
     }
 }
 
-/// Langue demandée par le front (`lang`), sinon celle du serveur.
+/// Language requested by the front end (`lang`), else the server's.
 fn lang<'a>(st: &'a AppState, body: &'a Map<String, Value>) -> &'a str {
     match get(body, "lang").as_str() {
         Some(l @ ("fr" | "en")) => l,

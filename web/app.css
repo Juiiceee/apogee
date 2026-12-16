@@ -10,14 +10,14 @@
   --brass: #c9a45c;
   --brass-2: #e3c487;
   --wine: #8c2236;
-  /* couleurs de vin */
+  /* wine colours */
   --c-red: #7d1a2e;
   --c-white: #e6d58a;
   --c-rose: #eba0a6;
   --c-sparkling: #f0e4b0;
   --c-sweet: #d99a2b;
   --c-fortified: #6a2c17;
-  /* maturité */
+  /* maturity */
   --m-wait: #7487a8;
   --m-ready: #79b36f;
   --m-peak: #e6be52;
@@ -57,7 +57,7 @@ svg { display: block; }
 }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-/* ---------- Titres ---------- */
+/* ---------- Titles ---------- */
 .eyebrow { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--brass); font-weight: 600; }
 h1.title { font: 600 40px/1.05 var(--serif); margin: 4px 0 2px; letter-spacing: -.01em; }
 h2.section { font: 600 24px/1.2 var(--serif); margin: 30px 0 12px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -75,7 +75,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .stat span { font-size: 12px; color: var(--muted); }
 .stat.accent b { color: var(--brass-2); }
 
-/* ---------- Cartes ---------- */
+/* ---------- Cards ---------- */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 .empty { text-align: center; padding: 34px 20px; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius); }
 .empty .bottle-art { margin: 0 auto 12px; opacity: .8; }
@@ -88,7 +88,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .wcard .wname { font: 600 19px/1.15 var(--serif); }
 .wcard .wmeta { font-size: 12.5px; color: var(--muted); }
 
-/* ---------- Badges maturité ---------- */
+/* ---------- Maturity badges ---------- */
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--mc) 16%, transparent); color: var(--mc); white-space: nowrap; }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mc); }
 .m-wait { --mc: var(--m-wait); } .m-ready { --mc: var(--m-ready); } .m-peak { --mc: var(--m-peak); }
@@ -96,7 +96,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 
 .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--wc); flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
 
-/* ---------- Ce soir ---------- */
+/* ---------- Tonight ---------- */
 .tonight { margin-top: 26px; background: linear-gradient(135deg, #3a1a22 0%, #241a17 70%); border: 1px solid #4a2a2e; border-radius: 22px; padding: 18px; }
 .tonight h3 { font: 600 24px var(--serif); margin: 2px 0 4px; }
 .tonight form { display: flex; gap: 8px; margin-top: 12px; }
@@ -108,7 +108,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .pick p { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
 .tip { font-size: 13px; color: var(--brass-2); margin-top: 10px; }
 
-/* ---------- Répartition ---------- */
+/* ---------- Breakdown ---------- */
 .split-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--card-2); }
 .split-bar i { display: block; background: var(--wc); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12.5px; color: var(--ink-2); }
@@ -121,7 +121,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .bars .track i { display: block; height: 100%; background: var(--brass); border-radius: 999px; }
 .bars .row b { text-align: right; font-weight: 600; }
 
-/* ---------- Plan de la cave ---------- */
+/* ---------- Cellar map ---------- */
 .chips { display: flex; gap: 8px; overflow-x: auto; margin: 16px -16px 0; padding: 0 16px 4px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; padding: 8px 13px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 7px; }
@@ -164,7 +164,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .banner { position: sticky; top: calc(8px + var(--safe-t)); z-index: 5; margin-top: 14px; background: var(--brass); color: #1a120c; border-radius: 14px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
 .banner button { background: rgba(0,0,0,.15); padding: 6px 10px; border-radius: 9px; font-size: 13px; }
 
-/* ---------- Liste ---------- */
+/* ---------- List ---------- */
 .search { position: relative; margin-top: 16px; }
 .search input[type=search] { width: 100%; padding-left: 42px; }
 .search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; stroke: var(--muted); fill: none; stroke-width: 2; }
@@ -183,7 +183,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .sortline .toggle { white-space: nowrap; }
 .sortline select { background: transparent; border: 0; color: var(--ink-2); padding: 4px; }
 
-/* ---------- Fiche vin ---------- */
+/* ---------- Wine page ---------- */
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14px; margin-bottom: 10px; }
 .back svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
 .hero { display: grid; grid-template-columns: 110px 1fr; gap: 18px; align-items: end; }
@@ -219,7 +219,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .score { font: 700 15px var(--sans); color: var(--brass-2); background: color-mix(in srgb, var(--brass) 15%, transparent); border-radius: 10px; padding: 3px 9px; white-space: nowrap; }
 .month { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; font-weight: 600; }
 
-/* ---------- Boutons & champs ---------- */
+/* ---------- Buttons & fields ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 18px; border-radius: 14px; font-weight: 600; font-size: 15px; background: var(--card-2); border: 1px solid var(--line); }
 .btn.primary { background: var(--brass); color: #1b130b; border-color: var(--brass); }
 .btn.wine { background: var(--wine); border-color: var(--wine); color: #fff4ef; }
@@ -298,16 +298,16 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .mt { margin-top: 14px; }
 .hide { display: none !important; }
 
-/* ---------- Éléments réservés au grand écran ---------- */
+/* ---------- Large-screen-only elements ---------- */
 .brand, .tab-add span { display: none; }
 .journal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .journal .month { grid-column: 1 / -1; margin-bottom: -2px; }
 
-/* ---------- Ordinateur ---------- */
+/* ---------- Desktop ---------- */
 @media (min-width: 1024px) {
   body { background: radial-gradient(1400px 600px at 60% -250px, #3a1820 0%, transparent 60%), var(--bg); background-attachment: fixed; }
 
-  /* La barre d'onglets devient un menu latéral */
+  /* The tab bar becomes a sidebar */
   .tabbar {
     left: 0; top: 0; bottom: 0; transform: none; width: 248px; border-radius: 0;
     display: flex; flex-direction: column; align-items: stretch; gap: 4px;
@@ -326,7 +326,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 
   .view { max-width: 1180px; margin-left: 248px; margin-right: auto; padding: 40px 48px 60px; width: calc(100% - 248px); }
   @media (min-width: 1500px) { .view { margin-left: calc(248px + (100% - 248px - 1180px) / 2); } }
-  /* Écran de connexion : pas de menu latéral, donc pas de décalage */
+  /* Sign-in screen: no sidebar, so no offset */
   body:has(#tabbar[hidden]) .view { margin-left: auto; width: 100%; }
 
   h1.title { font-size: 52px; }
@@ -334,7 +334,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .stat { padding: 18px 20px; }
   .stat b { font-size: 32px; }
 
-  /* Accueil : 2 colonnes */
+  /* Home: 2 columns */
   .home-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 28px; align-items: start; }
   .home-side { position: sticky; top: 30px; }
   .home-side h2.section:first-child { margin-top: 26px; }
@@ -342,7 +342,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .wcard { flex: none; transition: transform .15s, border-color .15s; }
   .wcard:hover { transform: translateY(-2px); border-color: #4d3d38; }
 
-  /* Cave : zones côte à côte si plusieurs, pastilles plus grandes */
+  /* Cellar: zones side by side if several, bigger dots */
   .zones { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; }
   .zone { padding: 22px 22px 24px; }
   .slot { max-width: 78px; }
@@ -350,7 +350,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .slot.full:hover { transform: scale(1.06); }
   .slot.empty:hover { border-color: var(--brass); }
 
-  /* Listes en grille */
+  /* Lists as a grid */
   .list { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
   .row-wine { transition: border-color .15s, background .15s; }
   .row-wine:hover { border-color: #4d3d38; background: #261d1b; }
@@ -359,7 +359,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .tasting[data-wine] { cursor: pointer; }
   .tasting[data-wine]:hover { border-color: #4d3d38; }
 
-  /* Fiche vin : 2 colonnes */
+  /* Wine page: 2 columns */
   .wine-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 36px; align-items: start; }
   .wine-side > h2.section:first-child { margin-top: 0; }
   .hero { grid-template-columns: 150px 1fr; gap: 26px; }
@@ -367,10 +367,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .hero h1 { font-size: 44px; }
   .wine-side .actions { grid-template-columns: 1fr 1fr; }
 
-  /* Réglages */
+  /* Settings */
   .view > .list .card.form { max-width: none; }
 
-  /* Les panneaux s'ouvrent à droite au lieu du bas */
+  /* Panels open on the right instead of from the bottom */
   .sheet { left: auto; right: 0; top: 0; bottom: 0; width: 460px; max-height: none; border-radius: 22px 0 0 22px; border: 1px solid var(--line); border-right: 0; transform: translateX(105%); padding: 28px 28px 32px; }
   .sheet.on { transform: translateX(0); }
   .sheet-grip { display: none; }
@@ -387,7 +387,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .sortline { max-width: 560px; }
 }
 
-/* Connexion */
+/* Sign-in */
 .auth { max-width: 380px; margin: 8vh auto 0; text-align: center; }
 .auth .form { text-align: left; }
 [hidden] { display: none !important; }

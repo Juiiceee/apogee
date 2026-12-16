@@ -1,4 +1,4 @@
-//! SQLite : migrations versionnées et requêtes. Le SQL reprend celui du Python à l'identique.
+//! SQLite: versioned migrations and queries. The SQL is identical to the Python version's.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -11,7 +11,7 @@ use crate::compat::{self, from_sql, get, py_float, py_int, require, sql_f64, sql
 use crate::domain::{self, Slot, StockedWine, ZoneDims};
 use crate::error::ApiError;
 
-/// v1 = schéma de la version Python, à l'identique (pas d'index).
+/// v1 = the Python version's schema, unchanged (no indexes).
 const SCHEMA_V1: &str = "
 CREATE TABLE IF NOT EXISTS zones (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'grid',
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS tastings (
   bottle_id INTEGER, date TEXT NOT NULL, rating REAL, notes TEXT, occasion TEXT, food TEXT);
 ";
 
-/// v2 = comptes locaux et sessions (empreinte SHA-256 du jeton).
+/// v2 = local accounts and sessions (SHA-256 hash of the token).
 const SCHEMA_V2: &str = "
 CREATE TABLE users (
   id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,
@@ -42,10 +42,10 @@ CREATE TABLE sessions (
 CREATE INDEX sessions_user ON sessions(user_id);
 ";
 
-/// v3 = la garde estimée par l'IA s'appelle `ai` (plus `claude`, quel que soit le fournisseur).
+/// v3 = the AI-estimated drinking window is tagged `ai` (no longer `claude`, whatever the provider).
 const SCHEMA_V3: &str = "UPDATE wines SET garde_source = 'ai' WHERE garde_source = 'claude';";
 
-/// Migrations dans l'ordre : la migration d'indice i fait passer de la version i à i + 1.
+/// Migrations in order: migration at index i goes from version i to i + 1.
 const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
 
 #[derive(Debug, thiserror::Error)]
@@ -63,9 +63,9 @@ pub fn open(path: &Path) -> Result<Connection, DbError> {
     Ok(conn)
 }
 
-/// Applique les migrations manquantes, puis crée la zone par défaut si aucune n'existe (comme `init()`).
-/// Une base Python existante (`user_version = 0`, tables présentes) passe en v1 sans autre changement :
-/// le schéma est en `IF NOT EXISTS`.
+/// Applies missing migrations, then creates the default zone if none exists (like `init()`).
+/// An existing Python database (`user_version = 0`, tables present) moves to v1 with no other change:
+/// the schema uses `IF NOT EXISTS`.
 pub fn migrate(conn: &Connection) -> Result<(), DbError> {
     let supported = MIGRATIONS.len() as i64;
     let current: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -91,7 +91,7 @@ pub fn migrate(conn: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
-// ---------- Utilitaires ----------
+// ---------- Helpers ----------
 
 fn query_json(conn: &Connection, sql: &str, params: impl rusqlite::Params) -> rusqlite::Result<Vec<Value>> {
     let mut stmt = conn.prepare(sql)?;
@@ -106,7 +106,7 @@ fn query_json(conn: &Connection, sql: &str, params: impl rusqlite::Params) -> ru
     rows.collect()
 }
 
-/// `datetime.now().isoformat(timespec="seconds")`, heure locale.
+/// `datetime.now().isoformat(timespec="seconds")`, local time.
 pub fn now() -> String {
     chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
 }
@@ -130,7 +130,7 @@ fn place(slot: Option<Slot>) -> [Sql; 3] {
     }
 }
 
-// ---------- Lecture ----------
+// ---------- Reads ----------
 
 pub fn state(conn: &Connection) -> Result<Value, ApiError> {
     let zones = query_json(conn, "SELECT * FROM zones ORDER BY sort, id", [])?;
@@ -180,10 +180,10 @@ pub fn stats(conn: &Connection) -> Result<Value, ApiError> {
     Ok(domain::stats(&wines, current_year()))
 }
 
-/// Vins avec au moins une bouteille en cave, pour l'accord « Ce soir ».
+/// Wines with at least one bottle in the cellar, for the « Tonight » pairing.
 pub struct PairingWine {
     pub id: i64,
-    /// Ligne envoyée à Claude.
+    /// Line sent to the AI.
     pub line: String,
 }
 
@@ -218,7 +218,7 @@ pub fn pairing_wines(conn: &Connection) -> Result<Vec<PairingWine>, ApiError> {
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-// ---------- Vins ----------
+// ---------- Wines ----------
 
 const WINE_FIELDS: [&str; 18] = [
     "name",
@@ -242,7 +242,7 @@ const WINE_FIELDS: [&str; 18] = [
 ];
 const INT_FIELDS: [&str; 5] = ["vintage", "size_ml", "drink_from", "drink_peak", "drink_until"];
 
-/// `clean_wine` : ne garde que les champs connus présents dans le corps, normalisés, dans l'ordre de `WINE_FIELDS`.
+/// `clean_wine`: keeps only the known fields present in the body, normalised, in `WINE_FIELDS` order.
 pub fn clean_wine(body: &Map<String, Value>) -> Result<Vec<(&'static str, Sql)>, ApiError> {
     let mut out = Vec::new();
     for f in WINE_FIELDS {
@@ -340,7 +340,7 @@ pub fn add_bottles(conn: &Connection, wine_id: i64, qty: i64, auto_place: bool) 
     Ok(())
 }
 
-/// Places libres, éventuellement limitées à une zone (filtre appliqué tel que reçu, comme en Python).
+/// Free slots, optionally limited to one zone (filter applied as received, as in Python).
 fn free_slots(conn: &Connection, zone_filter: Option<&Sql>) -> Result<Vec<Slot>, ApiError> {
     let read = |r: &rusqlite::Row<'_>| {
         Ok(ZoneDims {
@@ -376,7 +376,7 @@ fn free_slots(conn: &Connection, zone_filter: Option<&Sql>) -> Result<Vec<Slot>,
     Ok(domain::free_slots(&zones, &used))
 }
 
-// ---------- Bouteilles ----------
+// ---------- Bottles ----------
 
 struct Bottle {
     wine_id: i64,
@@ -414,7 +414,7 @@ fn set_place(conn: &Connection, id: i64, slot: Option<Slot>) -> rusqlite::Result
     )
 }
 
-/// Entier pour une coordonnée (accepte `3` et `3.0`, comme les comparaisons Python).
+/// Integer for a coordinate (accepts `3` and `3.0`, like Python comparisons).
 fn coord(v: &Value) -> Option<i64> {
     match v {
         Value::Bool(b) => Some(i64::from(*b)),
@@ -524,9 +524,9 @@ pub fn autoplace(conn: &Connection, body: &Map<String, Value>) -> Result<Value, 
     Ok(ok())
 }
 
-// ---------- Dégustations ----------
+// ---------- Tastings ----------
 
-/// ⚠ Remplace les 5 colonnes : une clé absente devient NULL (comme le Python).
+/// ⚠ Replaces all 5 columns: a missing key becomes NULL (as in Python).
 pub fn update_tasting(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Value, ApiError> {
     let v = |k| to_sql(get(body, k));
     conn.execute(
@@ -566,7 +566,7 @@ fn zone_dim(body: &Map<String, Value>, key: &str) -> Result<i64, ApiError> {
 pub fn insert_zone(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
     let (name, kind) = (zone_name(body)?, zone_kind(body)?);
     let (rows, cols) = (zone_dim(body, "rows")?, zone_dim(body, "cols")?);
-    // ⚠ `int(b.get("sort") or 99)` : un sort à 0 devient 99.
+    // ⚠ `int(b.get("sort") or 99)`: a sort of 0 becomes 99.
     let sort = get(body, "sort");
     let sort = if truthy(sort) { py_int(sort)? } else { 99 };
     conn.execute(
@@ -578,7 +578,7 @@ pub fn insert_zone(conn: &Connection, body: &Map<String, Value>) -> Result<Value
 
 pub fn update_zone(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Value, ApiError> {
     let (rows, cols) = (zone_dim(body, "rows")?, zone_dim(body, "cols")?);
-    // Bouteilles hors de la nouvelle taille → « à ranger ».
+    // Bottles outside the new size → « to place ».
     conn.execute(
         "UPDATE bottles SET zone_id = NULL, row = NULL, col = NULL WHERE zone_id = ? AND (row >= ? OR col >= ?)",
         params![id, rows, cols],
@@ -607,7 +607,7 @@ mod tests {
     #[test]
     fn python_database_migrates_to_latest() {
         let conn = Connection::open_in_memory().unwrap();
-        // Base créée par la version Python : schéma v1, user_version 0, garde « claude ».
+        // Database created by the Python version: schema v1, user_version 0, garde « claude ».
         conn.execute_batch(SCHEMA_V1).unwrap();
         conn.execute(
             "INSERT INTO wines (name, garde_source, created_at) VALUES ('A', 'claude', 'x'), ('B', 'manual', 'x')",

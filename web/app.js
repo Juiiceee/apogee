@@ -1,4 +1,4 @@
-/* Apogee — interface (vanilla JS, aucune dépendance) */
+/* Apogee — UI (vanilla JS, no dependencies) */
 "use strict";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -31,7 +31,7 @@ let AUTH = { mode: "none", setup: false, user: null };
 async function api(path, method = "GET", body) {
   const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
-  // Session expirée ou révoquée : retour à l'écran de connexion.
+  // Session expired or revoked: back to the sign-in screen.
   if (r.status === 401 && !path.startsWith("/api/auth")) { AUTH.user = null; showAuth(); }
   if (!r.ok) throw new Error(t(data.error || `Erreur ${r.status}`));
   return data;
@@ -46,7 +46,7 @@ function toast(msg, err = false) {
   toast.t = setTimeout(() => (t.className = "toast"), 2600);
 }
 
-/* ---------- Garde ---------- */
+/* ---------- Drinking window ---------- */
 function maturity(w, year = S.year) {
   if (!w.drink_from || !w.drink_until) return "unknown";
   if (year < w.drink_from) return "wait";
@@ -57,7 +57,7 @@ function maturity(w, year = S.year) {
 }
 const PRIORITY = { past: 0, soon: 1, peak: 2, ready: 3, wait: 4, unknown: 5 };
 
-// Règles par défaut (années après le millésime : dès, apogée, jusqu'à). Claude peut affiner sur demande.
+// Default rules (years after the vintage: from, peak, until). The AI can refine them on request.
 const GARDE_RULES = [
   [/bordeaux|médoc|medoc|pauillac|margaux|saint[- ]?julien|saint[- ]?est[eè]phe|pessac|graves|pomerol|saint[- ]?[ée]milion/i, { red: [6, 12, 22], white: [2, 5, 10], sweet: [6, 20, 45] }],
   [/sauternes|barsac|loupiac|tokaj|tokaji/i, { sweet: [6, 20, 45], white: [6, 20, 45] }],
@@ -85,7 +85,7 @@ function guessGarde(w) {
   return { drink_from: base + rule[0], drink_peak: base + rule[1], drink_until: base + rule[2] };
 }
 
-/* ---------- Petits rendus ---------- */
+/* ---------- Small renderers ---------- */
 const wc = (w) => COLORS[w.color]?.css || COLORS.red.css;
 const wineTitle = (w) => w.name || w.producer || w.appellation || t("Vin sans nom");
 const wineSub = (w) => [w.name ? w.producer : null, w.appellation || w.region, w.vintage || t("NM")].filter(Boolean).join(" · ");
@@ -151,7 +151,7 @@ async function route() {
 }
 window.addEventListener("hashchange", () => { closeSheet(); route(); window.scrollTo(0, 0); });
 
-/* ---------- Accueil ---------- */
+/* ---------- Home ---------- */
 function renderHome() {
   const inCellar = S.wines.filter((w) => w.in_cellar > 0);
   const total = inCellar.reduce((s, w) => s + w.in_cellar, 0);
@@ -219,7 +219,7 @@ function pairingHTML() {
   return `<div class="picks">${picks || `<p class="sub">${t("Aucun vin de la cave ne convient vraiment.")}</p>`}</div>${p.result.tip ? `<div class="tip">💡 ${esc(p.result.tip)}</div>` : ""}`;
 }
 
-/* ---------- Cave (plan) ---------- */
+/* ---------- Cellar (map) ---------- */
 function filterMatch(w) {
   const m = maturity(w), f = ui.caveFilter;
   if (f === "all") return true;
@@ -266,7 +266,7 @@ function zoneHTML(z, placed) {
     <div class="rack ${z.kind === "shelves" ? "shelves" : ""}" style="--cols:${z.cols};--gap:${gap}px">${cells}</div></section>`;
 }
 
-/* ---------- Liste ---------- */
+/* ---------- List ---------- */
 function renderList() {
   const q = ui.listQuery.toLowerCase();
   let ws = S.wines.filter((w) => (ui.showGone ? true : w.in_cellar > 0));
@@ -300,7 +300,7 @@ function rowWine(w) {
     <div class="side"><div class="count">${w.in_cellar}<small> ${t("btl")}</small></div>${badge(w)}</div></a>`;
 }
 
-/* ---------- Fiche ---------- */
+/* ---------- Wine page ---------- */
 function renderWine(id) {
   const w = wineById(Number(id));
   if (!w) return `<a class="back" href="#/vins">‹ ${t("Les vins")}</a><div class="empty">${t("Ce vin n'existe plus.")}</div>`;
@@ -355,7 +355,7 @@ function tastingHTML(t, withWine = true) {
     <div class="meta">${[withWine ? fmtDate(t.date) : null, t.food && "🍽 " + t.food, t.occasion && "✦ " + t.occasion].filter(Boolean).map(esc).join(" · ")}</div></div>`;
 }
 
-/* ---------- Carnet ---------- */
+/* ---------- Journal ---------- */
 function renderJournal() {
   const ts = S.tastings;
   const rated = ts.filter((t) => t.rating != null);
@@ -375,7 +375,7 @@ function renderJournal() {
   ${ts.length ? `<div class="journal">${out}</div>` : `<div class="empty mt"><b>${t("Rien encore")}</b>${t("Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.")}</div>`}`;
 }
 
-/* ---------- Réglages ---------- */
+/* ---------- Settings ---------- */
 function renderSettings() {
   return `<a class="back" href="#/cave"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("La cave")}</a>
   ${S.ai_error ? `<div class="card" style="border-color:var(--m-soon);margin-bottom:18px"><b>${t("IA désactivée")}</b>
@@ -398,7 +398,7 @@ function renderSettings() {
   ${renderAccount()}`;
 }
 
-/* ---------- Connexion ---------- */
+/* ---------- Sign-in ---------- */
 function showAuth() {
   closeSheet();
   $("#tabbar").hidden = true;
@@ -471,7 +471,7 @@ async function bindAccount() {
 }
 
 /* ---------- Import ---------- */
-// Champs importables et noms de colonnes reconnus (CellarTracker, Vivino, tableurs FR/EN), par ordre de préférence.
+// Importable fields and recognised column names (CellarTracker, Vivino, FR/EN spreadsheets), by preference.
 const IMPORT_FIELDS = [
   ["producer", "Domaine / producteur", ["producer", "winery", "domaine", "producteur", "chateau"]],
   ["name", "Cuvée", ["wine name", "cuvee", "designation", "wine", "name", "nom", "vin"]],
@@ -589,7 +589,7 @@ async function startImport(file) {
   });
 }
 
-/* ---------- Liaisons ---------- */
+/* ---------- Bindings ---------- */
 function bindView(name, arg) {
   const v = $("#view");
   if (name === "" || name === undefined) {
@@ -665,13 +665,13 @@ async function onSlot(el) {
   const hasPlace = el.dataset.zone !== undefined;
   if (ui.moving) {
     if (bid === ui.moving) { ui.moving = null; return route(); }
-    if (!hasPlace) { ui.moving = bid; return route(); } // choisir une autre bouteille du plateau
+    if (!hasPlace) { ui.moving = bid; return route(); } // pick another bottle from the tray
     try { await api(`/api/bottles/${ui.moving}/move`, "POST", { zone_id: Number(el.dataset.zone), row: Number(el.dataset.r), col: Number(el.dataset.c) }); }
     catch (e) { toast(e.message, true); }
     ui.moving = null; await reload(); route(); toast(t(bid ? "Bouteilles échangées" : "Bouteille déplacée"));
     return;
   }
-  if (bid && !hasPlace) { ui.moving = bid; return route(); } // plateau « à ranger »
+  if (bid && !hasPlace) { ui.moving = bid; return route(); } // « to place » tray
   if (bid) return openBottle(S.bottles.find((b) => b.id === bid));
   openWineForm(null, { zone_id: Number(el.dataset.zone), row: Number(el.dataset.r), col: Number(el.dataset.c) });
 }
@@ -740,7 +740,7 @@ function openAddBottles(w) {
   });
 }
 
-/* ---------- Formulaire vin ---------- */
+/* ---------- Wine form ---------- */
 function openWineForm(w, place, scanFile) {
   const editing = !!w;
   const d = w ? { ...w } : { color: "red", size_ml: 750, garde_source: "auto" };
@@ -792,7 +792,7 @@ function openWineForm(w, place, scanFile) {
 
     $$("[data-s]", el).forEach((b) => b.onclick = () => { qty = Math.max(1, Math.min(48, qty + Number(b.dataset.s))); $("#qty", el).textContent = qty; });
 
-    // Photo : redimensionnée côté téléphone avant envoi
+    // Photo: resized on the phone before upload
     const usePhoto = async (file) => {
       $("#ph", el).innerHTML = `<img src="${URL.createObjectURL(file)}" alt="">`;
       const data = await shrink(file, 1400);
@@ -803,7 +803,7 @@ function openWineForm(w, place, scanFile) {
       $("#phHint", el).textContent = t("L'IA peut pré-remplir la fiche (1 appel).");
     };
     $("#ph", el).onclick = () => pickPhoto(async (file) => { try { await usePhoto(file); } catch (e) { toast(e.message, true); } });
-    // Image collée ou glissée pendant que le formulaire est ouvert : elle devient sa photo.
+    // Image pasted or dropped while the form is open: it becomes the form's photo.
     PASTE_TARGET = async (file) => { try { await usePhoto(file); } catch (e) { toast(e.message, true); } };
 
     const runAI = async () => {
@@ -824,7 +824,7 @@ function openWineForm(w, place, scanFile) {
     };
     $("#aiBtn", el).onclick = runAI;
 
-    // Vin déjà en cave ? On propose d'ajouter des bouteilles plutôt qu'un doublon.
+    // Wine already in the cellar? Offer to add bottles instead of a duplicate.
     const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const suggestExisting = (r) => {
       const same = S.wines.find((x) => norm(x.producer) && norm(x.producer) === norm(r.producer) && norm(x.name) === norm(r.name) && (x.vintage || null) === (r.vintage || null));
@@ -834,7 +834,7 @@ function openWineForm(w, place, scanFile) {
       $("#useExisting", el).onclick = () => openAddBottles(same);
     };
 
-    // Mode scan : photo prise à l'ouverture → envoi + lecture automatiques
+    // Scan mode: photo taken on opening → automatic upload + reading
     if (scanFile) (async () => {
       $("#aiNote", el).innerHTML = `<div class="ai-note"><span class="spinner" style="display:inline-block;vertical-align:-3px;margin-right:6px"></span>${t("Envoi de la photo…")}</div>`;
       try { await usePhoto(scanFile); if (S.ai) await runAI(); else $("#aiNote", el).innerHTML = ""; }
@@ -869,7 +869,7 @@ function shrink(file, max) {
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       const ctx = c.getContext("2d");
-      // Fond blanc : une image collée est souvent un PNG transparent, qui deviendrait noir en JPEG.
+      // White background: a pasted image is often a transparent PNG, which would turn black as a JPEG.
       ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
       ctx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(img.src);
@@ -880,8 +880,8 @@ function shrink(file, max) {
   });
 }
 
-/* ---------- Démarrage ---------- */
-// « + » : appareil photo direct sur téléphone ; sur ordinateur, choix photo / saisie.
+/* ---------- Startup ---------- */
+// « + »: straight to the camera on a phone; on a computer, choose photo or manual entry.
 const isDesktop = () => matchMedia("(min-width: 1024px)").matches;
 function pickPhoto(cb) {
   const inp = $("#fileInput");
@@ -901,19 +901,19 @@ function openAddChooser() {
     $("#chManual", el).onclick = () => openWineForm(null);
   });
 }
-// Coller (⌘V / Ctrl+V) ou glisser une image d'étiquette : elle remplace la photo du formulaire ouvert,
-// sinon elle ouvre un nouveau vin avec cette photo, lue par l'IA si elle est activée (comme un scan).
+// Paste (⌘V / Ctrl+V) or drop a label image: it replaces the photo of the open form,
+// otherwise it opens a new wine with that photo, read by the AI if enabled (like a scan).
 let PASTE_TARGET = null;
 const imageIn = (files) => [...(files || [])].find((f) => f.type.startsWith("image/"));
 function takeImage(file) {
-  if ($("#tabbar").hidden) return; // écran de connexion
+  if ($("#tabbar").hidden) return; // sign-in screen
   if (PASTE_TARGET) PASTE_TARGET(file); else openWineForm(null, null, file);
 }
 document.addEventListener("paste", (e) => {
   const file = imageIn(e.clipboardData?.files);
   if (file) { e.preventDefault(); takeImage(file); }
 });
-// Sans ça, déposer une image dans la fenêtre l'ouvrirait à la place d'Apogee.
+// Without this, dropping an image into the window would open it instead of Apogee.
 document.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
 document.addEventListener("drop", (e) => {
   if (!e.dataTransfer?.types.includes("Files")) return;
@@ -923,8 +923,8 @@ document.addEventListener("drop", (e) => {
 });
 $("#tabAdd").onclick = () => (isDesktop() ? openAddChooser() : S.ai ? startScan() : openWineForm(null));
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeSheet());
-// Appli installée (écran d'accueil, Dock) : elle peut rester des jours en mémoire sans recharger la page.
-// Au retour au premier plan, on recharge si le serveur sert un autre front.
+// Installed app (home screen, Dock): it can stay in memory for days without reloading the page.
+// When it comes back to the foreground, reload if the server serves a different front end.
 let WEB_VERSION = null;
 const serverVersion = async () => (await (await fetch("/healthz", { cache: "no-store" })).json()).version;
 document.addEventListener("visibilitychange", async () => {
