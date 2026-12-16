@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
-use crate::ai::{self, AiRequest, ClaudeRunner};
+use crate::ai::{self, AiProvider, AiRequest};
 use crate::compat::{get, strip_truncate};
 use crate::db;
 use crate::error::{ApiError, json_response};
@@ -31,14 +31,14 @@ pub struct AppState {
     db: Mutex<Connection>,
     data_dir: PathBuf,
     /// `None` quand l'IA est désactivée (`APOGEE_AI_PROVIDER=none`).
-    ai: Option<Arc<dyn ClaudeRunner>>,
+    ai: Option<Arc<dyn AiProvider>>,
     /// Un seul appel IA à la fois.
     ai_lock: tokio::sync::Mutex<()>,
 }
 
 impl AppState {
     /// Ouvre (et migre) `data_dir/cave.db`, crée `data_dir/photos/`.
-    pub fn open(data_dir: PathBuf, ai: Option<Arc<dyn ClaudeRunner>>) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn open(data_dir: PathBuf, ai: Option<Arc<dyn AiProvider>>) -> Result<Self, Box<dyn std::error::Error>> {
         std::fs::create_dir_all(data_dir.join("photos"))?;
         let conn = db::open(&data_dir.join("cave.db"))?;
         Ok(Self {
@@ -143,7 +143,12 @@ fn static_type(name: &str) -> Option<&'static str> {
 
 async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
     match path {
-        "/api/state" => return with_tx(st, db::state).await.map(|v| json_response(StatusCode::OK, &v)),
+        "/api/state" => {
+            let mut v = with_tx(st, db::state).await?;
+            // Le front masque le scan et « Ce soir » quand l'IA est désactivée.
+            v["ai"] = Value::Bool(st.ai.is_some());
+            return Ok(json_response(StatusCode::OK, &v));
+        }
         "/api/summary" => {
             return with_tx(st, db::summary)
                 .await
@@ -292,13 +297,11 @@ async fn ai_label(st: &Shared, body: &Map<String, Value>) -> Result<Value, ApiEr
     if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
         return Err(unknown());
     }
-    let prompt = ai::label_prompt(&photo, db::current_year());
     let text = run_ai(
         st,
         AiRequest {
-            prompt,
-            cwd: st.photos_dir(),
-            tools: Some("Read"),
+            prompt: ai::label_prompt(db::current_year()),
+            image: Some(path),
         },
     )
     .await?;
@@ -319,15 +322,7 @@ async fn ai_pairing(st: &Shared, body: &Map<String, Value>) -> Result<Value, Api
         return Err(ApiError::bad("la cave est vide"));
     }
     let prompt = ai::pairing_prompt(&dish, db::current_year(), &wines);
-    let text = run_ai(
-        st,
-        AiRequest {
-            prompt,
-            cwd: st.data_dir.clone(),
-            tools: None,
-        },
-    )
-    .await?;
+    let text = run_ai(st, AiRequest { prompt, image: None }).await?;
     let ids: Vec<i64> = wines.iter().map(|w| w.id).collect();
     Ok(Value::Object(ai::finish_pairing(ai::extract_json(&text)?, &ids)))
 }
@@ -340,8 +335,8 @@ async fn run_ai(st: &Shared, req: AiRequest) -> Result<String, ApiError> {
     let _guard = st
         .ai_lock
         .try_lock()
-        .map_err(|_| ApiError::Unavailable("Une demande à Claude est déjà en cours.".into()))?;
-    Ok(ai.run(req).await?)
+        .map_err(|_| ApiError::Unavailable("Une demande à l'IA est déjà en cours.".into()))?;
+    Ok(ai.complete(req).await?)
 }
 
 #[cfg(test)]

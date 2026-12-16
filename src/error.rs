@@ -16,7 +16,7 @@ pub enum ApiError {
     #[error("{0}")]
     Unavailable(String),
     /// 504 : le CLI Claude a dépassé le délai.
-    #[error("Claude a mis trop de temps à répondre.")]
+    #[error("L'IA a mis trop de temps à répondre.")]
     Timeout,
     /// 500 : erreur inattendue (le Python coupait la connexion sans réponse).
     #[error("{0}")]

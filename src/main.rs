@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use apogee::ai::{ClaudeCli, ClaudeRunner};
+use apogee::ai::{self, AiProvider as Ai, ClaudeCli, HttpFlavor, HttpProvider};
 use apogee::api::{self, AppState};
 use apogee::config::{AiProvider, Config};
 
@@ -19,13 +19,7 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_env()?;
-    let ai: Option<Arc<dyn ClaudeRunner>> = match cfg.ai_provider {
-        AiProvider::None => None,
-        AiProvider::ClaudeCli => Some(Arc::new(ClaudeCli::new(cfg.claude_bin.clone()))),
-        AiProvider::Anthropic | AiProvider::OpenAiCompat => {
-            return Err("ce fournisseur d'IA n'est pas encore disponible".into());
-        }
-    };
+    let ai = provider(&cfg)?;
     let state = AppState::open(cfg.data_dir.clone(), ai)?;
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await?;
     tracing::info!(
@@ -36,4 +30,34 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     );
     axum::serve(listener, api::router(state)).await?;
     Ok(())
+}
+
+fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, Box<dyn std::error::Error>> {
+    let p: Arc<dyn Ai> = match cfg.ai_provider {
+        AiProvider::None => return Ok(None),
+        AiProvider::ClaudeCli => Arc::new(ClaudeCli::new(cfg.claude_bin.clone(), cfg.data_dir.clone())),
+        AiProvider::Anthropic => {
+            let key = cfg
+                .ai_api_key
+                .clone()
+                .ok_or("APOGEE_AI_API_KEY est requis pour anthropic")?;
+            Arc::new(HttpProvider::new(
+                HttpFlavor::Anthropic,
+                cfg.ai_base_url.clone().unwrap_or_else(|| ai::ANTHROPIC_BASE_URL.into()),
+                Some(key),
+                cfg.ai_model.clone().unwrap_or_else(|| ai::ANTHROPIC_MODEL.into()),
+            )?)
+        }
+        AiProvider::OpenAiCompat => Arc::new(HttpProvider::new(
+            HttpFlavor::OpenAiCompat,
+            cfg.ai_base_url
+                .clone()
+                .ok_or("APOGEE_AI_BASE_URL est requis pour openai_compat (ex. http://localhost:11434/v1)")?,
+            cfg.ai_api_key.clone(),
+            cfg.ai_model
+                .clone()
+                .ok_or("APOGEE_AI_MODEL est requis pour openai_compat")?,
+        )?),
+    };
+    Ok(Some(p))
 }

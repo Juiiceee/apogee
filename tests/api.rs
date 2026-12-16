@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use apogee::ai::{AiError, AiFuture, AiRequest, ClaudeRunner};
+use apogee::ai::{AiError, AiFuture, AiProvider, AiRequest};
 use apogee::api::{self, AppState};
 use axum::Router;
 use axum::body::Body;
@@ -14,12 +14,12 @@ use tower::ServiceExt;
 /// Claude simulé : renvoie une réponse fixée et garde les prompts reçus.
 struct FakeClaude {
     reply: Mutex<Result<String, String>>,
-    prompts: Mutex<Vec<(String, Option<&'static str>)>>,
+    prompts: Mutex<Vec<(String, Option<std::path::PathBuf>)>>,
 }
 
-impl ClaudeRunner for FakeClaude {
-    fn run(&self, req: AiRequest) -> AiFuture {
-        self.prompts.lock().expect("verrou").push((req.prompt, req.tools));
+impl AiProvider for FakeClaude {
+    fn complete(&self, req: AiRequest) -> AiFuture {
+        self.prompts.lock().expect("verrou").push((req.prompt, req.image));
         let reply = self.reply.lock().expect("verrou").clone();
         Box::pin(async move { reply.map_err(AiError::Failed) })
     }
@@ -125,6 +125,7 @@ async fn fresh_db_has_default_zone_and_empty_cellar() {
         json!([{"id": 1, "name": "Casier", "kind": "grid", "rows": 4, "cols": 6, "sort": 0}])
     );
     assert_eq!(s["wines"], json!([]));
+    assert_eq!(s["ai"], json!(true));
     assert_eq!(s["year"], json!(year()));
     let r = a.send("GET", "/api/summary", None).await;
     assert_eq!(r.content_type, "application/json; charset=utf-8");
@@ -462,13 +463,9 @@ async fn ai_label_uses_photo_and_sanitizes_color() {
     assert_eq!(out, json!({"producer": "Dom", "color": null, "vintage": 2019}));
     let prompts = a.claude.prompts.lock().expect("verrou").clone();
     assert_eq!(prompts.len(), 1);
-    assert!(
-        prompts[0]
-            .0
-            .starts_with(&format!("Lis l'image {photo} (étiquette de vin)"))
-    );
+    assert!(prompts[0].0.starts_with("Réponds UNIQUEMENT par un objet JSON"));
     assert!(prompts[0].0.contains(&format!("nous sommes en {}", year())));
-    assert_eq!(prompts[0].1, Some("Read"));
+    assert_eq!(prompts[0].1, Some(a.dir.path().join("photos").join(&photo)));
     // Erreur du CLI → 503 ; réponse sans JSON → 503.
     *a.claude.reply.lock().expect("verrou") = Err("quota".into());
     let r = a.send("POST", "/api/ai/label", Some(json!({"photo": photo}))).await;
@@ -482,7 +479,7 @@ async fn ai_label_uses_photo_and_sanitizes_color() {
         (r.status, r.json()),
         (
             StatusCode::SERVICE_UNAVAILABLE,
-            json!({"error": "Réponse de Claude illisible."})
+            json!({"error": "Réponse de l'IA illisible."})
         )
     );
 }

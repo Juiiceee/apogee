@@ -181,17 +181,17 @@ function renderHome() {
     <div class="stat"><b>${money(value)}</b><span>valeur estimée</span></div>
   </div>
 
-  ${total === 0 ? `<div class="empty mt">${bottleArt(null, 64)}<b>Ta cave est vide</b>Scanne l'étiquette de ta première bouteille avec le bouton <b style="display:inline;font:inherit;color:var(--brass)">+</b>.
-    <div class="actions" style="max-width:360px;margin:16px auto 0"><button class="btn primary" id="emptyScan">Scanner une étiquette</button><button class="btn" id="emptyManual">Saisir à la main</button></div></div>` : `
+  ${total === 0 ? `<div class="empty mt">${bottleArt(null, 64)}<b>Ta cave est vide</b>${S.ai ? "Scanne l'étiquette de ta première bouteille" : "Ajoute ta première bouteille"} avec le bouton <b style="display:inline;font:inherit;color:var(--brass)">+</b>.
+    <div class="actions" style="max-width:360px;margin:16px auto 0">${S.ai ? `<button class="btn primary" id="emptyScan">Scanner une étiquette</button>` : ""}<button class="btn${S.ai ? "" : " primary"}" id="emptyManual">Saisir à la main</button></div></div>` : `
   <div class="home-grid"><div class="home-main">
-  <section class="tonight">
+  ${S.ai ? `<section class="tonight">
     <div class="eyebrow">Ce soir</div>
     <h3>Qu'est-ce qu'on mange ?</h3>
-    <div class="sub">Claude choisit dans <i>ta</i> cave, de préférence ce qui est à son apogée.</div>
+    <div class="sub">L'IA choisit dans <i>ta</i> cave, de préférence ce qui est à son apogée.</div>
     <form id="pairForm"><input type="text" id="dish" placeholder="Magret, raclette, sushis…" autocomplete="off" value="${esc(ui.pairing?.dish || "")}">
       <button class="btn ai" id="pairBtn" type="submit">Accorder</button></form>
     <div id="pairOut">${pairingHTML()}</div>
-  </section>
+  </section>` : ""}
 
   <h2 class="section">À boire en priorité <small>${prio.length ? prio.length + " vin" + (prio.length > 1 ? "s" : "") : ""}</small></h2>
   ${prio.length ? `<div class="scroller">${prio.map(card).join("")}</div>` : `<div class="empty">Rien d'urgent : aucune bouteille à son apogée ou en fin de garde.</div>`}
@@ -320,7 +320,7 @@ function renderWine(id) {
       <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">★ ${w.avg_rating}/20</span>` : ""}</div></div>
   </div>
 
-  <section class="garde card mt"><div class="fieldset-title" style="margin:0 0 6px">Fenêtre de garde <small class="muted" style="font:500 12px var(--sans)">${w.garde_source === "claude" ? "estimée par Claude" : w.garde_source === "manual" ? "saisie" : "règle générale"}</small></div>
+  <section class="garde card mt"><div class="fieldset-title" style="margin:0 0 6px">Fenêtre de garde <small class="muted" style="font:500 12px var(--sans)">${w.garde_source === "claude" ? "estimée par l'IA" : w.garde_source === "manual" ? "saisie" : "règle générale"}</small></div>
     ${gardeSVG(w)}<div class="garde-note">${verdict} ${w.drink_from ? `Boire de <b>${w.drink_from}</b> à <b>${w.drink_until}</b>.` : ""}</div></section>
 
   <div class="facts">
@@ -398,7 +398,7 @@ function bindView(name, arg) {
       if (!dish) return;
       const btn = $("#pairBtn");
       btn.disabled = true; btn.innerHTML = `<span class="spinner"></span>`;
-      $("#pairOut").innerHTML = `<p class="sub" style="margin-top:12px">Claude parcourt ta cave… (~15 s)</p>`;
+      $("#pairOut").innerHTML = `<p class="sub" style="margin-top:12px">L'IA parcourt ta cave… (~15 s)</p>`;
       try { ui.pairing = { dish, result: await api("/api/ai/pairing", "POST", { dish }) }; $("#pairOut").innerHTML = pairingHTML(); }
       catch (err) { $("#pairOut").innerHTML = ""; toast(err.message, true); }
       btn.disabled = false; btn.textContent = "Accorder";
@@ -579,7 +579,7 @@ function openWineForm(w, place, scanFile) {
     ["drink_from", "drink_peak", "drink_until"].forEach((k) => f[k].addEventListener("input", () => { gardeTouched = true; d.garde_source = "manual"; preview(); }));
     $("#suggest", el).onclick = () => { gardeTouched = false; autoGarde(true); };
     if (!editing) autoGarde(); else preview();
-    if (d.photo) $("#aiBtn", el).classList.remove("hide");
+    if (d.photo && S.ai) $("#aiBtn", el).classList.remove("hide");
 
     $$("[data-s]", el).forEach((b) => b.onclick = () => { qty = Math.max(1, Math.min(48, qty + Number(b.dataset.s))); $("#qty", el).textContent = qty; });
 
@@ -589,15 +589,16 @@ function openWineForm(w, place, scanFile) {
       const data = await shrink(file, 1400);
       const { photo } = await api("/api/photo", "POST", { data });
       d.photo = photo;
+      if (!S.ai) return;
       $("#aiBtn", el).classList.remove("hide");
-      $("#phHint", el).textContent = "Claude peut pré-remplir la fiche (1 appel).";
+      $("#phHint", el).textContent = "L'IA peut pré-remplir la fiche (1 appel).";
     };
     $("#ph", el).onclick = () => pickPhoto(async (file) => { try { await usePhoto(file); } catch (e) { toast(e.message, true); } });
 
     const runAI = async () => {
       const btn = $("#aiBtn", el);
       btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> Lecture…`;
-      $("#aiNote", el).innerHTML = `<div class="ai-note">Claude lit l'étiquette et estime la garde… (~20 s)</div>`;
+      $("#aiNote", el).innerHTML = `<div class="ai-note">L'IA lit l'étiquette et estime la garde… (~20 s)</div>`;
       try {
         const r = await api("/api/ai/label", "POST", { photo: d.photo });
         ["producer", "name", "appellation", "vintage", "region", "country", "grapes", "drink_from", "drink_peak", "drink_until"].forEach((k) => { if (r[k] != null && r[k] !== "") f[k].value = r[k]; });
@@ -625,7 +626,7 @@ function openWineForm(w, place, scanFile) {
     // Mode scan : photo prise à l'ouverture → envoi + lecture automatiques
     if (scanFile) (async () => {
       $("#aiNote", el).innerHTML = `<div class="ai-note"><span class="spinner" style="display:inline-block;vertical-align:-3px;margin-right:6px"></span>Envoi de la photo…</div>`;
-      try { await usePhoto(scanFile); await runAI(); }
+      try { await usePhoto(scanFile); if (S.ai) await runAI(); else $("#aiNote", el).innerHTML = ""; }
       catch (e) { $("#aiNote", el).innerHTML = ""; toast(e.message, true); }
     })();
 
@@ -678,13 +679,13 @@ function startScan() { pickPhoto((file) => openWineForm(null, null, file)); }
 function openAddChooser() {
   openSheet(`<div class="eyebrow">Nouveau vin</div><h2>Ajouter à la cave</h2>
     <div class="sheet-actions">
-      <button class="btn primary" id="chScan"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${isDesktop() ? "Importer une photo d'étiquette" : "Scanner l'étiquette"}</button>
-      <button class="btn" id="chManual">Saisir à la main</button></div>
-    <p class="sub mt">Le scan lit l'étiquette et estime la garde (1 appel à Claude, ~10 s). Tu vérifies avant d'enregistrer.</p>`, (el) => {
-    $("#chScan", el).onclick = () => { closeSheet(); startScan(); };
+      ${S.ai ? `<button class="btn primary" id="chScan"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${isDesktop() ? "Importer une photo d'étiquette" : "Scanner l'étiquette"}</button>` : ""}
+      <button class="btn${S.ai ? "" : " primary"}" id="chManual">Saisir à la main</button></div>
+    ${S.ai ? `<p class="sub mt">Le scan lit l'étiquette et estime la garde (1 appel à l'IA, ~10 s). Tu vérifies avant d'enregistrer.</p>` : ""}`, (el) => {
+    if (S.ai) $("#chScan", el).onclick = () => { closeSheet(); startScan(); };
     $("#chManual", el).onclick = () => openWineForm(null);
   });
 }
-$("#tabAdd").onclick = () => (isDesktop() ? openAddChooser() : startScan());
+$("#tabAdd").onclick = () => (isDesktop() ? openAddChooser() : S.ai ? startScan() : openWineForm(null));
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeSheet());
 reload().then(route).catch((e) => ($("#view").innerHTML = `<div class="empty mt"><b>Cave injoignable</b>${esc(e.message)}</div>`));
