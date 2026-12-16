@@ -23,6 +23,8 @@ pub struct Config {
     pub ai_api_key: Option<String>,
     pub ai_base_url: Option<String>,
     pub ai_model: Option<String>,
+    /// Configuration de l'IA invalide : Apogee démarre sans IA et affiche ce message.
+    pub ai_error: Option<String>,
     pub lang: String,
     pub auth: AuthMode,
     /// Jeton d'accès à `/api/stats` (widget homepage).
@@ -35,8 +37,6 @@ pub struct Config {
 pub enum ConfigError {
     #[error("APOGEE_PORT invalide : {0}")]
     Port(String),
-    #[error("APOGEE_AI_PROVIDER invalide : {0} (none, anthropic, openai_compat, claude_cli)")]
-    Provider(String),
     #[error("APOGEE_AUTH invalide : {0} (local, none, proxy)")]
     Auth(String),
     #[error("APOGEE_LANG invalide : {0} (fr, en)")]
@@ -55,12 +55,12 @@ impl Config {
             Some(p) => p.trim().parse().map_err(|_| ConfigError::Port(p))?,
             None => 8096,
         };
-        let ai_provider = match var("APOGEE_AI_PROVIDER").as_deref().map(str::trim) {
-            None | Some("none") => AiProvider::None,
-            Some("anthropic") => AiProvider::Anthropic,
-            Some("openai_compat") => AiProvider::OpenAiCompat,
-            Some("claude_cli") => AiProvider::ClaudeCli,
-            Some(other) => return Err(ConfigError::Provider(other.into())),
+        let (ai_provider, ai_error) = match var("APOGEE_AI_PROVIDER").as_deref().map(str::trim) {
+            None | Some("none") => (AiProvider::None, None),
+            Some("anthropic") => (AiProvider::Anthropic, None),
+            Some("openai_compat") => (AiProvider::OpenAiCompat, None),
+            Some("claude_cli") => (AiProvider::ClaudeCli, None),
+            Some(other) => (AiProvider::None, Some(provider_hint(other))),
         };
         let lang = var("APOGEE_LANG").map_or_else(|| "fr".into(), |l| l.trim().to_lowercase());
         if !matches!(lang.as_str(), "fr" | "en") {
@@ -89,12 +89,31 @@ impl Config {
             ai_api_key: var("APOGEE_AI_API_KEY"),
             ai_base_url: var("APOGEE_AI_BASE_URL"),
             ai_model: var("APOGEE_AI_MODEL"),
+            ai_error,
             lang,
             auth,
             stats_token: var("APOGEE_STATS_TOKEN"),
             claude_bin,
         })
     }
+}
+
+/// Message pour une valeur inconnue de `APOGEE_AI_PROVIDER`, souvent un nom de modèle ou de service.
+fn provider_hint(value: &str) -> String {
+    let lower = value.to_lowercase();
+    let fix = if lower.starts_with("claude") {
+        format!(
+            "pour l'API Anthropic, mets APOGEE_AI_PROVIDER=anthropic (et APOGEE_AI_MODEL={value} si c'est un modèle)"
+        )
+    } else {
+        format!(
+            "pour DeepSeek, Ollama, OpenRouter ou toute API compatible OpenAI, mets APOGEE_AI_PROVIDER=openai_compat \
+             avec APOGEE_AI_BASE_URL et APOGEE_AI_MODEL (« {value} » va peut-être dans APOGEE_AI_MODEL)"
+        )
+    };
+    format!(
+        "APOGEE_AI_PROVIDER=« {value} » n'est pas un fournisseur connu (none, anthropic, openai_compat, claude_cli) : {fix}."
+    )
 }
 
 #[cfg(test)]
@@ -131,10 +150,17 @@ mod tests {
             cfg(&[("APOGEE_AI_PROVIDER", "claude_cli")]).unwrap().ai_provider,
             AiProvider::ClaudeCli
         );
-        assert!(matches!(
-            cfg(&[("APOGEE_AI_PROVIDER", "gpt")]),
-            Err(ConfigError::Provider(_))
-        ));
+        // Valeur inconnue : pas d'erreur fatale, l'IA est désactivée avec une explication.
+        let c = cfg(&[("APOGEE_AI_PROVIDER", "deepseek-flash")]).unwrap();
+        assert_eq!(c.ai_provider, AiProvider::None);
+        let e = c.ai_error.unwrap();
+        assert!(e.contains("openai_compat") && e.contains("deepseek-flash"), "{e}");
+        let e = cfg(&[("APOGEE_AI_PROVIDER", "claude-opus-5-5")])
+            .unwrap()
+            .ai_error
+            .unwrap();
+        assert!(e.contains("APOGEE_AI_PROVIDER=anthropic"), "{e}");
+        assert!(cfg(&[("APOGEE_AI_PROVIDER", "anthropic")]).unwrap().ai_error.is_none());
         assert_eq!(cfg(&[("APOGEE_LANG", "EN")]).unwrap().lang, "en");
         assert!(matches!(cfg(&[("APOGEE_LANG", "de")]), Err(ConfigError::Lang(_))));
         assert_eq!(

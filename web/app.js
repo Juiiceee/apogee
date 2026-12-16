@@ -377,6 +377,9 @@ function renderJournal() {
 /* ---------- Réglages ---------- */
 function renderSettings() {
   return `<a class="back" href="#/cave"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("La cave")}</a>
+  ${S.ai_error ? `<div class="card" style="border-color:var(--m-soon);margin-bottom:18px"><b>${t("IA désactivée")}</b>
+    <p class="sub" style="margin:6px 0 0">${esc(S.ai_error)}</p>
+    <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.")}</p></div>` : ""}
   <h1 class="title">${t("Emplacements")}</h1><p class="sub">${t("Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).")}</p>
   <div class="list">${S.zones.map((z) => `<div class="card form" data-zone="${z.id}">
       <label class="f">${t("Nom")}<input type="text" name="name" value="${esc(z.name)}"></label>

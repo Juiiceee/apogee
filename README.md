@@ -39,29 +39,29 @@ To install it on your phone, open the address in Safari (iPhone) or Chrome (Andr
 
 ## Enabling the AI (optional)
 
-Edit `docker-compose.yml`, uncomment one block under `environment:`, then run `docker compose up -d` again.
+`docker-compose.yml` has one ready-made block per provider. Uncomment **exactly one** block (all of its lines, by removing the leading `# `), put your key in it, then run `docker compose up -d` again.
 
-**Anthropic API**
+| Block | Provider | You need |
+|---|---|---|
+| A | Anthropic API (Claude) | an API key from console.anthropic.com |
+| B | DeepSeek | an API key from platform.deepseek.com |
+| C | Ollama on the same machine | nothing to pay; also uncomment `extra_hosts`, and pull a vision model first (`ollama pull qwen2.5vl`) |
+| D | Any other OpenAI-compatible API (OpenRouter, Mistral…) | same as B, with that service's URL, model and key |
+
+For example, DeepSeek (block B) looks like this once uncommented:
 
 ```yaml
-APOGEE_AI_PROVIDER: anthropic
-APOGEE_AI_API_KEY: sk-ant-...
-```
-
-**Ollama** running on the same machine, outside Docker (pick a vision model, e.g. `ollama pull qwen2.5vl`):
-
-```yaml
-    environment:
       APOGEE_AI_PROVIDER: openai_compat
-      APOGEE_AI_BASE_URL: http://host.docker.internal:11434/v1
-      APOGEE_AI_MODEL: qwen2.5vl
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      APOGEE_AI_BASE_URL: https://api.deepseek.com
+      APOGEE_AI_MODEL: deepseek-flash
+      APOGEE_AI_API_KEY: sk-...
 ```
+
+`APOGEE_AI_PROVIDER` is the *kind* of API (`anthropic` or `openai_compat`), not the model name: the model goes in `APOGEE_AI_MODEL`.
+
+If something is wrong, Apogee still starts, without AI, and **Settings** shows what to fix (so do `docker compose logs apogee`).
 
 On Linux, Ollama listens only on `127.0.0.1` by default: start it with `OLLAMA_HOST=0.0.0.0` so the container can reach it.
-
-**Any other OpenAI-compatible API** (DeepSeek, OpenRouter, a local server…): same as Ollama, with your provider's URL, model and `APOGEE_AI_API_KEY`.
 
 The label photo and the list of your wines are sent to the provider only when you press *Read the label* or *Pair*. The label scan needs a model that accepts images.
 

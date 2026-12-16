@@ -546,6 +546,7 @@ async fn ai_disabled() {
                 dir.path().to_path_buf(),
                 Options {
                     auth: AuthMode::None,
+                    ai_error: Some("APOGEE_AI_MODEL manque".into()),
                     ..Options::default()
                 },
             )
@@ -562,6 +563,10 @@ async fn ai_disabled() {
     let r = a.send("POST", "/api/ai/pairing", Some(json!({"dish": "magret"}))).await;
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(r.json(), json!({"error": "L'IA n'est pas configurée."}));
+    // L'appli démarre quand même et dit pourquoi l'IA est absente.
+    let st = a.send("GET", "/api/state", None).await.json();
+    assert_eq!(st["ai"], json!(false));
+    assert_eq!(st["ai_error"], json!("APOGEE_AI_MODEL manque"));
 }
 
 #[tokio::test]
