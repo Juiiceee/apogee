@@ -21,7 +21,8 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src src
 COPY web web
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+# Cache du registre partagé entre amd64 et arm64 : « locked » évite que les deux builds parallèles le décompressent en même temps.
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,id=apogee-target-${TARGETARCH} \
     cargo zigbuild --release --locked --target "$(cat /rust-target)" \
  && cp "target/$(cat /rust-target)/release/apogee" /apogee
