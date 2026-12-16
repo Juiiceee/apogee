@@ -84,7 +84,7 @@ But : remplacer le Python sur le Pi sans que le front ni les données bougent.
 
 **Critère :** sur une machine vierge, `docker compose up -d` donne l'appli fonctionnelle en moins de 2 minutes.
 
-**État : fait** (branche `phase-3-packaging`), sauf la publication réelle, qui attend le premier tag `v*`.
+**État : fait** (PR #5). Version `v0.1.0` publiée le 2026-12-16 : image publique `ghcr.io/juiiceee/apogee` (amd64, arm64) et binaires statiques dans la release GitHub. Vérifié sans compte Docker ni image en cache : `docker compose up -d` donne l'appli en bonne santé en quelques secondes.
 - Image `scratch` d'environ 3 Mo compressée (binaire statique musl, certificats racine, utilisateur 65532), healthcheck par `apogee healthcheck`, arrêt propre sur SIGTERM.
 - Testé en local : `docker compose up -d` depuis un dossier vide, l'appli répond en 1 s ; appel HTTPS à une IA depuis le conteneur ; binaires amd64 et arm64 statiques.
 - Exemples de proxy dans `docs/REVERSE_PROXY.md` (Caddy, Traefik, nginx, auth par proxy).
