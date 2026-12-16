@@ -146,7 +146,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .zone-head span { font-size: 12.5px; color: var(--muted); }
 .rack { display: grid; gap: var(--gap, 8px); grid-template-columns: 14px repeat(var(--cols), minmax(0, 1fr)); align-items: center; }
 .rack .lbl { font-size: 10px; color: var(--muted); text-align: center; font-weight: 600; }
-.rack.shelves .shelf-line { grid-column: 2 / -1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #4a3a30, #5c4838, #4a3a30); margin: -2px 0 6px; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.rack.shelves .shelf-line { grid-column: 2 / -1; height: 4px; border-radius: 2px; background: var(--line); margin: -2px 0 6px; }
 
 .slot { aspect-ratio: 1; min-width: 0; padding: 0; border-radius: 50%; position: relative; display: grid; place-items: center; transition: transform .15s ease, opacity .2s; max-width: 64px; width: 100%; justify-self: center; }
 .slot.empty { border: 1.5px dashed #4a3c37; background: radial-gradient(circle, #120d0c 0%, #1a1312 70%); }
@@ -390,7 +390,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 }
 .sortline select { width: auto; }
 @media (min-width: 1024px) {
-  .garde svg { max-width: 560px; margin: 0 auto; }
+  /* The chart scales with its width: past ~420px its labels would outgrow the text around it. */
+  .garde svg { max-width: 420px; margin: 0 auto; display: block; }
+  /* A rack keeps the proportions of a rack: slots stay close together instead of spreading across the screen. */
+  .rack { grid-template-columns: 14px repeat(var(--cols), minmax(0, 84px)); justify-content: center; }
   .sortline { max-width: 560px; }
 }
 
