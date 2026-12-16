@@ -155,7 +155,10 @@ async fn handle(State(st): State<Shared>, req: Request) -> Response {
         }
     }
     let result = match method {
-        Method::GET | Method::HEAD => get_route(&st, &path).await,
+        Method::GET | Method::HEAD => {
+            let inm = req.headers().get(header::IF_NONE_MATCH).cloned();
+            get_route(&st, &path).await.map(|r| not_modified(r, inm.as_ref()))
+        }
         Method::POST | Method::PUT | Method::DELETE => match read_body(req, &method).await {
             Ok(body) => api_route(st, &method, &path, body)
                 .await
@@ -206,13 +209,43 @@ fn file_response(body: Vec<u8>, content_type: String, cache: &'static str) -> Re
         .into_response()
 }
 
+/// "no-cache" makes the browser revalidate each time; the ETag (content hash) lets it do so with
+/// a 304 instead of downloading the file again.
 fn asset(name: &str, content_type: &str) -> Result<Response, ApiError> {
     let file = Assets::get(name).ok_or(ApiError::NotFound)?;
-    Ok(file_response(
-        file.data.into_owned(),
-        content_type.to_owned(),
-        "no-cache",
-    ))
+    let etag: String = file
+        .metadata
+        .sha256_hash()
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut resp = file_response(file.data.into_owned(), content_type.to_owned(), "no-cache");
+    if let Ok(v) = header::HeaderValue::from_str(&format!("\"{etag}\"")) {
+        resp.headers_mut().insert(header::ETAG, v);
+    }
+    Ok(resp)
+}
+
+/// 304 Not Modified when the browser already holds this exact version (`If-None-Match` = our ETag).
+fn not_modified(resp: Response, if_none_match: Option<&header::HeaderValue>) -> Response {
+    let (Some(inm), Some(etag)) = (if_none_match, resp.headers().get(header::ETAG)) else {
+        return resp;
+    };
+    let matches = inm.to_str().is_ok_and(|v| {
+        v.split(',')
+            .any(|t| t.trim() == "*" || t.trim().trim_start_matches("W/") == etag)
+    });
+    if !matches {
+        return resp;
+    }
+    let mut out = StatusCode::NOT_MODIFIED.into_response();
+    for k in [header::ETAG, header::CACHE_CONTROL] {
+        if let Some(v) = resp.headers().get(&k) {
+            out.headers_mut().insert(k, v.clone());
+        }
+    }
+    out
 }
 
 /// Served static file name: `^[\w.-]+\.(css|js|svg|png|webmanifest)$`, returns its MIME type.
