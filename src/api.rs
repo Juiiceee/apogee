@@ -89,7 +89,14 @@ pub struct AppState {
 impl AppState {
     /// Ouvre (et migre) `data_dir/cave.db`, crée `data_dir/photos/`.
     pub fn open(data_dir: PathBuf, opts: Options) -> Result<Self, Box<dyn std::error::Error>> {
-        std::fs::create_dir_all(data_dir.join("photos"))?;
+        let photos = data_dir.join("photos");
+        std::fs::create_dir_all(&photos).map_err(|e| {
+            format!(
+                "impossible de créer {} ({e}) : le dossier de données doit être accessible en écriture \
+                 (en Docker, l'image tourne avec l'utilisateur 65532)",
+                photos.display()
+            )
+        })?;
         let conn = db::open(&data_dir.join("cave.db"))?;
         Ok(Self {
             db: Mutex::new(conn),

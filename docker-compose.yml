@@ -1,0 +1,36 @@
+# Apogee : docker compose up -d, puis http://<machine>:8096
+# Toutes les variables sont décrites dans docs/CONFIG.md.
+services:
+  apogee:
+    image: ghcr.io/juiiceee/apogee:latest
+    container_name: apogee
+    restart: unless-stopped
+    ports:
+      - "8096:8096"
+    volumes:
+      # Volume Docker : marche tel quel.
+      - apogee-data:/data
+      # Ou un dossier de la machine, qui doit appartenir à l'utilisateur 65532 de l'image :
+      #   mkdir -p data && sudo chown 65532:65532 data
+      # - ./data:/data
+    environment:
+      APOGEE_LANG: fr                                # fr ou en
+      # APOGEE_BASE_URL: https://cave.example.org    # derrière un proxy HTTPS (cookie Secure)
+
+      # Connexion : comptes Apogee par défaut. « none » seulement si l'accès est déjà protégé (VPN, Tailscale).
+      # APOGEE_AUTH: local
+
+      # IA facultative (scan d'étiquette, accord mets-vins). Sans elle, tout le reste fonctionne.
+      # API Anthropic :
+      # APOGEE_AI_PROVIDER: anthropic
+      # APOGEE_AI_API_KEY: sk-ant-...
+      # Ollama ou toute API compatible OpenAI :
+      # APOGEE_AI_PROVIDER: openai_compat
+      # APOGEE_AI_BASE_URL: http://ollama:11434/v1
+      # APOGEE_AI_MODEL: qwen2.5vl
+
+      # Jeton du widget homepage (GET /api/stats) :
+      # APOGEE_STATS_TOKEN: change-moi
+
+volumes:
+  apogee-data:

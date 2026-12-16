@@ -2,6 +2,9 @@
 name = "apogee"
 version = "0.1.0"
 edition = "2024"
+license = "AGPL-3.0-only"
+description = "Self-hosted wine cellar manager"
+repository = "https://github.com/Juiiceee/apogee"
 
 [dependencies]
 argon2 = { version = "0.5", features = ["std"] }
@@ -17,7 +20,7 @@ serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 tar = { version = "0.4.47", default-features = false }
 thiserror = "2.0.21"
-tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "process", "time", "sync", "fs"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "process", "time", "sync", "fs", "signal"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
 uuid = { version = "1.29.3", features = ["v4"] }
