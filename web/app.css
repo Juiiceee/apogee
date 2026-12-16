@@ -326,6 +326,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 
   .view { max-width: 1180px; margin-left: 248px; margin-right: auto; padding: 40px 48px 60px; width: calc(100% - 248px); }
   @media (min-width: 1500px) { .view { margin-left: calc(248px + (100% - 248px - 1180px) / 2); } }
+  /* Écran de connexion : pas de menu latéral, donc pas de décalage */
+  body:has(#tabbar[hidden]) .view { margin-left: auto; width: 100%; }
 
   h1.title { font-size: 52px; }
   .stats { grid-template-columns: repeat(4, 1fr); gap: 14px; }
