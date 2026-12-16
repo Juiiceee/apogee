@@ -31,8 +31,22 @@ CREATE TABLE IF NOT EXISTS tastings (
   bottle_id INTEGER, date TEXT NOT NULL, rating REAL, notes TEXT, occasion TEXT, food TEXT);
 ";
 
+/// v2 = comptes locaux et sessions (empreinte SHA-256 du jeton).
+const SCHEMA_V2: &str = "
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE INDEX sessions_user ON sessions(user_id);
+";
+
+/// v3 = la garde estimée par l'IA s'appelle `ai` (plus `claude`, quel que soit le fournisseur).
+const SCHEMA_V3: &str = "UPDATE wines SET garde_source = 'ai' WHERE garde_source = 'claude';";
+
 /// Migrations dans l'ordre : la migration d'indice i fait passer de la version i à i + 1.
-const MIGRATIONS: &[&str] = &[SCHEMA_V1];
+const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -134,35 +148,36 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
     Ok(json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year()}))
 }
 
-pub fn summary(conn: &Connection) -> Result<Value, ApiError> {
+pub fn stats(conn: &Connection) -> Result<Value, ApiError> {
     let mut stmt = conn.prepare(
-        "SELECT w.producer, w.name, w.vintage, w.drink_from, w.drink_until, w.price, COUNT(b.id) AS n FROM wines w
-         JOIN bottles b ON b.wine_id = w.id AND b.status = 'in' GROUP BY w.id",
+        "SELECT w.producer, w.name, w.vintage, w.color, w.drink_from, w.drink_peak, w.drink_until, w.price,
+                COUNT(b.id) AS n
+         FROM wines w JOIN bottles b ON b.wine_id = w.id AND b.status = 'in' GROUP BY w.id ORDER BY w.id",
     )?;
+    let year = |v: Sql| sql_f64(&v).filter(|&x| x != 0.0).map(|x| x as i64);
     let wines = stmt
         .query_map([], |r| {
             let (producer, name, vintage): (Sql, Sql, Sql) = (r.get(0)?, r.get(1)?, r.get(2)?);
             Ok(StockedWine {
-                n: r.get(6)?,
-                drink_from: sql_f64(&r.get(3)?),
-                drink_until: sql_f64(&r.get(4)?),
-                price: sql_f64(&r.get(5)?),
+                n: r.get(8)?,
+                color: sql_or(&r.get(3)?, ""),
+                drink_from: year(r.get(4)?),
+                drink_peak: year(r.get(5)?),
+                drink_until: year(r.get(6)?),
+                price: sql_f64(&r.get(7)?),
                 label: format!(
                     "{} {} {}",
                     sql_or(&producer, ""),
                     sql_or(&name, ""),
                     sql_or(&vintage, "")
                 )
-                .trim()
-                .to_owned(),
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" "),
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let s = domain::summary(&wines, current_year());
-    Ok(json!({
-        "bottles": s.bottles, "ready": s.ready, "drink_soon": s.drink_soon,
-        "value": s.value, "drink_soon_names": s.drink_soon_names,
-    }))
+    Ok(domain::stats(&wines, current_year()))
 }
 
 /// Vins avec au moins une bouteille en cave, pour l'accord « Ce soir ».
@@ -583,4 +598,34 @@ pub fn delete_zone(conn: &Connection, id: i64) -> Result<Value, ApiError> {
     )?;
     conn.execute("DELETE FROM zones WHERE id = ?", [id])?;
     Ok(ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn python_database_migrates_to_latest() {
+        let conn = Connection::open_in_memory().unwrap();
+        // Base créée par la version Python : schéma v1, user_version 0, garde « claude ».
+        conn.execute_batch(SCHEMA_V1).unwrap();
+        conn.execute(
+            "INSERT INTO wines (name, garde_source, created_at) VALUES ('A', 'claude', 'x'), ('B', 'manual', 'x')",
+            [],
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+        let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, MIGRATIONS.len() as i64);
+        let sources: Vec<String> = conn
+            .prepare("SELECT garde_source FROM wines ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(sources, ["ai", "manual"]);
+        let users: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0)).unwrap();
+        assert_eq!(users, 0);
+    }
 }
