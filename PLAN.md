@@ -50,6 +50,8 @@ But : remplacer le Python sur le Pi sans que le front ni les données bougent.
 - copie de `~/cave/data/` → le binaire Rust sert exactement la même cave ;
 - remplacement du service systemd sur le Pi, avec 48 h d'usage réel sans régression.
 
+**État : fait** (PR #3). Différentiel avec le Python sur une copie des vraies données : réponses et base identiques. Déployé sur le Pi (`apogee.service`, copie des données dans `~/apogee/data`) ; scan et accord réels validés depuis le téléphone. Les 48 h ont été raccourcies par décision : tous les parcours avaient été utilisés en vrai.
+
 ## Phase 2 — Généralisation (rendre l'appli utilisable par d'autres)
 
 1. **Config** par variables d'environnement, avec des valeurs par défaut raisonnables :
@@ -64,6 +66,13 @@ But : remplacer le Python sur le Pi sans que le front ni les données bougent.
 8. **Santé** : `GET /healthz` pour le healthcheck Docker.
 
 **Critères :** une installation neuve sans clé IA est utilisable de bout en bout ; une installation avec Ollama scanne une étiquette.
+
+**État : fait** (branche `phase-2-generalize`). Variables et formats documentés dans `docs/CONFIG.md`. Écarts par rapport au plan :
+- le trait `AiProvider` expose une seule méthode `complete(prompt, image)` ; les prompts et le contrôle des réponses restent communs à tous les fournisseurs ;
+- le scan avec un fournisseur compatible OpenAI a été validé en réel avec DeepSeek (`deepseek-flash`), même format qu'Ollama ; un essai avec Ollama reste à faire ;
+- pas de lecture directe des fichiers Excel (`.xlsx`) : il faut passer par un CSV, pour ne pas alourdir le binaire ;
+- `/api/summary` est remplacé par `/api/stats`, qui suit les règles de maturité de l'interface ; jeton facultatif `APOGEE_STATS_TOKEN` pour le widget homepage ;
+- en plus : `APOGEE_AUTH=proxy` (en-tête de confiance), `APOGEE_CLAUDE_BIN`, migrations v2 (comptes, sessions) et v3 (`garde_source = 'ai'`).
 
 ## Phase 3 — Packaging et CI
 
