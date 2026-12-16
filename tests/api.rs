@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use apogee::ai::{AiError, AiFuture, AiProvider, AiRequest};
-use apogee::api::{self, AppState};
+use apogee::api::{self, AppState, Options};
 use apogee::auth::AuthMode;
 use axum::Router;
 use axum::body::Body;
@@ -38,8 +38,15 @@ fn app() -> App {
         reply: Mutex::new(Ok(String::new())),
         prompts: Mutex::default(),
     });
-    let state =
-        AppState::open(dir.path().to_path_buf(), Some(claude.clone()), AuthMode::None, false).expect("ouverture");
+    let state = AppState::open(
+        dir.path().to_path_buf(),
+        Options {
+            ai: Some(claude.clone()),
+            auth: AuthMode::None,
+            ..Options::default()
+        },
+    )
+    .expect("ouverture");
     App {
         router: api::router(state),
         claude,
@@ -129,13 +136,10 @@ async fn fresh_db_has_default_zone_and_empty_cellar() {
     assert_eq!(s["wines"], json!([]));
     assert_eq!(s["ai"], json!(true));
     assert_eq!(s["year"], json!(year()));
-    let r = a.send("GET", "/api/summary", None).await;
+    let r = a.send("GET", "/api/stats", None).await;
     assert_eq!(r.content_type, "application/json; charset=utf-8");
     assert_eq!(r.cache, "no-store");
-    assert_eq!(
-        r.json(),
-        json!({"bottles": 0, "ready": 0, "drink_soon": 0, "value": 0, "drink_soon_names": []})
-    );
+    assert_eq!(r.json()["bottles"], json!(0));
 }
 
 #[tokio::test]
@@ -353,20 +357,24 @@ async fn tasting_put_overwrites_all_columns() {
 }
 
 #[tokio::test]
-async fn summary_counts() {
+async fn stats_counts() {
     let a = app();
     let y = year();
-    a.ok("POST", "/api/wines", json!({"producer": "P", "name": "N", "vintage": 2020, "drink_from": y - 1, "drink_until": y + 1, "price": 10, "quantity": 2})).await;
+    a.ok("POST", "/api/wines", json!({"producer": "P", "name": "N", "vintage": 2020, "drink_from": y - 3, "drink_until": y, "price": 10, "quantity": 2})).await;
     a.ok(
         "POST",
         "/api/wines",
-        json!({"producer": "Q", "drink_from": y + 3, "drink_until": y + 9, "price": 5.25}),
+        json!({"producer": "Q", "color": "white", "drink_from": y + 3, "drink_until": y + 9, "price": 5.25}),
     )
     .await;
-    let s = a.send("GET", "/api/summary", None).await.json();
+    let s = a.send("GET", "/api/stats", None).await.json();
     assert_eq!(
         s,
-        json!({"bottles": 3, "ready": 2, "drink_soon": 2, "value": 25, "drink_soon_names": ["P N 2020"]})
+        json!({
+            "bottles": 3, "wines": 2, "ready": 2, "drink_soon": 2, "drink_soon_names": ["P N 2020"], "value": 25,
+            "maturity": {"wait": 1, "ready": 0, "peak": 0, "soon": 2, "past": 0, "unknown": 0},
+            "by_color": {"red": 2, "white": 1, "rose": 0, "sparkling": 0, "sweet": 0, "fortified": 0},
+        })
     );
 }
 
@@ -530,7 +538,16 @@ async fn healthz() {
 async fn ai_disabled() {
     let dir = tempfile::tempdir().expect("tempdir");
     let a = App {
-        router: api::router(AppState::open(dir.path().to_path_buf(), None, AuthMode::None, false).expect("ouverture")),
+        router: api::router(
+            AppState::open(
+                dir.path().to_path_buf(),
+                Options {
+                    auth: AuthMode::None,
+                    ..Options::default()
+                },
+            )
+            .expect("ouverture"),
+        ),
         claude: Arc::new(FakeClaude {
             reply: Mutex::new(Ok(String::new())),
             prompts: Mutex::default(),

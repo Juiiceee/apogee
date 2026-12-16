@@ -28,6 +28,28 @@ pub const MAX_BODY: usize = 12_000_000;
 #[folder = "web/"]
 struct Assets;
 
+/// Réglages du serveur (hors dossier de données).
+pub struct Options {
+    /// `None` : IA désactivée.
+    pub ai: Option<Arc<dyn AiProvider>>,
+    pub auth: AuthMode,
+    /// Cookie `Secure` (appli servie en HTTPS).
+    pub secure_cookie: bool,
+    /// Jeton qui ouvre `/api/stats` sans session (widget homepage).
+    pub stats_token: Option<String>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            ai: None,
+            auth: AuthMode::Local,
+            secure_cookie: false,
+            stats_token: None,
+        }
+    }
+}
+
 pub struct AppState {
     db: Mutex<Connection>,
     data_dir: PathBuf,
@@ -36,28 +58,24 @@ pub struct AppState {
     /// Un seul appel IA à la fois.
     ai_lock: tokio::sync::Mutex<()>,
     auth: AuthMode,
-    /// Cookie `Secure` (appli servie en HTTPS).
     secure_cookie: bool,
+    stats_token: Option<String>,
     throttle: Throttle,
 }
 
 impl AppState {
     /// Ouvre (et migre) `data_dir/cave.db`, crée `data_dir/photos/`.
-    pub fn open(
-        data_dir: PathBuf,
-        ai: Option<Arc<dyn AiProvider>>,
-        auth: AuthMode,
-        secure_cookie: bool,
-    ) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn open(data_dir: PathBuf, opts: Options) -> Result<Self, Box<dyn std::error::Error>> {
         std::fs::create_dir_all(data_dir.join("photos"))?;
         let conn = db::open(&data_dir.join("cave.db"))?;
         Ok(Self {
             db: Mutex::new(conn),
             data_dir,
-            ai,
+            ai: opts.ai,
             ai_lock: tokio::sync::Mutex::new(()),
-            auth,
-            secure_cookie,
+            auth: opts.auth,
+            secure_cookie: opts.secure_cookie,
+            stats_token: opts.stats_token,
             throttle: Throttle::default(),
         })
     }
@@ -81,7 +99,8 @@ async fn handle(State(st): State<Shared>, req: Request) -> Response {
         return auth_route(&st, req).await.unwrap_or_else(IntoResponse::into_response);
     }
     // Le front (fichiers statiques) reste public pour afficher l'écran de connexion ; données et photos non.
-    if path.starts_with("/api/") || path.starts_with("/photos/") {
+    let stats_by_token = path == "/api/stats" && stats_token_ok(&st, &req);
+    if !stats_by_token && (path.starts_with("/api/") || path.starts_with("/photos/")) {
         match current_user(&st, req.headers()).await {
             Ok(Some(_)) => {}
             Ok(None) => return ApiError::Unauthorized.into_response(),
@@ -174,10 +193,8 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
             v["ai"] = Value::Bool(st.ai.is_some());
             return Ok(json_response(StatusCode::OK, &v));
         }
-        "/api/summary" => {
-            return with_tx(st, db::summary)
-                .await
-                .map(|v| json_response(StatusCode::OK, &v));
+        "/api/stats" => {
+            return with_tx(st, db::stats).await.map(|v| json_response(StatusCode::OK, &v));
         }
         "/healthz" => {
             return with_tx(st, |c| Ok(c.query_row("SELECT 1", [], |_| Ok(()))?))
@@ -386,6 +403,31 @@ async fn current_user(st: &Shared, headers: &HeaderMap) -> Result<Option<User>, 
             None => Ok(None),
         },
     }
+}
+
+/// `Authorization: Bearer <jeton>` ou `?token=<jeton>`, comparé en temps constant.
+fn stats_token_ok(st: &AppState, req: &Request) -> bool {
+    let Some(expected) = st.stats_token.as_deref() else {
+        return false;
+    };
+    let bearer = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    let query = req
+        .uri()
+        .query()
+        .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("token=")));
+    let eq = |given: &str| {
+        given.len() == expected.len()
+            && given
+                .bytes()
+                .zip(expected.bytes())
+                .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+                == 0
+    };
+    bearer.is_some_and(eq) || query.is_some_and(eq)
 }
 
 fn mode_name(mode: &AuthMode) -> &'static str {

@@ -7,7 +7,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use apogee::api::{self, AppState};
+use apogee::api::{self, AppState, Options};
 use apogee::auth::AuthMode;
 
 struct App {
@@ -23,7 +23,14 @@ struct Resp {
 
 fn app(mode: AuthMode) -> App {
     let dir = tempfile::tempdir().expect("tempdir");
-    let state = AppState::open(dir.path().to_path_buf(), None, mode, false).expect("ouverture");
+    let state = AppState::open(
+        dir.path().to_path_buf(),
+        Options {
+            auth: mode,
+            ..Options::default()
+        },
+    )
+    .expect("ouverture");
     App {
         router: api::router(state),
         _dir: dir,
@@ -345,4 +352,38 @@ async fn mode_none_and_proxy() {
     assert_eq!(r.status, StatusCode::OK);
     let r = p.call("GET", "/api/auth", None, &[("remote-user", "lou")]).await;
     assert_eq!(r.json["user"]["username"], json!("lou"));
+}
+
+#[tokio::test]
+async fn stats_token_for_widget() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let opts = Options {
+        stats_token: Some("jeton-secret".into()),
+        ..Options::default()
+    };
+    let a = App {
+        router: api::router(AppState::open(dir.path().to_path_buf(), opts).expect("ouverture")),
+        _dir: dir,
+    };
+    assert_eq!(
+        a.call("GET", "/api/stats", None, &[]).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let r = a
+        .call("GET", "/api/stats", None, &[("authorization", "Bearer jeton-secret")])
+        .await;
+    assert_eq!((r.status, r.json["bottles"].clone()), (StatusCode::OK, json!(0)));
+    assert_eq!(
+        a.call("GET", "/api/stats?token=jeton-secret", None, &[]).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        a.call("GET", "/api/stats?token=faux", None, &[]).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    // Le jeton n'ouvre que /api/stats.
+    let r = a
+        .call("GET", "/api/state", None, &[("authorization", "Bearer jeton-secret")])
+        .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }

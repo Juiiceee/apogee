@@ -2,7 +2,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use apogee::ai::{self, AiProvider as Ai, ClaudeCli, HttpFlavor, HttpProvider};
-use apogee::api::{self, AppState};
+use apogee::api::{self, AppState, Options};
 use apogee::config::{AiProvider, Config};
 
 #[tokio::main]
@@ -21,7 +21,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_env()?;
     let ai = provider(&cfg)?;
     let secure_cookie = cfg.base_url.as_deref().is_some_and(|u| u.starts_with("https://"));
-    let state = AppState::open(cfg.data_dir.clone(), ai, cfg.auth.clone(), secure_cookie)?;
+    let state = AppState::open(
+        cfg.data_dir.clone(),
+        Options {
+            ai,
+            auth: cfg.auth.clone(),
+            secure_cookie,
+            stats_token: cfg.stats_token.clone(),
+        },
+    )?;
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await?;
     tracing::info!(
         "Apogee sur :{} (données : {}, IA : {:?}, auth : {:?})",

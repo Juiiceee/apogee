@@ -193,46 +193,55 @@ pub fn guess_garde(w: &GardeInput<'_>, year: i64) -> Garde {
     }
 }
 
-// ---------- Résumé (/api/summary) ----------
+// ---------- Statistiques (/api/stats) ----------
 
 /// Un vin avec au moins une bouteille en cave.
 #[derive(Debug, Clone, Default)]
 pub struct StockedWine {
     /// Nombre de bouteilles `in`.
     pub n: i64,
-    pub drink_from: Option<f64>,
-    pub drink_until: Option<f64>,
+    pub color: String,
+    pub drink_from: Option<i64>,
+    pub drink_peak: Option<i64>,
+    pub drink_until: Option<i64>,
     pub price: Option<f64>,
     /// `"producer name vintage"` déjà mis en forme.
     pub label: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Summary {
-    pub bottles: i64,
-    pub ready: i64,
-    pub drink_soon: i64,
-    pub value: i64,
-    pub drink_soon_names: Vec<String>,
-}
-
-/// Résumé de la cave, avec les définitions du Python (différentes de celles du front, voir l'audit §6.4).
-pub fn summary(wines: &[StockedWine], year: i64) -> Summary {
-    let year = year as f64;
-    let nonzero = |v: Option<f64>| v.filter(|&x| x != 0.0);
-    let ready = |w: &StockedWine| {
-        nonzero(w.drink_from).is_some_and(|f| f <= year && year <= nonzero(w.drink_until).unwrap_or(9999.0))
-    };
-    let soon = |w: &StockedWine| nonzero(w.drink_until).is_some_and(|u| year <= u && u <= year + 1.0);
-    let value: f64 = wines.iter().map(|w| nonzero(w.price).unwrap_or(0.0) * w.n as f64).sum();
-    Summary {
-        bottles: wines.iter().map(|w| w.n).sum(),
-        ready: wines.iter().filter(|w| ready(w)).map(|w| w.n).sum(),
-        drink_soon: wines.iter().filter(|w| soon(w)).map(|w| w.n).sum(),
-        // `round()` Python arrondit au pair.
-        value: value.round_ties_even() as i64,
-        drink_soon_names: wines.iter().filter(|w| soon(w)).map(|w| w.label.clone()).collect(),
-    }
+/// Statistiques de la cave (JSON stable, documenté pour le widget homepage).
+/// La maturité suit les mêmes règles que l'interface.
+pub fn stats(wines: &[StockedWine], year: i64) -> serde_json::Value {
+    const ALL: [Maturity; 6] = [
+        Maturity::Wait,
+        Maturity::Ready,
+        Maturity::Peak,
+        Maturity::Soon,
+        Maturity::Past,
+        Maturity::Unknown,
+    ];
+    let m = |w: &StockedWine| maturity(w.drink_from, w.drink_peak, w.drink_until, year);
+    let count = |pred: &dyn Fn(&StockedWine) -> bool| wines.iter().filter(|w| pred(w)).map(|w| w.n).sum::<i64>();
+    let by_maturity: serde_json::Map<String, serde_json::Value> = ALL
+        .iter()
+        .map(|&k| (k.as_str().to_owned(), count(&|w| m(w) == k).into()))
+        .collect();
+    let by_color: serde_json::Map<String, serde_json::Value> = COLORS
+        .iter()
+        .map(|&c| (c.to_owned(), count(&|w| w.color == c).into()))
+        .collect();
+    let urgent = |w: &StockedWine| matches!(m(w), Maturity::Soon | Maturity::Past);
+    let value: f64 = wines.iter().map(|w| w.price.unwrap_or(0.0) * w.n as f64).sum();
+    serde_json::json!({
+        "bottles": count(&|_| true),
+        "wines": wines.len(),
+        "ready": count(&|w| matches!(m(w), Maturity::Ready | Maturity::Peak | Maturity::Soon)),
+        "drink_soon": count(&urgent),
+        "drink_soon_names": wines.iter().filter(|w| urgent(w)).map(|w| w.label.clone()).collect::<Vec<_>>(),
+        "value": value.round() as i64,
+        "maturity": by_maturity,
+        "by_color": by_color,
+    })
 }
 
 // ---------- Places ----------
@@ -348,27 +357,38 @@ mod tests {
     }
 
     #[test]
-    fn summary_matches_python_definitions() {
-        let w = |n, f, u, price: Option<f64>, label: &str| StockedWine {
+    fn stats_follow_ui_maturity() {
+        let w = |n, color: &str, f, p, u, price, label: &str| StockedWine {
             n,
+            color: color.into(),
             drink_from: f,
+            drink_peak: p,
             drink_until: u,
             price,
             label: label.into(),
         };
         let wines = [
-            w(2, Some(2020.0), Some(2030.0), Some(10.5), "A"),
-            w(1, Some(2020.0), None, None, "B"), // prête (until absent = 9999)
-            w(3, Some(2028.0), Some(2027.0), Some(1.0), "C"), // pas prête, mais à boire vite
-            w(1, None, Some(2026.0), Some(0.5), "D"), // from absent : pas prête
+            w(2, "red", Some(2020), Some(2026), Some(2035), Some(10.5), "A"), // apogée
+            w(1, "white", Some(2020), None, Some(2026), None, "B"),           // à boire vite
+            w(3, "red", Some(2028), None, Some(2035), Some(1.0), "C"),        // patience
+            w(1, "rose", Some(2018), None, Some(2024), Some(0.5), "D"),       // passée
+            w(1, "red", None, None, Some(2030), None, "E"),                   // inconnue
         ];
-        let s = summary(&wines, 2026);
-        assert_eq!(s.bottles, 7);
-        assert_eq!(s.ready, 3);
-        assert_eq!(s.drink_soon, 4);
-        // 21 + 3 + 0.5 = 24.5 → 24 (arrondi au pair)
-        assert_eq!(s.value, 24);
-        assert_eq!(s.drink_soon_names, vec!["C", "D"]);
+        let s = stats(&wines, 2026);
+        assert_eq!(s["bottles"], 8);
+        assert_eq!(s["wines"], 5);
+        assert_eq!(s["ready"], 3);
+        assert_eq!(s["drink_soon"], 2);
+        assert_eq!(s["drink_soon_names"], serde_json::json!(["B", "D"]));
+        assert_eq!(s["value"], 25); // 21 + 3 + 0.5
+        assert_eq!(
+            s["maturity"],
+            serde_json::json!({"wait": 3, "ready": 0, "peak": 2, "soon": 1, "past": 1, "unknown": 1})
+        );
+        assert_eq!(
+            s["by_color"],
+            serde_json::json!({"red": 6, "white": 1, "rose": 1, "sparkling": 0, "sweet": 0, "fortified": 0})
+        );
     }
 
     #[test]

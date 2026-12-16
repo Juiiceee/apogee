@@ -25,6 +25,8 @@ pub struct Config {
     pub ai_model: Option<String>,
     pub lang: String,
     pub auth: AuthMode,
+    /// Jeton d'accès à `/api/stats` (widget homepage).
+    pub stats_token: Option<String>,
     /// CLI Claude Code (`~/.local/bin/claude`), pour `claude_cli`.
     pub claude_bin: PathBuf,
 }
@@ -86,6 +88,7 @@ impl Config {
             ai_model: var("APOGEE_AI_MODEL"),
             lang,
             auth,
+            stats_token: var("APOGEE_STATS_TOKEN"),
             claude_bin,
         })
     }

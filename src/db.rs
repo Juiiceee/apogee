@@ -145,35 +145,36 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
     Ok(json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year()}))
 }
 
-pub fn summary(conn: &Connection) -> Result<Value, ApiError> {
+pub fn stats(conn: &Connection) -> Result<Value, ApiError> {
     let mut stmt = conn.prepare(
-        "SELECT w.producer, w.name, w.vintage, w.drink_from, w.drink_until, w.price, COUNT(b.id) AS n FROM wines w
-         JOIN bottles b ON b.wine_id = w.id AND b.status = 'in' GROUP BY w.id",
+        "SELECT w.producer, w.name, w.vintage, w.color, w.drink_from, w.drink_peak, w.drink_until, w.price,
+                COUNT(b.id) AS n
+         FROM wines w JOIN bottles b ON b.wine_id = w.id AND b.status = 'in' GROUP BY w.id ORDER BY w.id",
     )?;
+    let year = |v: Sql| sql_f64(&v).filter(|&x| x != 0.0).map(|x| x as i64);
     let wines = stmt
         .query_map([], |r| {
             let (producer, name, vintage): (Sql, Sql, Sql) = (r.get(0)?, r.get(1)?, r.get(2)?);
             Ok(StockedWine {
-                n: r.get(6)?,
-                drink_from: sql_f64(&r.get(3)?),
-                drink_until: sql_f64(&r.get(4)?),
-                price: sql_f64(&r.get(5)?),
+                n: r.get(8)?,
+                color: sql_or(&r.get(3)?, ""),
+                drink_from: year(r.get(4)?),
+                drink_peak: year(r.get(5)?),
+                drink_until: year(r.get(6)?),
+                price: sql_f64(&r.get(7)?),
                 label: format!(
                     "{} {} {}",
                     sql_or(&producer, ""),
                     sql_or(&name, ""),
                     sql_or(&vintage, "")
                 )
-                .trim()
-                .to_owned(),
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" "),
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let s = domain::summary(&wines, current_year());
-    Ok(json!({
-        "bottles": s.bottles, "ready": s.ready, "drink_soon": s.drink_soon,
-        "value": s.value, "drink_soon_names": s.drink_soon_names,
-    }))
+    Ok(domain::stats(&wines, current_year()))
 }
 
 /// Vins avec au moins une bouteille en cave, pour l'accord « Ce soir ».
