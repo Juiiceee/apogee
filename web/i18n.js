@@ -119,7 +119,10 @@ const EN = {
   "Envoi de la photo…": "Uploading photo…", "Donne au moins un domaine, une cuvée ou une appellation": "Give at least a producer, wine name or appellation",
   "Fiche mise à jour": "Wine updated", "Importer une photo d'étiquette": "Upload a label photo", "Scanner l'étiquette": "Scan the label",
   "Le scan lit l'étiquette et estime la garde (1 appel à l'IA, ~10 s). Tu vérifies avant d'enregistrer.": "The scan reads the label and estimates the drinking window (1 AI call, ~10 s). You check before saving.",
-  "Apogee injoignable": "Apogee unreachable", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
+  "Apogee injoignable": "Apogee unreachable",
+  "Importer une photo": "Upload a photo", "Scanner": "Scan",
+  "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image.": "Add a photo of the label (optional): click, paste or drop an image.",
+  "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Apogee.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Apogee.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
 
   // Erreurs du serveur
   "non connecté": "not signed in", "réservé aux administrateurs": "admins only", "introuvable": "not found", "erreur interne": "internal error",
