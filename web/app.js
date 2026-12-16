@@ -386,7 +386,9 @@ function renderSettings() {
       <div class="grid2"><button class="btn primary" data-save>Enregistrer</button><button class="btn danger" data-del>Supprimer</button></div></div>`).join("")}
   </div>
   <div class="actions"><button class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Ajouter une zone</button>
-    <a class="btn ghost wide" href="/api/state" download="cave-export.json">Exporter toutes les données (JSON)</a></div>
+    <a class="btn ghost wide" href="/api/state" download="apogee-export.json">Exporter toutes les données (JSON)</a>
+    <button class="btn ghost wide" id="importBtn">Importer (CSV, CellarTracker, Vivino, export Apogee)</button></div>
+  <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
   ${renderAccount()}`;
 }
 
@@ -462,6 +464,125 @@ async function bindAccount() {
   };
 }
 
+/* ---------- Import ---------- */
+// Champs importables et noms de colonnes reconnus (CellarTracker, Vivino, tableurs FR/EN), par ordre de préférence.
+const IMPORT_FIELDS = [
+  ["producer", "Domaine / producteur", ["producer", "winery", "domaine", "producteur", "chateau"]],
+  ["name", "Cuvée", ["wine name", "cuvee", "designation", "wine", "name", "nom", "vin"]],
+  ["vintage", "Millésime", ["vintage", "millesime", "annee", "year"]],
+  ["color", "Couleur", ["color", "colour", "couleur", "wine type", "type"]],
+  ["appellation", "Appellation", ["appellation", "subregion", "aoc"]],
+  ["region", "Région", ["region"]],
+  ["country", "Pays", ["country", "pays"]],
+  ["grapes", "Cépages", ["varietal", "mastervarietal", "grapes", "grape", "cepages", "cepage"]],
+  ["size_ml", "Contenance", ["size", "bottle size", "contenance", "format"]],
+  ["price", "Prix", ["price", "wine price", "prix", "valuation", "cost"]],
+  ["quantity", "Quantité en cave", ["quantity", "user cellar count", "qty", "quantite", "bouteilles", "count"]],
+  ["drink_from", "Boire à partir de", ["beginconsume", "drink from", "drinking window", "boire a partir de", "garde debut"]],
+  ["drink_until", "Boire jusqu'à", ["endconsume", "drink until", "drinking window", "boire jusqu'a", "garde fin"]],
+  ["purchased_from", "Acheté chez", ["store", "purchased from", "achete chez", "caviste", "fournisseur"]],
+  ["notes", "Notes", ["personal note", "notes", "note", "your review", "commentaire"]],
+];
+const plain = (x) => String(x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, "");
+  const head = text.split(/\r?\n/, 1)[0];
+  const sep = [",", ";", "\t"].map((c) => [c, head.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], field = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = ""; rows.push(row); row = [];
+    } else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows.filter((r) => r.some((v) => v.trim()));
+}
+
+const IMPORT_NORM = {
+  color: (v) => {
+    const x = plain(v);
+    if (/(rose|rosado)/.test(x)) return "rose";
+    if (/(sparkling|effervescent|champagne|mousseux|petillant|cava|prosecco|cremant)/.test(x)) return "sparkling";
+    if (/(sweet|dessert|liquoreux|moelleux)/.test(x)) return "sweet";
+    if (/(fortified|porto|port|mute|sherry|xeres)/.test(x)) return "fortified";
+    if (/(white|blanc|bianco|blanco)/.test(x)) return "white";
+    return "red";
+  },
+  vintage: (v) => { const n = parseInt(String(v).match(/\d{4}/)?.[0], 10); return n >= 1800 && n <= 2100 ? n : null; },
+  size_ml: (v) => {
+    const x = plain(v), n = parseFloat(x.replace(",", "."));
+    if (/magnum/.test(x)) return 1500;
+    if (isNaN(n)) return null;
+    if (/ml/.test(x)) return Math.round(n);
+    if (/cl/.test(x)) return Math.round(n * 10);
+    if (/l\b|litre|liter/.test(x) || n < 10) return Math.round(n * 1000);
+    return n < 100 ? Math.round(n * 10) : Math.round(n);
+  },
+  price: (v) => { const n = parseFloat(String(v).replace(/[^\d,.-]/g, "").replace(",", ".")); return isNaN(n) ? null : n; },
+  quantity: (v) => { const n = parseInt(v, 10); return isNaN(n) ? 1 : Math.max(0, n); },
+  drink_from: (v) => { const y = String(v).match(/\d{4}/g); return y ? +y[0] : null; },
+  drink_until: (v) => { const y = String(v).match(/\d{4}/g); return y ? +y[y.length - 1] : null; },
+};
+
+async function startImport(file) {
+  const text = await file.text();
+  if (/\.json$/i.test(file.name) || text.trimStart().startsWith("{")) {
+    let data;
+    try { data = JSON.parse(text); } catch { return toast("Fichier JSON illisible", true); }
+    if (!confirm(`Ajouter à ta cave les ${(data.wines || []).length} vins de cet export ?`)) return;
+    try {
+      const r = await api("/api/import/apogee", "POST", data);
+      await reload(); route(); toast(`${r.wines} vins et ${r.bottles} bouteilles importés`);
+    } catch (e) { toast(e.message, true); }
+    return;
+  }
+  const rows = parseCSV(text);
+  if (rows.length < 2) return toast("Aucune ligne trouvée dans ce fichier", true);
+  const [headers, ...data] = rows;
+  const keys = headers.map(plain);
+  const guess = (syn) => { for (const s of syn) { const i = keys.indexOf(s); if (i >= 0) return i; } return -1; };
+  const options = (sel) => `<option value="-1">— ignorer —</option>` + headers.map((h, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${esc(h)}</option>`).join("");
+  openSheet(`<div class="eyebrow">Import</div><h2>${esc(file.name)}</h2>
+    <p class="sub">${data.length} ligne${data.length > 1 ? "s" : ""}. Associe chaque information à une colonne du fichier (les colonnes connues sont déjà choisies).</p>
+    <form class="form mt" id="mapForm">${IMPORT_FIELDS.map(([k, label, syn]) => `<label class="f">${label}<select name="${k}">${options(guess(syn))}</select></label>`).join("")}
+      <p class="sub" id="mapPreview"></p>
+      <button class="btn primary" type="submit">Importer</button></form>`, (el) => {
+    const f = $("#mapForm", el);
+    const build = () => data.map((r) => {
+      const w = {};
+      IMPORT_FIELDS.forEach(([k]) => {
+        const i = +f[k].value;
+        if (i < 0) return;
+        const raw = (r[i] ?? "").trim();
+        if (!raw && k !== "quantity") return;
+        w[k] = IMPORT_NORM[k] ? IMPORT_NORM[k](raw) : raw;
+      });
+      return w;
+    }).filter((w) => w.producer || w.name || w.appellation);
+    const preview = () => {
+      const wines = build(), n = wines.reduce((s, w) => s + (w.quantity ?? 1), 0);
+      $("#mapPreview", el).textContent = `${wines.length} vins et ${n} bouteilles seront ajoutés. Les lignes sans domaine, cuvée ni appellation sont ignorées.`;
+    };
+    f.onchange = preview; preview();
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api("/api/import/wines", "POST", { wines: build() });
+        closeSheet(); await reload(); route(); toast(`${r.wines} vins et ${r.bottles} bouteilles importés`);
+      } catch (err) { toast(err.message, true); }
+    };
+  });
+}
+
 /* ---------- Liaisons ---------- */
 function bindView(name, arg) {
   const v = $("#view");
@@ -509,6 +630,8 @@ function bindView(name, arg) {
   if (name === "carnet") $$("[data-wine]").forEach((t) => t.onclick = () => (location.hash = `#/vin/${t.dataset.wine}`));
   if (name === "reglages") {
     bindAccount();
+    $("#importBtn").onclick = () => { const i = $("#importFile"); i.value = ""; i.click(); };
+    $("#importFile").onchange = (e) => e.target.files[0] && startImport(e.target.files[0]);
     $$("[data-zone]").forEach((card) => {
       const id = card.dataset.zone;
       let kind = $(".seg .on", card).dataset.kind;
