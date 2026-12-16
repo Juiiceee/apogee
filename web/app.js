@@ -121,18 +121,18 @@ function gardeSVG(w) {
   const ticks = [];
   const step = end - start > 30 ? 10 : end - start > 14 ? 5 : end - start > 7 ? 2 : 1;
   for (let y = Math.ceil(start / step) * step; y <= end; y += step) ticks.push(y);
-  return `<svg viewBox="0 0 ${W} 70" role="img" aria-label="${t("Fenêtre de garde {a} à {b}", { a: f, b: u })}">
-    <defs><linearGradient id="g${w.id || 0}" x1="0" x2="1">
-      <stop offset="0" stop-color="var(--m-ready)"/><stop offset="${(pk - f) / Math.max(u - f, 1)}" stop-color="var(--m-peak)"/>
-      <stop offset="0.85" stop-color="var(--m-ready)"/><stop offset="1" stop-color="var(--m-soon)"/></linearGradient></defs>
-    <rect x="10" y="24" width="${W - 20}" height="10" rx="5" fill="var(--card-2)"/>
-    <rect x="${x(start)}" y="24" width="${Math.max(x(f) - x(start), 0)}" height="10" rx="5" fill="var(--m-wait)" opacity=".45"/>
-    <rect x="${x(f)}" y="24" width="${Math.max(x(u + 1) - x(f), 4)}" height="10" rx="5" fill="url(#g${w.id || 0})"/>
-    <circle cx="${x(pk + 0.5)}" cy="29" r="7" fill="var(--m-peak)" stroke="var(--bg)" stroke-width="2.5"/>
-    <text x="${x(pk + 0.5)}" y="14" text-anchor="middle" font-size="10.5" fill="var(--m-peak)" font-weight="700">${t("apogée {y}", { y: pk })}</text>
-    <line x1="${x(today)}" x2="${x(today)}" y1="18" y2="42" stroke="var(--ink)" stroke-width="2"/>
-    <text x="${x(today)}" y="54" text-anchor="middle" font-size="10" fill="var(--ink)" font-weight="700">${t("aujourd'hui")}</text>
-    ${ticks.map((y) => `<text x="${x(y + 0.5)}" y="68" text-anchor="middle" font-size="9.5" fill="var(--muted)">${y}</text>`).join("")}
+  // Today and the peak share the top line: when they are close, their labels lean away from each other.
+  const xt = x(today), xp = x(pk + 0.5), near = Math.abs(xt - xp) < 76;
+  const tAnchor = near ? (xt < xp ? "end" : "start") : "middle", pAnchor = near ? (xt < xp ? "start" : "end") : "middle";
+  const nudge = (anchor) => (anchor === "end" ? -5 : anchor === "start" ? 5 : 0);
+  return `<svg viewBox="0 0 ${W} 64" role="img" aria-label="${t("Fenêtre de garde {a} à {b}", { a: f, b: u })}">
+    <line x1="10" x2="${W - 10}" y1="31" y2="31" stroke="var(--line)" stroke-width="2"/>
+    <rect x="${x(f)}" y="27" width="${Math.max(x(u + 1) - x(f), 4)}" height="8" fill="color-mix(in srgb, var(--brass) 72%, var(--bg))"/>
+    <rect x="${x(pk)}" y="27" width="${Math.max(x(pk + 1) - x(pk), 3)}" height="8" fill="var(--brass-2)"/>
+    <line x1="${xt}" x2="${xt}" y1="18" y2="44" stroke="var(--ink)" stroke-width="1.5"/>
+    <text x="${xt + nudge(tAnchor)}" y="13" text-anchor="${tAnchor}" font-size="10.5" fill="var(--ink-2)">${t("aujourd'hui")}</text>
+    <text x="${xp + nudge(pAnchor)}" y="13" text-anchor="${pAnchor}" font-size="10.5" fill="var(--brass-2)" font-weight="600">${t("apogée {y}", { y: pk })}</text>
+    ${ticks.map((y) => `<text x="${x(y + 0.5)}" y="60" text-anchor="middle" font-size="9.5" fill="var(--muted)">${y}</text>`).join("")}
   </svg>`;
 }
 
