@@ -16,7 +16,7 @@
   --line: #3a2e2b;
   --ink: #f4ecdd;
   --ink-2: #c9bba6;
-  --muted: #8e8073;
+  --muted: #968879; /* ≥ 4.5:1 on --bg, --card and --card-2 */
   --brass: #c9a45c;
   --brass-2: #e3c487;
   --wine: #8c2236;
@@ -73,7 +73,7 @@ h2.section { font: 500 24px/1.2 var(--serif); margin: 30px 0 12px; display: flex
 h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .sub { color: var(--muted); font-size: 14px; }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.icon-btn { width: 40px; height: 40px; border-radius: var(--r); display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); }
+.icon-btn { width: 44px; height: 44px; border-radius: var(--r); display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); }
 .icon-btn svg { width: 20px; height: 20px; stroke: var(--ink-2); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- Stat tiles ---------- */
@@ -199,7 +199,8 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .sortline select { background: transparent; border: 0; color: var(--ink-2); padding: 4px; }
 
 /* ---------- Wine page ---------- */
-.back { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14px; margin-bottom: 10px; }
+/* Padding gives the link a 44px touch height; the negative margin keeps it where it was. */
+.back { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14px; min-height: 44px; margin: -12px 0 -2px -4px; padding: 0 8px 0 4px; }
 .back svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
 .hero { display: grid; grid-template-columns: 110px 1fr; gap: 18px; align-items: end; }
 .hero .art { width: 110px; height: 150px; border-radius: var(--r); overflow: hidden; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; }
