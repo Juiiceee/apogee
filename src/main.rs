@@ -21,7 +21,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_env()?;
     let ai = provider(&cfg)?;
     let secure_cookie = cfg.base_url.as_deref().is_some_and(|u| u.starts_with("https://"));
-    let state = AppState::open(
+    let state = Arc::new(AppState::open(
         cfg.data_dir.clone(),
         Options {
             ai,
@@ -29,7 +29,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             secure_cookie,
             stats_token: cfg.stats_token.clone(),
         },
-    )?;
+    )?);
+    tokio::spawn(daily_backups(Arc::clone(&state)));
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await?;
     tracing::info!(
         "Apogee sur :{} (données : {}, IA : {:?}, auth : {:?})",
@@ -38,7 +39,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         cfg.ai_provider,
         cfg.auth
     );
-    axum::serve(listener, api::router(state)).await?;
+    axum::serve(listener, api::router_shared(state)).await?;
     Ok(())
 }
 
@@ -70,4 +71,19 @@ fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, Box<dyn std::error::Err
         )?),
     };
     Ok(Some(p))
+}
+
+/// Vérifie toutes les heures que la sauvegarde du jour existe (et la fait sinon).
+async fn daily_backups(state: Arc<AppState>) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+    loop {
+        tick.tick().await;
+        let st = Arc::clone(&state);
+        match tokio::task::spawn_blocking(move || st.backup()).await {
+            Ok(Ok(Some(path))) => tracing::info!("sauvegarde créée : {}", path.display()),
+            Ok(Ok(None)) => {}
+            Ok(Err(e)) => tracing::error!("sauvegarde impossible : {e}"),
+            Err(e) => tracing::error!("sauvegarde interrompue : {e}"),
+        }
+    }
 }

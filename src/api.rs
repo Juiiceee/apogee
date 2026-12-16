@@ -80,13 +80,24 @@ impl AppState {
         })
     }
 
+    /// Sauvegarde du jour si elle n'existe pas encore (appel bloquant).
+    pub fn backup(&self) -> Result<Option<PathBuf>, Box<dyn std::error::Error + Send + Sync>> {
+        let conn = self.db.lock().map_err(|_| "verrou de la base empoisonné")?;
+        Ok(crate::backup::run(&conn, &self.data_dir, &db::today())?)
+    }
+
     fn photos_dir(&self) -> PathBuf {
         self.data_dir.join("photos")
     }
 }
 
 pub fn router(state: AppState) -> Router {
-    Router::new().fallback(handle).with_state(Arc::new(state))
+    router_shared(Arc::new(state))
+}
+
+/// Comme `router`, quand l'état sert aussi ailleurs (sauvegardes).
+pub fn router_shared(state: Arc<AppState>) -> Router {
+    Router::new().fallback(handle).with_state(state)
 }
 
 type Shared = Arc<AppState>;
