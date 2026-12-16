@@ -88,11 +88,14 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .empty .bottle-art { margin: 0 auto 12px; opacity: .8; }
 .empty b { display: block; color: var(--ink); font: 500 21px var(--serif); margin-bottom: 4px; }
 
-.scroller { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; }
-.scroller::-webkit-scrollbar { display: none; }
-.wcard { flex: 0 0 210px; scroll-snap-align: start; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; position: relative; overflow: hidden; }
-.wcard .wname { font: 500 19px/1.15 var(--serif); }
-.wcard .wmeta { font-size: 12.5px; color: var(--muted); }
+/* Wine lines on the home page: ruled like a cellar book. */
+.wlist { border-top: 1px solid var(--line); }
+.wrow { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.wrow .dot { width: 9px; height: 9px; }
+.wmain { min-width: 0; display: grid; gap: 2px; }
+.wmain b { font: 500 19px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wmain small, .wside small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wside { display: grid; justify-items: end; gap: 3px; text-align: right; }
 
 /* ---------- Maturity badges ---------- */
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--mc); white-space: nowrap; }
@@ -174,9 +177,9 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .search { position: relative; margin-top: 16px; }
 .search input[type=search] { width: 100%; padding-left: 42px; }
 .search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; stroke: var(--muted); fill: none; stroke-width: 2; }
-.list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; }
-.row-wine { display: flex; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
-.row-wine .thumb { width: 44px; height: 58px; border-radius: 10px; flex: none; overflow: hidden; display: grid; place-items: center; background: var(--card-2); }
+.list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 32px; margin-top: 14px; border-top: 1px solid var(--line); }
+.row-wine { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.row-wine .thumb { width: 44px; height: 58px; border-radius: 4px; flex: none; overflow: hidden; display: grid; place-items: center; background: var(--card-2); }
 .row-wine .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .row-wine .main { flex: 1; min-width: 0; }
 .row-wine .main b { display: block; font: 500 18px/1.15 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -204,8 +207,8 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .garde .legend-g { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .garde-note { font-size: 13.5px; color: var(--ink-2); margin-top: 10px; }
 
-.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-top: 18px; }
-.facts div { background: var(--card); padding: 12px 14px; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; border-top: 1px solid var(--line); margin-top: 18px; }
+.facts div { padding: 11px 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .facts span { display: block; font-size: 11.5px; color: var(--muted); }
 .facts b { font-weight: 600; font-size: 14.5px; }
 .facts .wide { grid-column: 1 / -1; }
@@ -217,7 +220,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
 .actions .wide, .actions > :only-child { grid-column: 1 / -1; }
 
-.tasting { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 6px; }
+.tasting { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
 .tasting .th { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .tasting .th b { font: 500 18px var(--serif); }
 .tasting p { margin: 0; color: var(--ink-2); font-size: 14px; }
@@ -306,7 +309,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 
 /* ---------- Large-screen-only elements ---------- */
 .brand, .tab-add span { display: none; }
-.journal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.journal { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 32px; }
 .journal .month { grid-column: 1 / -1; margin-bottom: -2px; }
 
 /* ---------- Desktop ---------- */
@@ -343,9 +346,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .home-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 28px; align-items: start; }
   .home-side { position: sticky; top: 30px; }
   .home-side h2.section:first-child { margin-top: 26px; }
-  .scroller { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); overflow: visible; margin: 0; padding: 0; }
-  .wcard { flex: none; transition: transform .15s, border-color .15s; }
-  .wcard:hover { transform: translateY(-2px); border-color: #4d3d38; }
+  .wrow:hover .wmain b, .row-wine:hover .main b, .tasting[data-wine]:hover .th b { color: var(--brass-2); }
 
   /* Cellar: zones side by side if several, bigger dots */
   .zones { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; }
@@ -356,13 +357,11 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .slot.empty:hover { border-color: var(--brass); }
 
   /* Lists as a grid */
-  .list { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
-  .row-wine { transition: border-color .15s, background .15s; }
-  .row-wine:hover { border-color: #4d3d38; background: #261d1b; }
+  .list { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+  .wmain b, .row-wine .main b, .tasting .th b { transition: color .15s; }
   .search { max-width: 560px; }
-  .journal { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .journal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tasting[data-wine] { cursor: pointer; }
-  .tasting[data-wine]:hover { border-color: #4d3d38; }
 
   /* Wine page: 2 columns */
   .wine-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 36px; align-items: start; }

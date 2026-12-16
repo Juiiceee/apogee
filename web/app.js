@@ -169,10 +169,11 @@ function renderHome() {
   const regions = Object.entries(byRegion).sort((a, b) => b[1] - a[1]).slice(0, 6);
   const maxR = Math.max(1, ...regions.map((r) => r[1]));
 
-  const card = (w) => `<a class="wcard" href="#/vin/${w.id}" style="--wc:${wc(w)}">
-      ${badge(w)}<div class="wname">${esc(wineTitle(w))}</div>
-      <div class="wmeta">${esc(wineSub(w))}</div>
-      <div class="wmeta">${w.in_cellar} ${pl(w.in_cellar, "bouteille", "bouteilles")} · ${t("jusqu'à {y}", { y: w.drink_until ?? "?" })}</div></a>`;
+  // One ruled line per wine: colour dot, producer and details, then status and deadline.
+  const line = (w, status, when) => `<a class="wrow" href="#/vin/${w.id}"><i class="dot" style="--wc:${wc(w)}"></i>
+      <span class="wmain"><b>${esc(wineTitle(w))}</b><small>${esc(wineSub(w))} · ${w.in_cellar} ${pl(w.in_cellar, "bouteille", "bouteilles")}</small></span>
+      <span class="wside">${status}<small>${when}</small></span></a>`;
+  const card = (w) => line(w, badge(w), t("jusqu'à {y}", { y: w.drink_until ?? "?" }));
 
   return `
   <div class="top"><div><div class="eyebrow">${hello}</div><h1 class="title">${t("Ma cave")}</h1></div>
@@ -198,11 +199,10 @@ function renderHome() {
   </section>` : ""}
 
   <h2 class="section">${t("À boire en priorité")} <small>${prio.length ? prio.length + " " + pl(prio.length, "vin", "vins") : ""}</small></h2>
-  ${prio.length ? `<div class="scroller">${prio.map(card).join("")}</div>` : `<div class="empty">${t("Rien d'urgent : aucune bouteille à son apogée ou en fin de garde.")}</div>`}
+  ${prio.length ? `<div class="wlist">${prio.map(card).join("")}</div>` : `<div class="empty">${t("Rien d'urgent : aucune bouteille à son apogée ou en fin de garde.")}</div>`}
 
-  ${next.length ? `<h2 class="section">${t("Bientôt prêtes")}</h2><div class="scroller">${next.map((w) => `<a class="wcard" href="#/vin/${w.id}" style="--wc:${wc(w)}">
-      <span class="badge m-wait">${t("dès {y}", { y: w.drink_from })}</span><div class="wname">${esc(wineTitle(w))}</div><div class="wmeta">${esc(wineSub(w))}</div>
-      <div class="wmeta">${pl(w.drink_from - S.year, "encore {n} an", "encore {n} ans")}</div></a>`).join("")}</div>` : ""}
+  ${next.length ? `<h2 class="section">${t("Bientôt prêtes")}</h2><div class="wlist">${next.map((w) => line(w,
+      `<span class="badge m-wait">${t("dès {y}", { y: w.drink_from })}</span>`, pl(w.drink_from - S.year, "encore {n} an", "encore {n} ans"))).join("")}</div>` : ""}
 
   </div><aside class="home-side">
   <h2 class="section">${t("Répartition")}</h2>
@@ -353,7 +353,7 @@ function tastingHTML(t, withWine = true) {
   return `<div class="tasting" ${withWine ? `data-wine="${t.wine_id}"` : ""}>
     <div class="th"><b>${withWine && w ? esc(wineTitle(w)) + (w.vintage ? " " + w.vintage : "") : fmtDate(t.date)}</b>${t.rating != null ? `<span class="score">${t.rating}/20</span>` : ""}</div>
     ${t.notes ? `<p>${esc(t.notes)}</p>` : ""}
-    <div class="meta">${[withWine ? fmtDate(t.date) : null, t.food && "🍽 " + t.food, t.occasion && "✦ " + t.occasion].filter(Boolean).map(esc).join(" · ")}</div></div>`;
+    <div class="meta">${[withWine ? fmtDate(t.date) : null, t.food, t.occasion].filter(Boolean).map(esc).join(" · ")}</div></div>`;
 }
 
 /* ---------- Journal ---------- */
