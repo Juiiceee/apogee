@@ -1,4 +1,4 @@
-/* Cave — interface (vanilla JS, aucune dépendance) */
+/* Apogee — interface (vanilla JS, aucune dépendance) */
 "use strict";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -323,7 +323,7 @@ function renderWine(id) {
       <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">★ ${w.avg_rating}/20</span>` : ""}</div></div>
   </div>
 
-  <section class="garde card mt"><div class="fieldset-title" style="margin:0 0 6px">Fenêtre de garde <small class="muted" style="font:500 12px var(--sans)">${w.garde_source === "claude" ? "estimée par l'IA" : w.garde_source === "manual" ? "saisie" : "règle générale"}</small></div>
+  <section class="garde card mt"><div class="fieldset-title" style="margin:0 0 6px">Fenêtre de garde <small class="muted" style="font:500 12px var(--sans)">${["ai", "claude"].includes(w.garde_source) ? "estimée par l'IA" : w.garde_source === "manual" ? "saisie" : "règle générale"}</small></div>
     ${gardeSVG(w)}<div class="garde-note">${verdict} ${w.drink_from ? `Boire de <b>${w.drink_from}</b> à <b>${w.drink_until}</b>.` : ""}</div></section>
 
   <div class="facts">
@@ -681,7 +681,7 @@ function openWineForm(w, place, scanFile) {
         ["producer", "name", "appellation", "vintage", "region", "country", "grapes", "drink_from", "drink_peak", "drink_until"].forEach((k) => { if (r[k] != null && r[k] !== "") f[k].value = r[k]; });
         if (r.size_ml) f.size_ml.value = [375, 500, 750, 1500, 3000].includes(r.size_ml) ? r.size_ml : 750;
         if (r.color) { d.color = r.color; $$("#colors button", el).forEach((x) => x.classList.toggle("on", x.dataset.c === r.color)); }
-        if (r.drink_from) { d.garde_source = "claude"; gardeTouched = true; }
+        if (r.drink_from) { d.garde_source = "ai"; gardeTouched = true; }
         preview();
         $("#aiNote", el).innerHTML = `<div class="ai-note">✓ Fiche pré-remplie, vérifie avant d'enregistrer.${r.garde_note ? "<br>🍷 " + esc(r.garde_note) : ""}</div>`;
         if (!editing) suggestExisting(r);
@@ -770,4 +770,4 @@ async function boot() {
   if (AUTH.setup || !AUTH.user) return showAuth();
   await reload(); route();
 }
-boot().catch((e) => ($("#view").innerHTML = `<div class="empty mt"><b>Cave injoignable</b>${esc(e.message)}</div>`));
+boot().catch((e) => ($("#view").innerHTML = `<div class="empty mt"><b>Apogee injoignable</b>${esc(e.message)}</div>`));

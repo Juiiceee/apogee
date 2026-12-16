@@ -27,7 +27,7 @@ pub struct Config {
     pub auth: AuthMode,
     /// Jeton d'accès à `/api/stats` (widget homepage).
     pub stats_token: Option<String>,
-    /// CLI Claude Code (`~/.local/bin/claude`), pour `claude_cli`.
+    /// CLI Claude Code pour `claude_cli` (`APOGEE_CLAUDE_BIN`, sinon `~/.local/bin/claude` ou le PATH).
     pub claude_bin: PathBuf,
 }
 
@@ -74,10 +74,13 @@ impl Config {
             },
             Some(other) => return Err(ConfigError::Auth(other.into())),
         };
-        let claude_bin = var("HOME").map_or_else(
-            || PathBuf::from("claude"),
-            |h| PathBuf::from(h).join(".local/bin/claude"),
-        );
+        // `claude` du PATH, sauf s'il est installé à l'endroit par défaut de Claude Code (~/.local/bin).
+        let claude_bin = var("APOGEE_CLAUDE_BIN").map(PathBuf::from).unwrap_or_else(|| {
+            var("HOME")
+                .map(|h| PathBuf::from(h).join(".local/bin/claude"))
+                .filter(|p| p.is_file())
+                .unwrap_or_else(|| PathBuf::from("claude"))
+        });
         Ok(Self {
             port,
             data_dir: PathBuf::from(var("APOGEE_DATA_DIR").unwrap_or_else(|| "/data".into())),

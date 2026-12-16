@@ -42,8 +42,11 @@ CREATE TABLE sessions (
 CREATE INDEX sessions_user ON sessions(user_id);
 ";
 
+/// v3 = la garde estimée par l'IA s'appelle `ai` (plus `claude`, quel que soit le fournisseur).
+const SCHEMA_V3: &str = "UPDATE wines SET garde_source = 'ai' WHERE garde_source = 'claude';";
+
 /// Migrations dans l'ordre : la migration d'indice i fait passer de la version i à i + 1.
-const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2];
+const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -595,4 +598,34 @@ pub fn delete_zone(conn: &Connection, id: i64) -> Result<Value, ApiError> {
     )?;
     conn.execute("DELETE FROM zones WHERE id = ?", [id])?;
     Ok(ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn python_database_migrates_to_latest() {
+        let conn = Connection::open_in_memory().unwrap();
+        // Base créée par la version Python : schéma v1, user_version 0, garde « claude ».
+        conn.execute_batch(SCHEMA_V1).unwrap();
+        conn.execute(
+            "INSERT INTO wines (name, garde_source, created_at) VALUES ('A', 'claude', 'x'), ('B', 'manual', 'x')",
+            [],
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+        let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, MIGRATIONS.len() as i64);
+        let sources: Vec<String> = conn
+            .prepare("SELECT garde_source FROM wines ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(sources, ["ai", "manual"]);
+        let users: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0)).unwrap();
+        assert_eq!(users, 0);
+    }
 }
