@@ -138,7 +138,34 @@ pub fn router_shared(state: Arc<AppState>) -> Router {
 
 type Shared = Arc<AppState>;
 
-async fn handle(State(st): State<Shared>, req: Request) -> Response {
+/// Content-Security-Policy: everything comes from Apogee itself. Inline `style` attributes stay allowed
+/// (the front end sets colours with them); inline scripts, plugins and framing do not.
+const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; \
+object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+/// Security headers added to every response.
+const SECURITY_HEADERS: [(header::HeaderName, &str); 5] = [
+    (header::CONTENT_SECURITY_POLICY, CSP),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::X_FRAME_OPTIONS, "DENY"),
+    (header::REFERRER_POLICY, "same-origin"),
+    (
+        header::HeaderName::from_static("permissions-policy"),
+        "geolocation=(), microphone=(), payment=(), usb=()",
+    ),
+];
+
+async fn handle(st: State<Shared>, req: Request) -> Response {
+    let mut resp = route_request(st, req).await;
+    let headers = resp.headers_mut();
+    for (name, value) in SECURITY_HEADERS {
+        headers.insert(name, header::HeaderValue::from_static(value));
+    }
+    resp
+}
+
+async fn route_request(State(st): State<Shared>, req: Request) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
     if path == "/api/auth" || path.starts_with("/api/auth/") || path == "/api/users" || path.starts_with("/api/users/")
