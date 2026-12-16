@@ -51,6 +51,8 @@ fn web_version() -> &'static str {
 pub struct Options {
     /// `None` : IA désactivée.
     pub ai: Option<Arc<dyn AiProvider>>,
+    /// Pourquoi l'IA est désactivée alors qu'elle était demandée (affiché dans les réglages).
+    pub ai_error: Option<String>,
     pub auth: AuthMode,
     /// Cookie `Secure` (appli servie en HTTPS).
     pub secure_cookie: bool,
@@ -64,6 +66,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             ai: None,
+            ai_error: None,
             auth: AuthMode::Local,
             secure_cookie: false,
             stats_token: None,
@@ -77,6 +80,7 @@ pub struct AppState {
     data_dir: PathBuf,
     /// `None` quand l'IA est désactivée (`APOGEE_AI_PROVIDER=none`).
     ai: Option<Arc<dyn AiProvider>>,
+    ai_error: Option<String>,
     /// Un seul appel IA à la fois.
     ai_lock: tokio::sync::Mutex<()>,
     auth: AuthMode,
@@ -102,6 +106,7 @@ impl AppState {
             db: Mutex::new(conn),
             data_dir,
             ai: opts.ai,
+            ai_error: opts.ai_error,
             ai_lock: tokio::sync::Mutex::new(()),
             auth: opts.auth,
             secure_cookie: opts.secure_cookie,
@@ -233,6 +238,7 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
             let mut v = with_tx(st, db::state).await?;
             // Le front masque le scan et « Ce soir » quand l'IA est désactivée.
             v["ai"] = Value::Bool(st.ai.is_some());
+            v["ai_error"] = st.ai_error.clone().map_or(Value::Null, Value::String);
             return Ok(json_response(StatusCode::OK, &v));
         }
         "/api/stats" => {

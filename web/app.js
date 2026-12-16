@@ -283,7 +283,8 @@ function renderList() {
   const chips = [["all", t("Tous")], ["ready", t("Prêts")], ["soon", t("À boire vite")], ["wait", t("À attendre")], ...Object.entries(COLORS).map(([k, v]) => [k, v.label])];
   return `
   <div class="top"><div><div class="eyebrow">${S.wines.filter((w) => w.in_cellar > 0).length} ${t("références")}</div><h1 class="title">${t("Les vins")}</h1></div>
-    <button class="btn small" id="manualAdd"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${t("Saisir à la main")}</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${S.ai ? `<button class="btn small primary" id="scanAdd"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${t(isDesktop() ? "Importer une photo" : "Scanner")}</button>` : ""}
+    <button class="btn small" id="manualAdd"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${t("Saisir à la main")}</button></div></div>
   <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input type="search" id="q" placeholder="${t("Domaine, appellation, cépage, millésime…")}" value="${esc(ui.listQuery)}"></div>
   <div class="chips">${chips.map(([k, l]) => `<button class="chip ${ui.listFilter === k ? "on" : ""}" data-lf="${k}">${COLORS[k] ? `<i class="dot" style="--wc:${COLORS[k].css}"></i>` : ""}${l}</button>`).join("")}</div>
@@ -377,6 +378,9 @@ function renderJournal() {
 /* ---------- Réglages ---------- */
 function renderSettings() {
   return `<a class="back" href="#/cave"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("La cave")}</a>
+  ${S.ai_error ? `<div class="card" style="border-color:var(--m-soon);margin-bottom:18px"><b>${t("IA désactivée")}</b>
+    <p class="sub" style="margin:6px 0 0">${esc(S.ai_error)}</p>
+    <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.")}</p></div>` : ""}
   <h1 class="title">${t("Emplacements")}</h1><p class="sub">${t("Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).")}</p>
   <div class="list">${S.zones.map((z) => `<div class="card form" data-zone="${z.id}">
       <label class="f">${t("Nom")}<input type="text" name="name" value="${esc(z.name)}"></label>
@@ -616,6 +620,7 @@ function bindView(name, arg) {
     $("#sort").onchange = (e) => { ui.listSort = e.target.value; route(); };
     $("#gone").onchange = (e) => { ui.showGone = e.target.checked; route(); };
     $("#manualAdd").onclick = () => openWineForm(null);
+    $("#scanAdd")?.addEventListener("click", startScan);
   }
   if (name === "vin") {
     const w = wineById(Number(arg));
@@ -673,12 +678,13 @@ async function onSlot(el) {
 
 /* ---------- Sheets ---------- */
 function openSheet(html, bind) {
+  PASTE_TARGET = null;
   $("#sheetBody").innerHTML = html;
   $("#sheet").scrollTop = 0;
   $("#backdrop").classList.add("on"); $("#sheet").classList.add("on");
   bind && bind($("#sheetBody"));
 }
-function closeSheet() { $("#backdrop").classList.remove("on"); $("#sheet").classList.remove("on"); }
+function closeSheet() { PASTE_TARGET = null; $("#backdrop").classList.remove("on"); $("#sheet").classList.remove("on"); }
 $("#backdrop").onclick = closeSheet;
 
 function openBottle(b) {
@@ -744,7 +750,7 @@ function openWineForm(w, place, scanFile) {
   <form class="form mt" id="wf" autocomplete="off">
     <div class="photo-pick"><button type="button" class="ph" id="ph">${d.photo ? `<img src="/photos/${d.photo}" alt="">` : `<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>`}</button>
       <div><button type="button" class="btn ai hide" id="aiBtn">${t("✨ Lire l'étiquette")}</button>
-        <p id="phHint">${t(d.photo ? "Touche la photo pour la changer." : scanFile ? "Lecture en cours…" : "Photographie l'étiquette (facultatif).")}</p></div></div>
+        <p id="phHint">${t(d.photo ? "Touche la photo pour la changer." : scanFile ? "Lecture en cours…" : isDesktop() ? "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image." : "Photographie l'étiquette (facultatif).")}</p></div></div>
     <div id="aiNote"></div>
 
     <div class="seg" id="colors">${Object.entries(COLORS).map(([k, c]) => `<button type="button" data-c="${k}" class="${d.color === k ? "on" : ""}"><i class="dot" style="--wc:${c.css}"></i>${c.label}</button>`).join("")}</div>
@@ -797,6 +803,8 @@ function openWineForm(w, place, scanFile) {
       $("#phHint", el).textContent = t("L'IA peut pré-remplir la fiche (1 appel).");
     };
     $("#ph", el).onclick = () => pickPhoto(async (file) => { try { await usePhoto(file); } catch (e) { toast(e.message, true); } });
+    // Image collée ou glissée pendant que le formulaire est ouvert : elle devient sa photo.
+    PASTE_TARGET = async (file) => { try { await usePhoto(file); } catch (e) { toast(e.message, true); } };
 
     const runAI = async () => {
       const btn = $("#aiBtn", el);
@@ -860,7 +868,10 @@ function shrink(file, max) {
       const k = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const ctx = c.getContext("2d");
+      // Fond blanc : une image collée est souvent un PNG transparent, qui deviendrait noir en JPEG.
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(img.src);
       resolve(c.toDataURL("image/jpeg", 0.85));
     };
@@ -884,11 +895,32 @@ function openAddChooser() {
     <div class="sheet-actions">
       ${S.ai ? `<button class="btn primary" id="chScan"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${t(isDesktop() ? "Importer une photo d'étiquette" : "Scanner l'étiquette")}</button>` : ""}
       <button class="btn${S.ai ? "" : " primary"}" id="chManual">${t("Saisir à la main")}</button></div>
-    ${S.ai ? `<p class="sub mt">${t("Le scan lit l'étiquette et estime la garde (1 appel à l'IA, ~10 s). Tu vérifies avant d'enregistrer.")}</p>` : ""}`, (el) => {
+    ${S.ai ? `<p class="sub mt">${t("Le scan lit l'étiquette et estime la garde (1 appel à l'IA, ~10 s). Tu vérifies avant d'enregistrer.")}</p>` : ""}
+    ${S.ai && isDesktop() ? `<p class="sub">${t("Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Apogee.")}</p>` : ""}`, (el) => {
     if (S.ai) $("#chScan", el).onclick = () => { closeSheet(); startScan(); };
     $("#chManual", el).onclick = () => openWineForm(null);
   });
 }
+// Coller (⌘V / Ctrl+V) ou glisser une image d'étiquette : elle remplace la photo du formulaire ouvert,
+// sinon elle ouvre un nouveau vin avec cette photo, lue par l'IA si elle est activée (comme un scan).
+let PASTE_TARGET = null;
+const imageIn = (files) => [...(files || [])].find((f) => f.type.startsWith("image/"));
+function takeImage(file) {
+  if ($("#tabbar").hidden) return; // écran de connexion
+  if (PASTE_TARGET) PASTE_TARGET(file); else openWineForm(null, null, file);
+}
+document.addEventListener("paste", (e) => {
+  const file = imageIn(e.clipboardData?.files);
+  if (file) { e.preventDefault(); takeImage(file); }
+});
+// Sans ça, déposer une image dans la fenêtre l'ouvrirait à la place d'Apogee.
+document.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+document.addEventListener("drop", (e) => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  const file = imageIn(e.dataTransfer.files);
+  if (file) takeImage(file);
+});
 $("#tabAdd").onclick = () => (isDesktop() ? openAddChooser() : S.ai ? startScan() : openWineForm(null));
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeSheet());
 // Appli installée (écran d'accueil, Dock) : elle peut rester des jours en mémoire sans recharger la page.

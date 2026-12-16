@@ -36,7 +36,7 @@ En mode `local` :
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `APOGEE_AI_PROVIDER` | `none` | `none`, `anthropic`, `openai_compat` ou `claude_cli`. Avec `none`, le scan d'étiquette et « Ce soir » sont masqués. |
+| `APOGEE_AI_PROVIDER` | `none` | `none`, `anthropic`, `openai_compat` ou `claude_cli`. Avec `none`, le scan d'étiquette et « Ce soir » sont masqués. C'est le type d'API, pas le nom du modèle (qui va dans `APOGEE_AI_MODEL`). |
 | `APOGEE_AI_API_KEY` | — | Clé de l'API. Obligatoire pour `anthropic`, facultative pour `openai_compat` (inutile pour Ollama). |
 | `APOGEE_AI_BASE_URL` | Anthropic : `https://api.anthropic.com` | Obligatoire pour `openai_compat`. |
 | `APOGEE_AI_MODEL` | Anthropic : `claude-opus-5-5` | Obligatoire pour `openai_compat`. Pour le scan, le modèle doit accepter les images. |
@@ -60,6 +60,8 @@ APOGEE_AI_BASE_URL=https://api.deepseek.com
 APOGEE_AI_MODEL=deepseek-flash
 APOGEE_AI_API_KEY=sk-...
 ```
+
+Si la configuration de l'IA est fausse (valeur inconnue, variable manquante), Apogee démarre quand même, sans IA : l'erreur est dans les logs et dans Réglages, avec ce qu'il faut corriger.
 
 Les photos et la liste de la cave ne partent vers le fournisseur qu'au moment où l'on clique sur « Lire l'étiquette » ou « Accorder ».
 

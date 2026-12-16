@@ -1,5 +1,5 @@
 # Apogee : docker compose up -d, puis http://<machine>:8096
-# Toutes les variables sont décrites dans docs/CONFIG.md.
+# Toutes les variables sont décrites dans README.md et docs/CONFIG.md.
 services:
   apogee:
     image: ghcr.io/juiiceee/apogee:latest
@@ -20,17 +20,34 @@ services:
       # Connexion : comptes Apogee par défaut. « none » seulement si l'accès est déjà protégé (VPN, Tailscale).
       # APOGEE_AUTH: local
 
-      # IA facultative (scan d'étiquette, accord mets-vins). Sans elle, tout le reste fonctionne.
-      # API Anthropic :
-      # APOGEE_AI_PROVIDER: anthropic
-      # APOGEE_AI_API_KEY: sk-ant-...
-      # Ollama ou toute API compatible OpenAI :
-      # APOGEE_AI_PROVIDER: openai_compat
-      # APOGEE_AI_BASE_URL: http://ollama:11434/v1
-      # APOGEE_AI_MODEL: qwen2.5vl
-
       # Jeton du widget homepage (GET /api/stats) :
       # APOGEE_STATS_TOKEN: change-moi
+
+      # ─── IA (facultative) : scan d'étiquette et accord mets-vins ───────────────────────────
+      # Sans IA, tout le reste fonctionne. Pour l'activer, décommente UN SEUL des blocs ci-dessous
+      # (toutes ses lignes), mets ta clé, puis relance : docker compose up -d
+      # Si la configuration est fausse, Apogee démarre sans IA et l'explique dans Réglages.
+
+      # A. API Anthropic (Claude) — clé sur console.anthropic.com
+      # APOGEE_AI_PROVIDER: anthropic
+      # APOGEE_AI_API_KEY: sk-ant-...
+
+      # B. DeepSeek — clé sur platform.deepseek.com
+      # APOGEE_AI_PROVIDER: openai_compat
+      # APOGEE_AI_BASE_URL: https://api.deepseek.com
+      # APOGEE_AI_MODEL: deepseek-flash
+      # APOGEE_AI_API_KEY: sk-...
+
+      # C. Ollama sur cette machine (gratuit, sans clé) — décommente aussi extra_hosts plus bas
+      # APOGEE_AI_PROVIDER: openai_compat
+      # APOGEE_AI_BASE_URL: http://host.docker.internal:11434/v1
+      # APOGEE_AI_MODEL: qwen2.5vl
+
+      # D. Autre API compatible OpenAI (OpenRouter, Mistral…) : comme B, avec l'adresse, le modèle et la clé du service.
+
+    # Pour Ollama (bloc C) :
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
 
 volumes:
   apogee-data:

@@ -1,0 +1,173 @@
+# Apogee
+
+**A self-hosted wine cellar that tells you what to open tonight.**
+
+Apogee maps your racks and wine fridges slot by slot, tracks each wine's drinking window, and shows at a glance what is ready, at its peak, or about to fade. An optional AI reads a photo of the label to fill in the form, and suggests a bottle from *your* cellar for tonight's dish.
+
+One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data stays on your machine.
+
+## Features
+
+- **Cellar map**: racks (grid) or wine fridges (shelves), slots named A1, A2…; tap to move or swap bottles, or place them automatically.
+- **Drinking windows**: entered by hand, estimated by the AI, or guessed from built-in rules (region × colour × vintage). Every bottle is tagged *wait*, *ready*, *peak*, *drink soon* or *past*.
+- **Tasting journal**: rating, dish, occasion and notes each time you open a bottle.
+- **Optional AI**: label scan (take a photo on your phone, or paste or drop an image on desktop) and food pairing, with Anthropic, Ollama or any OpenAI-compatible API. Without it, everything else works.
+- **Household accounts**: one shared cellar, several users. Or plug it behind your existing auth proxy.
+- **Import**: CellarTracker and Vivino CSV exports, any spreadsheet saved as CSV (you map the columns), or an Apogee JSON export.
+- **Daily backups** of the database and photos, 7 days kept.
+- **Mobile first**: installable on your phone's home screen; full desktop layout too.
+- **French and English** interface.
+- **Homepage widget**: a stable `/api/stats` endpoint for [gethomepage](https://gethomepage.dev).
+
+## Quick start
+
+You need Docker with the Compose plugin, on any 64-bit Linux machine (amd64 or arm64), a Mac or Windows.
+
+```sh
+mkdir apogee && cd apogee
+curl -O https://raw.githubusercontent.com/Juiiceee/apogee/main/docker-compose.yml
+docker compose up -d
+```
+
+Open `http://<your-machine>:8096` (on the machine itself: http://localhost:8096). On first launch Apogee asks you to create the admin account. Then:
+
+1. **Settings** (gear icon on the Cellar page): set up your racks or wine fridges.
+2. **+ Add a wine**: fill in the form, or scan the label if the AI is on.
+3. Add the other members of your household in **Settings → Household members**.
+
+To install it on your phone, open the address in Safari (iPhone) or Chrome (Android) and use *Add to Home Screen*.
+
+## Enabling the AI (optional)
+
+`docker-compose.yml` has one ready-made block per provider. Uncomment **exactly one** block (all of its lines, by removing the leading `# `), put your key in it, then run `docker compose up -d` again.
+
+| Block | Provider | You need |
+|---|---|---|
+| A | Anthropic API (Claude) | an API key from console.anthropic.com |
+| B | DeepSeek | an API key from platform.deepseek.com |
+| C | Ollama on the same machine | nothing to pay; also uncomment `extra_hosts`, and pull a vision model first (`ollama pull qwen2.5vl`) |
+| D | Any other OpenAI-compatible API (OpenRouter, Mistral…) | same as B, with that service's URL, model and key |
+
+For example, DeepSeek (block B) looks like this once uncommented:
+
+```yaml
+      APOGEE_AI_PROVIDER: openai_compat
+      APOGEE_AI_BASE_URL: https://api.deepseek.com
+      APOGEE_AI_MODEL: deepseek-flash
+      APOGEE_AI_API_KEY: sk-...
+```
+
+`APOGEE_AI_PROVIDER` is the *kind* of API (`anthropic` or `openai_compat`), not the model name: the model goes in `APOGEE_AI_MODEL`.
+
+If something is wrong, Apogee still starts, without AI, and **Settings** shows what to fix (so does `docker compose logs apogee`).
+
+On Linux, Ollama listens only on `127.0.0.1` by default: start it with `OLLAMA_HOST=0.0.0.0` so the container can reach it.
+
+The label photo and the list of your wines are sent to the provider only when you press *Read the label* or *Pair*. The label scan needs a model that accepts images.
+
+## Configuration
+
+Everything is set through environment variables in `docker-compose.yml`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `APOGEE_PORT` | `8096` | HTTP port. |
+| `APOGEE_DATA_DIR` | `/data` | Database, photos and backups. |
+| `APOGEE_BASE_URL` | — | Public URL, e.g. `https://cave.example.org`. If it starts with `https://`, the session cookie is marked `Secure`. |
+| `APOGEE_LANG` | `fr` | Default language, `fr` or `en`. Each device can switch in Settings. The AI answers in the chosen language. |
+| `APOGEE_AUTH` | `local` | `local`: Apogee accounts. `none`: no login, only if access is already restricted (VPN, Tailscale). `proxy`: user name taken from a header set by your auth proxy. |
+| `APOGEE_AUTH_HEADER` | `Remote-User` | Header read in `proxy` mode. |
+| `APOGEE_AI_PROVIDER` | `none` | `none`, `anthropic` or `openai_compat`. |
+| `APOGEE_AI_API_KEY` | — | Required for `anthropic`, optional for `openai_compat`. |
+| `APOGEE_AI_BASE_URL` | Anthropic API | Required for `openai_compat`. |
+| `APOGEE_AI_MODEL` | `claude-opus-5-5` | Required for `openai_compat`. |
+| `APOGEE_STATS_TOKEN` | — | Token that opens `GET /api/stats` (and nothing else) without a session. |
+
+More details, in French for now: [`docs/CONFIG.md`](docs/CONFIG.md).
+
+## Updating
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+Database migrations run automatically on startup. Phones and desktop apps reload the new version by themselves the next time they come to the foreground.
+
+## Backups
+
+Every day Apogee writes `backups/apogee-YYYY-MM-DD.tar` (database + photos) in its data volume and keeps the last 7. The container runs on UTC.
+
+Copy them somewhere else from time to time. With the default named volume:
+
+```sh
+docker compose cp apogee:/data/backups ./backups
+```
+
+To restore one (example with the backup of 2026-12-16):
+
+```sh
+docker compose stop
+docker run --rm -v apogee_apogee-data:/data alpine tar -xf /data/backups/apogee-2026-12-16.tar -C /data
+docker compose start
+```
+
+`apogee_apogee-data` is `<folder name>_apogee-data`; `docker volume ls` lists it. Restoring also signs everyone out.
+
+## Running without Docker
+
+Each [release](https://github.com/Juiiceee/apogee/releases) ships static Linux binaries (no dependencies):
+
+```sh
+curl -LO https://github.com/Juiiceee/apogee/releases/latest/download/apogee-x86_64-linux   # or apogee-aarch64-linux
+chmod +x apogee-x86_64-linux
+mkdir -p data
+APOGEE_DATA_DIR=./data ./apogee-x86_64-linux
+```
+
+Check the download against `SHA256SUMS` from the same release. To run it as a service, use a systemd unit with `Environment=APOGEE_DATA_DIR=...` and `Restart=always`.
+
+## Behind a reverse proxy
+
+See [`docs/REVERSE_PROXY.md`](docs/REVERSE_PROXY.md) for Caddy, Traefik and nginx examples, and for delegating login to Authelia or Authentik. In short: allow 12 MB request bodies and 150 s responses, and set `APOGEE_BASE_URL`.
+
+## Homepage widget
+
+```yaml
+- Cellar:
+    icon: mdi-glass-wine
+    href: https://cave.example.org
+    widget:
+      type: customapi
+      url: http://apogee:8096/api/stats
+      headers:
+        Authorization: Bearer <APOGEE_STATS_TOKEN>
+      mappings:
+        - field: bottles
+          label: Bottles
+        - field: ready
+          label: Ready
+        - field: drink_soon
+          label: Drink soon
+```
+
+## FAQ
+
+**Do I need an AI provider?**
+No. Without one, the scan and pairing buttons are hidden, and drinking windows come from your input or the built-in rules.
+
+**Where is my data, and who sees it?**
+In the `/data` volume on your machine: a SQLite database and the label photos. Nothing leaves it, except the label photo and your wine list sent to the AI provider you configured, at the moment you use an AI feature.
+
+**Can I use my Claude subscription instead of an API key?**
+Not from the Docker image. For those running the bare binary on a machine where they have installed and signed in to Claude Code themselves, there is an advanced `claude_cli` provider described in `docs/CONFIG.md`. Apogee never asks for, stores or handles Claude credentials. Ollama is the free alternative.
+
+**What hardware does it need?**
+Any 64-bit Linux box with a few tens of MB of RAM: a Raspberry Pi Zero 2 W is enough for a household.
+
+**I use a host folder (`./data:/data`) and it fails with "permission denied".**
+The image runs as user 65532. Run `sudo chown 65532:65532 data`, or add `user: "1000:1000"` (your own uid and gid) to the service.
+
+## License
+
+[AGPL-3.0](LICENSE). You can self-host, modify and share it; if you offer a modified version to others over a network, you must publish your changes.

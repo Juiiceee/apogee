@@ -25,12 +25,20 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_env()?;
-    let ai = provider(&cfg)?;
+    // Une IA mal configurée ne bloque pas l'appli : elle démarre sans IA et l'explique dans les réglages.
+    let (ai, ai_error) = match cfg.ai_error.clone().map_or_else(|| provider(&cfg), Err) {
+        Ok(ai) => (ai, None),
+        Err(e) => {
+            tracing::error!("IA désactivée : {e}");
+            (None, Some(e))
+        }
+    };
     let secure_cookie = cfg.base_url.as_deref().is_some_and(|u| u.starts_with("https://"));
     let state = Arc::new(AppState::open(
         cfg.data_dir.clone(),
         Options {
             ai,
+            ai_error,
             auth: cfg.auth.clone(),
             secure_cookie,
             stats_token: cfg.stats_token.clone(),
@@ -94,7 +102,7 @@ fn healthcheck() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, Box<dyn std::error::Error>> {
+fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, String> {
     let p: Arc<dyn Ai> = match cfg.ai_provider {
         AiProvider::None => return Ok(None),
         AiProvider::ClaudeCli => Arc::new(ClaudeCli::new(cfg.claude_bin.clone(), cfg.data_dir.clone())),
@@ -102,24 +110,31 @@ fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, Box<dyn std::error::Err
             let key = cfg
                 .ai_api_key
                 .clone()
-                .ok_or("APOGEE_AI_API_KEY est requis pour anthropic")?;
-            Arc::new(HttpProvider::new(
-                HttpFlavor::Anthropic,
-                cfg.ai_base_url.clone().unwrap_or_else(|| ai::ANTHROPIC_BASE_URL.into()),
-                Some(key),
-                cfg.ai_model.clone().unwrap_or_else(|| ai::ANTHROPIC_MODEL.into()),
-            )?)
+                .ok_or("APOGEE_AI_API_KEY manque : l'API Anthropic demande une clé (console.anthropic.com).")?;
+            Arc::new(
+                HttpProvider::new(
+                    HttpFlavor::Anthropic,
+                    cfg.ai_base_url.clone().unwrap_or_else(|| ai::ANTHROPIC_BASE_URL.into()),
+                    Some(key),
+                    cfg.ai_model.clone().unwrap_or_else(|| ai::ANTHROPIC_MODEL.into()),
+                )
+                .map_err(|e| e.to_string())?,
+            )
         }
-        AiProvider::OpenAiCompat => Arc::new(HttpProvider::new(
-            HttpFlavor::OpenAiCompat,
-            cfg.ai_base_url
-                .clone()
-                .ok_or("APOGEE_AI_BASE_URL est requis pour openai_compat (ex. http://localhost:11434/v1)")?,
-            cfg.ai_api_key.clone(),
-            cfg.ai_model
-                .clone()
-                .ok_or("APOGEE_AI_MODEL est requis pour openai_compat")?,
-        )?),
+        AiProvider::OpenAiCompat => Arc::new(
+            HttpProvider::new(
+                HttpFlavor::OpenAiCompat,
+                cfg.ai_base_url.clone().ok_or(
+                    "APOGEE_AI_BASE_URL manque pour openai_compat. Exemples : https://api.deepseek.com (DeepSeek), \
+                     http://host.docker.internal:11434/v1 (Ollama sur la même machine).",
+                )?,
+                cfg.ai_api_key.clone(),
+                cfg.ai_model
+                    .clone()
+                    .ok_or("APOGEE_AI_MODEL manque pour openai_compat (par ex. deepseek-flash, qwen2.5vl).")?,
+            )
+            .map_err(|e| e.to_string())?,
+        ),
     };
     Ok(Some(p))
 }
