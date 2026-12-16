@@ -560,3 +560,104 @@ async fn ai_disabled() {
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(r.json(), json!({"error": "L'IA n'est pas configurée."}));
 }
+
+#[tokio::test]
+async fn import_spreadsheet_rows() {
+    let a = app();
+    let r = a
+        .ok(
+            "POST",
+            "/api/import/wines",
+            json!({"wines": [
+                {"producer": "Dom A", "name": "Cuvée", "vintage": "2019", "color": "white", "price": "12,50", "quantity": 3},
+                {"producer": "Dom B", "quantity": 0},
+                {"producer": "Dom C"},
+            ]}),
+        )
+        .await;
+    assert_eq!(r, json!({"wines": 3, "bottles": 4}));
+    let s = a.state().await;
+    assert_eq!(s["wines"].as_array().map(Vec::len), Some(3));
+    assert_eq!(s["bottles"].as_array().map(Vec::len), Some(4));
+    let a_wine = s["wines"]
+        .as_array()
+        .and_then(|w| w.iter().find(|w| w["producer"] == "Dom A"))
+        .cloned();
+    assert_eq!(
+        a_wine.map(|w| (w["vintage"].clone(), w["price"].clone())),
+        Some((json!(2019), json!(12.5)))
+    );
+
+    // Une ligne invalide annule tout, avec son numéro.
+    let r = a
+        .send(
+            "POST",
+            "/api/import/wines",
+            Some(json!({"wines": [{"producer": "OK"}, {"producer": "KO", "vintage": "abc"}]})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.json()["error"].as_str().unwrap_or_default().starts_with("ligne 2 : "));
+    assert_eq!(a.state().await["wines"].as_array().map(Vec::len), Some(3));
+}
+
+#[tokio::test]
+async fn import_native_export_roundtrip() {
+    let src = app();
+    src.ok(
+        "POST",
+        "/api/zones",
+        json!({"name": "Frigo", "kind": "shelves", "rows": 2, "cols": 3}),
+    )
+    .await;
+    src.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "P", "name": "N", "vintage": 2018, "quantity": 2}),
+    )
+    .await;
+    src.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "Q", "quantity": 1, "auto_place": false}),
+    )
+    .await;
+    src.ok("POST", "/api/bottles/1/drink", json!({"rating": 15, "notes": "souple"}))
+        .await;
+    let export = src.state().await;
+
+    let dst = app();
+    let r = dst.ok("POST", "/api/import/apogee", export.clone()).await;
+    assert_eq!(r, json!({"wines": 2, "bottles": 2, "tastings": 1}));
+    let s = dst.state().await;
+    // « Casier » existe déjà des deux côtés : réutilisée ; « Frigo » créée.
+    let zones: Vec<&str> = s["zones"]
+        .as_array()
+        .map(|z| z.iter().filter_map(|z| z["name"].as_str()).collect())
+        .unwrap_or_default();
+    assert_eq!(zones, ["Casier", "Frigo"]);
+    let places = |st: &Value| {
+        let mut p: Vec<(Value, Value, Value)> = st["bottles"]
+            .as_array()
+            .map(|b| {
+                b.iter()
+                    .map(|b| (b["zone_id"].clone(), b["row"].clone(), b["col"].clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        p.sort_by_key(|x| format!("{x:?}"));
+        p
+    };
+    assert_eq!(places(&s), places(&export));
+    assert_eq!(s["tastings"][0]["notes"], json!("souple"));
+
+    // Réimporter : les places sont prises, les nouvelles bouteilles sont « à ranger ».
+    dst.ok("POST", "/api/import/apogee", export).await;
+    let s = dst.state().await;
+    let unplaced = s["bottles"]
+        .as_array()
+        .map(|b| b.iter().filter(|b| b["zone_id"].is_null()).count());
+    assert_eq!(unplaced, Some(3));
+    let r = dst.send("POST", "/api/import/apogee", Some(json!({"foo": 1}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}

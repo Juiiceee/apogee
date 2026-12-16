@@ -277,6 +277,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
         _ => {}
     }
 
+    let photos_dir = st.photos_dir();
     let found = with_tx(&st, {
         let method = m.to_owned();
         let seg: Vec<String> = seg.iter().map(|s| (*s).to_owned()).collect();
@@ -284,6 +285,13 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
             let seg: Vec<&str> = seg.iter().map(String::as_str).collect();
             Ok(match (method.as_str(), seg.as_slice()) {
                 ("POST", ["wines"]) => Some(db::insert_wine(c, &body)?),
+                ("POST", ["import", "wines"]) => match get(&body, "wines").as_array() {
+                    Some(rows) => Some(crate::import::import_wines(c, rows)?),
+                    None => return Err(ApiError::bad("liste « wines » attendue")),
+                },
+                ("POST", ["import", "apogee"]) => Some(crate::import::import_native(c, &body, |name| {
+                    photos::photo_path(&photos_dir, name).is_some_and(|p| p.is_file())
+                })?),
                 ("PUT", ["wines", w]) => match id(w) {
                     Some(w) => Some(db::update_wine(c, w, &body)?),
                     None => None,
