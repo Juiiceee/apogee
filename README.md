@@ -171,3 +171,5 @@ The image runs as user 65532. Run `sudo chown 65532:65532 data`, or add `user: "
 ## License
 
 [AGPL-3.0](LICENSE). You can self-host, modify and share it; if you offer a modified version to others over a network, you must publish your changes.
+
+The title font, [EB Garamond](https://github.com/octaviopardo/EBGaramond12), is embedded under the [SIL Open Font License](licenses/EB-Garamond-OFL.txt). Apogee loads nothing from third-party servers.
