@@ -71,7 +71,7 @@ Restauration : arrêter Apogee, extraire l'archive dans le dossier de données (
 
 ## Santé et statistiques
 
-- `GET /healthz` : `{"ok": true}` si la base répond. Public, pour le healthcheck Docker.
+- `GET /healthz` : `{"ok": true, "version": "…"}` si la base répond. Public, pour le healthcheck Docker. `version` est l'empreinte du front : une appli installée sur l'écran d'accueil se recharge d'elle-même au retour au premier plan quand elle change.
 - `GET /api/stats` : statistiques de la cave. Demande une session, ou le jeton `APOGEE_STATS_TOKEN` s'il est défini.
 
 | Variable | Défaut | Rôle |

@@ -28,6 +28,25 @@ pub const MAX_BODY: usize = 12_000_000;
 #[folder = "web/"]
 struct Assets;
 
+/// Empreinte du front embarqué : elle change dès qu'un fichier de `web/` change.
+/// Le front la compare à son retour au premier plan pour se recharger après une mise à jour.
+fn web_version() -> &'static str {
+    static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        use sha2::{Digest, Sha256};
+        let mut names: Vec<_> = Assets::iter().collect();
+        names.sort();
+        let mut h = Sha256::new();
+        for name in names {
+            if let Some(f) = Assets::get(&name) {
+                h.update(name.as_bytes());
+                h.update(f.metadata.sha256_hash());
+            }
+        }
+        h.finalize().iter().take(6).map(|b| format!("{b:02x}")).collect()
+    });
+    &VERSION
+}
+
 /// Réglages du serveur (hors dossier de données).
 pub struct Options {
     /// `None` : IA désactivée.
@@ -215,7 +234,7 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
         "/healthz" => {
             return with_tx(st, |c| Ok(c.query_row("SELECT 1", [], |_| Ok(()))?))
                 .await
-                .map(|()| json_response(StatusCode::OK, &serde_json::json!({"ok": true})));
+                .map(|()| json_response(StatusCode::OK, &json!({"ok": true, "version": web_version()})));
         }
         "/" | "/index.html" => return asset("index.html", "text/html; charset=utf-8"),
         _ => {}

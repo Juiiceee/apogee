@@ -891,7 +891,17 @@ function openAddChooser() {
 }
 $("#tabAdd").onclick = () => (isDesktop() ? openAddChooser() : S.ai ? startScan() : openWineForm(null));
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeSheet());
+// Appli installée (écran d'accueil, Dock) : elle peut rester des jours en mémoire sans recharger la page.
+// Au retour au premier plan, on recharge si le serveur sert un autre front.
+let WEB_VERSION = null;
+const serverVersion = async () => (await (await fetch("/healthz", { cache: "no-store" })).json()).version;
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden || !WEB_VERSION) return;
+  try { if ((await serverVersion()) !== WEB_VERSION) location.reload(); } catch {}
+});
+
 async function boot() {
+  serverVersion().then((v) => (WEB_VERSION = v)).catch(() => {});
   AUTH = await api("/api/auth");
   let saved = null;
   try { saved = localStorage.getItem("apogee.lang"); } catch {}

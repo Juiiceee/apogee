@@ -531,7 +531,10 @@ async fn healthz() {
     let a = app();
     let r = a.send("GET", "/healthz", None).await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(r.json(), json!({"ok": true}));
+    let v = r.json();
+    assert_eq!(v["ok"], json!(true));
+    assert_eq!(v["version"].as_str().map(str::len), Some(12));
+    assert_eq!(a.send("GET", "/healthz", None).await.json()["version"], v["version"]);
 }
 
 #[tokio::test]
