@@ -1,10 +1,10 @@
-# Cave — portage Rust et distribution auto-hébergée
+# Apogee — portage Rust et distribution auto-hébergée
 
 ## Contexte
 
 Cave est une appli web de gestion de cave à vin, aujourd'hui en Python (stdlib uniquement) + SQLite, qui tourne sur un Raspberry Pi (`~/cave/`, service systemd `cave`, port 8096, photos dans `data/`). Front mobile (PWA) + version desktop. Claude est appelé uniquement sur action : scan d'étiquette et accord « Ce soir ».
 
-Objectif : la réécrire en Rust et la publier en open source pour que n'importe qui la déploie chez lui en une commande.
+Objectif : la réécrire en Rust et la publier en open source pour que n'importe qui la déploie chez lui en une commande. La version Rust s'appelle **Apogee** (repo, crate, binaire, image, variables d'environnement).
 
 ## Objectifs
 
@@ -36,9 +36,11 @@ Produire `docs/AUDIT.md` avec :
 
 But : remplacer le Python sur le Pi sans que le front ni les données bougent.
 
-- Workspace cargo : crate unique `cave` (binaire). Découper en modules : `api`, `db`, `domain` (maturité, garde, stats), `ai`, `photos`, `config`.
+- Workspace cargo : crate unique `apogee` (binaire). Découper en modules : `api`, `db`, `domain` (maturité, garde, stats), `ai`, `photos`, `config`.
 - Stack : `axum` + `tokio`, `rusqlite` (feature `bundled`) ou `sqlx` sqlite, `serde`, `reqwest` (rustls, pas d'OpenSSL), `rust-embed` pour le front, `image` pour redimensionner les photos avant l'envoi à l'IA, `tracing`.
 - Mêmes routes, mêmes JSON, même schéma. Le front existant est embarqué tel quel.
+- Les comportements marqués ⚠ dans `docs/AUDIT.md` sont reproduits tels quels ; les corrections attendent la phase 2.
+- IA : on garde l'appel au CLI Claude Code (`claude -p`), comme le Python. Pas d'appel direct à l'API dans cette phase.
 - Migrations versionnées (`PRAGMA user_version` ou `refinery`), la v1 = le schéma actuel. Ouvrir une base existante ne doit rien casser.
 - La logique métier (maturité, garde, stats, échange de places, rangement auto) est dans `domain` en fonctions pures, avec des tests unitaires qui reprennent les cas du Python.
 - Tests d'intégration sur l'API, avec une base de test et un client IA mocké.
@@ -51,9 +53,10 @@ But : remplacer le Python sur le Pi sans que le front ni les données bougent.
 ## Phase 2 — Généralisation (rendre l'appli utilisable par d'autres)
 
 1. **Config** par variables d'environnement, avec des valeurs par défaut raisonnables :
-   `CAVE_DATA_DIR=/data`, `CAVE_PORT=8096`, `CAVE_BASE_URL`, `CAVE_AI_PROVIDER` (`none`|`anthropic`|`openai_compat`), `CAVE_AI_API_KEY`, `CAVE_AI_BASE_URL`, `CAVE_AI_MODEL`, `CAVE_LANG`.
-2. **Auth** : comptes locaux (hash argon2), session par cookie HttpOnly. Premier lancement = écran de création du compte admin. Plusieurs utilisateurs pour un même foyer, sur une seule cave partagée. Option `CAVE_AUTH=none` pour ceux qui sont derrière Tailscale ou un proxy d'auth (Authelia, Authentik), via un header de confiance.
+   `APOGEE_DATA_DIR=/data`, `APOGEE_PORT=8096`, `APOGEE_BASE_URL`, `APOGEE_AI_PROVIDER` (`none`|`anthropic`|`openai_compat`|`claude_cli`), `APOGEE_AI_API_KEY`, `APOGEE_AI_BASE_URL`, `APOGEE_AI_MODEL`, `APOGEE_LANG`.
+2. **Auth** : comptes locaux (hash argon2), session par cookie HttpOnly. Premier lancement = écran de création du compte admin. Plusieurs utilisateurs pour un même foyer, sur une seule cave partagée. Option `APOGEE_AUTH=none` pour ceux qui sont derrière Tailscale ou un proxy d'auth (Authelia, Authentik), via un header de confiance.
 3. **IA abstraite** : trait `AiProvider` avec `scan_label(image) -> WineDraft` et `pair(dish, candidates) -> Vec<Suggestion>`. Implémentations Anthropic et compatible OpenAI (ce qui couvre Ollama et les modèles locaux). Avec `none`, les boutons IA sont masqués et la saisie manuelle utilise les règles locales de garde.
+   - `claude_cli` (réglage avancé) : appelle le binaire `claude` (Claude Code) déjà installé sur l'hôte, auquel l'utilisateur s'est connecté lui-même avec son abonnement. Apogee ne demande, ne stocke et ne transmet jamais d'identifiant ou de token Claude (règles d'Anthropic : pas de login claude.ai proposé par une appli tierce). Absent de l'image Docker, documenté sobrement et pas mis en avant dans le README. Pour ceux qui n'ont pas de clé API, l'alternative recommandée est Ollama.
 4. **Import** : CSV CellarTracker, export Vivino, CSV/Excel générique avec mapping de colonnes. Plus l'import JSON de l'export natif existant.
 5. **Sauvegardes** : dump SQLite + photos (tar) quotidien dans `/data/backups`, rotation sur 7 jours.
 6. **i18n** FR/EN (fichiers de traduction côté front, langue choisie dans les réglages).
@@ -65,7 +68,7 @@ But : remplacer le Python sur le Pi sans que le front ni les données bougent.
 ## Phase 3 — Packaging et CI
 
 - Dockerfile multi-stage : build avec `cargo-zigbuild` (musl), image finale `scratch` ou `distroless/static`, utilisateur non-root.
-- GitHub Actions : tests + clippy sur PR ; sur un tag `v*`, images `linux/amd64` et `linux/arm64` vers `ghcr.io/juiiceee/cave` et binaires attachés à la release.
+- GitHub Actions : tests + clippy sur PR ; sur un tag `v*`, images `linux/amd64` et `linux/arm64` vers `ghcr.io/juiiceee/apogee` et binaires attachés à la release.
 - `docker-compose.yml` d'exemple (volume `./data:/data`, variables commentées).
 - Exemples de reverse proxy (Caddy, Traefik) dans `docs/`.
 - Licence : AGPL-3.0.
