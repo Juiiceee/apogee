@@ -1,0 +1,89 @@
+# Cave — portage Rust et distribution auto-hébergée
+
+## Contexte
+
+Cave est une appli web de gestion de cave à vin, aujourd'hui en Python (stdlib uniquement) + SQLite, qui tourne sur un Raspberry Pi (`~/cave/`, service systemd `cave`, port 8096, photos dans `data/`). Front mobile (PWA) + version desktop. Claude est appelé uniquement sur action : scan d'étiquette et accord « Ce soir ».
+
+Objectif : la réécrire en Rust et la publier en open source pour que n'importe qui la déploie chez lui en une commande.
+
+## Objectifs
+
+- Un binaire unique (front, migrations et SQLite embarqués), image Docker multi-arch (amd64 + arm64) de moins de 20 Mo.
+- Install : `docker compose up -d`, un seul volume `/data`, config par variables d'environnement.
+- Fonctionne sans IA. L'IA est optionnelle, avec la clé de l'utilisateur.
+- Migration sans perte de la base actuelle.
+
+## Hors périmètre (pour l'instant)
+
+App iOS native, SaaS hébergé, sync cloud, notifs Telegram, cotes du marché.
+
+---
+
+## Phase 0 — Audit du code existant (avant d'écrire du Rust)
+
+Produire `docs/AUDIT.md` avec :
+- toutes les routes HTTP (méthode, chemin, payload, réponse) ;
+- le schéma SQLite exact (tables, colonnes, index), plus la gestion des photos ;
+- la structure du front : fichiers statiques qui appellent une API JSON, ou HTML généré côté Python ? ;
+- les prompts envoyés à Claude (scan, « Ce soir ») et le format de réponse attendu ;
+- les règles locales de garde (région × couleur × millésime) ;
+- le calcul des statuts de maturité (à attendre, prête, apogée, à boire vite, passée) et des stats ;
+- tout ce qui est propre au Pi ou à la maison : Pi-hole, hostname `pi`, carte homepage, chemins en dur.
+
+**Critère :** l'audit suffit à réimplémenter l'appli sans relire le Python.
+
+## Phase 1 — Portage 1:1
+
+But : remplacer le Python sur le Pi sans que le front ni les données bougent.
+
+- Workspace cargo : crate unique `cave` (binaire). Découper en modules : `api`, `db`, `domain` (maturité, garde, stats), `ai`, `photos`, `config`.
+- Stack : `axum` + `tokio`, `rusqlite` (feature `bundled`) ou `sqlx` sqlite, `serde`, `reqwest` (rustls, pas d'OpenSSL), `rust-embed` pour le front, `image` pour redimensionner les photos avant l'envoi à l'IA, `tracing`.
+- Mêmes routes, mêmes JSON, même schéma. Le front existant est embarqué tel quel.
+- Migrations versionnées (`PRAGMA user_version` ou `refinery`), la v1 = le schéma actuel. Ouvrir une base existante ne doit rien casser.
+- La logique métier (maturité, garde, stats, échange de places, rangement auto) est dans `domain` en fonctions pures, avec des tests unitaires qui reprennent les cas du Python.
+- Tests d'intégration sur l'API, avec une base de test et un client IA mocké.
+
+**Critères :**
+- `cargo test` est vert, `cargo clippy -- -D warnings` est propre ;
+- copie de `~/cave/data/` → le binaire Rust sert exactement la même cave ;
+- remplacement du service systemd sur le Pi, avec 48 h d'usage réel sans régression.
+
+## Phase 2 — Généralisation (rendre l'appli utilisable par d'autres)
+
+1. **Config** par variables d'environnement, avec des valeurs par défaut raisonnables :
+   `CAVE_DATA_DIR=/data`, `CAVE_PORT=8096`, `CAVE_BASE_URL`, `CAVE_AI_PROVIDER` (`none`|`anthropic`|`openai_compat`), `CAVE_AI_API_KEY`, `CAVE_AI_BASE_URL`, `CAVE_AI_MODEL`, `CAVE_LANG`.
+2. **Auth** : comptes locaux (hash argon2), session par cookie HttpOnly. Premier lancement = écran de création du compte admin. Plusieurs utilisateurs pour un même foyer, sur une seule cave partagée. Option `CAVE_AUTH=none` pour ceux qui sont derrière Tailscale ou un proxy d'auth (Authelia, Authentik), via un header de confiance.
+3. **IA abstraite** : trait `AiProvider` avec `scan_label(image) -> WineDraft` et `pair(dish, candidates) -> Vec<Suggestion>`. Implémentations Anthropic et compatible OpenAI (ce qui couvre Ollama et les modèles locaux). Avec `none`, les boutons IA sont masqués et la saisie manuelle utilise les règles locales de garde.
+4. **Import** : CSV CellarTracker, export Vivino, CSV/Excel générique avec mapping de colonnes. Plus l'import JSON de l'export natif existant.
+5. **Sauvegardes** : dump SQLite + photos (tar) quotidien dans `/data/backups`, rotation sur 7 jours.
+6. **i18n** FR/EN (fichiers de traduction côté front, langue choisie dans les réglages).
+7. **Nettoyage** : supprimer tout ce qui est propre au Pi ou à la maison. La carte homepage devient `GET /api/stats` (JSON stable, documenté pour le widget `customapi` de gethomepage).
+8. **Santé** : `GET /healthz` pour le healthcheck Docker.
+
+**Critères :** une installation neuve sans clé IA est utilisable de bout en bout ; une installation avec Ollama scanne une étiquette.
+
+## Phase 3 — Packaging et CI
+
+- Dockerfile multi-stage : build avec `cargo-zigbuild` (musl), image finale `scratch` ou `distroless/static`, utilisateur non-root.
+- GitHub Actions : tests + clippy sur PR ; sur un tag `v*`, images `linux/amd64` et `linux/arm64` vers `ghcr.io/juiiceee/cave` et binaires attachés à la release.
+- `docker-compose.yml` d'exemple (volume `./data:/data`, variables commentées).
+- Exemples de reverse proxy (Caddy, Traefik) dans `docs/`.
+- Licence : AGPL-3.0.
+
+**Critère :** sur une machine vierge, `docker compose up -d` donne l'appli fonctionnelle en moins de 2 minutes.
+
+## Phase 4 — Lancement
+
+- README en anglais : une phrase de pitch, captures (plan de cave avec les anneaux de maturité, fiche vin, « Ce soir »), installation en 3 lignes, tableau des variables d'environnement, FAQ (IA optionnelle, confidentialité).
+- Démo publique en lecture seule, avec une cave fictive (optionnel).
+- Post sur r/selfhosted, puis templates Umbrel, CasaOS, YunoHost et Unraid si l'accueil est bon.
+
+---
+
+## Règles pour l'implémentation
+
+- Une phase par branche et par PR, sans passer à la suivante avant que les critères de la phase soient remplis.
+- Jamais de clé API ni de donnée perso dans le repo, les logs ou les tests.
+- Pas de `unwrap()` hors tests. Erreurs typées (`thiserror`) et réponses API cohérentes.
+- Ne jamais toucher à `~/cave/data/` sur le Pi : travailler sur une copie.
+- Garder le binaire léger : pas de dépendance lourde sans justification.
