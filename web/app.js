@@ -378,12 +378,12 @@ function renderJournal() {
 
 /* ---------- Settings ---------- */
 function renderSettings() {
-  return `<a class="back" href="#/cave"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("La cave")}</a>
+  return `<div class="narrow"><a class="back" href="#/cave"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("La cave")}</a>
   ${S.ai_error ? `<div class="card" style="border-color:var(--m-soon);margin-bottom:18px"><b>${t("IA désactivée")}</b>
     <p class="sub" style="margin:6px 0 0">${esc(S.ai_error)}</p>
     <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.")}</p></div>` : ""}
   <h1 class="title">${t("Emplacements")}</h1><p class="sub">${t("Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).")}</p>
-  <div class="list">${S.zones.map((z) => `<div class="card form" data-zone="${z.id}">
+  <div class="zone-forms">${S.zones.map((z) => `<div class="card form" data-zone="${z.id}">
       <label class="f">${t("Nom")}<input type="text" name="name" value="${esc(z.name)}"></label>
       <div class="seg" style="grid-template-columns:1fr 1fr"><button type="button" data-kind="grid" class="${z.kind === "grid" ? "on" : ""}">${t("Casier (grille)")}</button><button type="button" data-kind="shelves" class="${z.kind === "shelves" ? "on" : ""}">${t("Clayettes")}</button></div>
       <div class="grid2"><label class="f">${t(z.kind === "shelves" ? "Clayettes" : "Lignes")}<input type="number" name="rows" min="1" max="30" value="${z.rows}"></label>
@@ -396,7 +396,7 @@ function renderSettings() {
   <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
   <h2 class="section">${t("Langue")}</h2>
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
-  ${renderAccount()}`;
+  ${renderAccount()}</div>`;
 }
 
 /* ---------- Sign-in ---------- */
