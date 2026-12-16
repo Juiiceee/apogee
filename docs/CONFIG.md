@@ -2,6 +2,14 @@
 
 Apogee se configure uniquement par variables d'environnement. Une variable vide compte comme absente.
 
+## Docker
+
+L'image `ghcr.io/juiiceee/apogee` (amd64 et arm64) ne contient que le binaire : pas de shell, utilisateur 65532. Voir `docker-compose.yml` à la racine du repo.
+
+- Avec un volume Docker (`apogee-data:/data`), rien à faire. Avec un dossier de la machine (`./data:/data`), il doit appartenir à l'utilisateur de l'image : `sudo chown 65532:65532 data`. On peut aussi lancer le conteneur avec son propre utilisateur (`user: "1000:1000"`).
+- Le conteneur est à l'heure UTC : la date des sauvegardes et l'année utilisée pour la maturité suivent l'UTC.
+- `claude_cli` n'est pas disponible dans l'image.
+
 ## Général
 
 | Variable | Défaut | Rôle |

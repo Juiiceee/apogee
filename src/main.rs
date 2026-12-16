@@ -8,7 +8,13 @@ use apogee::config::{AiProvider, Config};
 #[tokio::main]
 async fn main() -> ExitCode {
     tracing_subscriber::fmt().with_target(false).init();
-    match run().await {
+    let result = match std::env::args().nth(1).as_deref() {
+        // Healthcheck Docker : l'image ne contient ni shell ni curl.
+        Some("healthcheck") => healthcheck(),
+        Some(other) => Err(format!("commande inconnue : {other} (seule « healthcheck » existe)").into()),
+        None => run().await,
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             tracing::error!("{e}");
@@ -40,8 +46,52 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         cfg.ai_provider,
         cfg.auth
     );
-    axum::serve(listener, api::router_shared(state)).await?;
+    axum::serve(listener, api::router_shared(state))
+        .with_graceful_shutdown(shutdown())
+        .await?;
     Ok(())
+}
+
+/// Attend Ctrl+C ou SIGTERM (`docker stop`) : en conteneur, Apogee est le processus 1
+/// et le noyau ignore SIGTERM s'il n'est pas géré.
+async fn shutdown() {
+    let ctrl_c = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = ctrl_c => {}
+                    _ = term.recv() => {}
+                }
+            }
+            Err(_) => {
+                let _ = ctrl_c.await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = ctrl_c.await;
+    tracing::info!("arrêt");
+}
+
+/// `GET /healthz` sur le port local : succès si le serveur répond 200.
+fn healthcheck() -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::{Read, Write};
+    let cfg = Config::from_env()?;
+    let timeout = Some(std::time::Duration::from_secs(3));
+    let mut conn = std::net::TcpStream::connect(("127.0.0.1", cfg.port))?;
+    conn.set_read_timeout(timeout)?;
+    conn.set_write_timeout(timeout)?;
+    conn.write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")?;
+    let mut head = [0u8; 16];
+    let n = conn.read(&mut head)?;
+    let status = String::from_utf8_lossy(&head[..n]);
+    match status.split_whitespace().nth(1) {
+        Some("200") => Ok(()),
+        other => Err(format!("/healthz a répondu {}", other.unwrap_or("rien")).into()),
+    }
 }
 
 fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, Box<dyn std::error::Error>> {
