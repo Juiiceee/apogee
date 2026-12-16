@@ -59,7 +59,7 @@ For example, DeepSeek (block B) looks like this once uncommented:
 
 `APOGEE_AI_PROVIDER` is the *kind* of API (`anthropic` or `openai_compat`), not the model name: the model goes in `APOGEE_AI_MODEL`.
 
-If something is wrong, Apogee still starts, without AI, and **Settings** shows what to fix (so do `docker compose logs apogee`).
+If something is wrong, Apogee still starts, without AI, and **Settings** shows what to fix (so does `docker compose logs apogee`).
 
 On Linux, Ollama listens only on `127.0.0.1` by default: start it with `OLLAMA_HOST=0.0.0.0` so the container can reach it.
 
