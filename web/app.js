@@ -108,7 +108,8 @@ function slotHTML(b, attrs = "", tag = "button") {
   if (!w) return `<${tag} class="slot empty" ${attrs}></${tag}>`;
   const m = maturity(w);
   const yr = w.vintage ? `'${String(w.vintage).slice(-2)}` : t("NM");
-  return `<${tag} class="slot full ${COLORS[w.color]?.light ? "light" : ""} m-${m}" style="--wc:${wc(w)}" ${attrs}><span class="yr">${yr}</span></${tag}>`;
+  const label = esc(`${wineTitle(w)} ${w.vintage || t("NM")} · ${MATURITY[m].label}`);
+  return `<${tag} class="slot full ${COLORS[w.color]?.light ? "light" : ""} m-${m}" style="--wc:${wc(w)}" aria-label="${label}" title="${label}" ${attrs}><span class="yr" aria-hidden="true">${yr}</span></${tag}>`;
 }
 
 function gardeSVG(w) {
@@ -319,7 +320,7 @@ function renderWine(id) {
   <div class="wine-layout"><div class="wine-main">
   <div class="hero">
     <div class="art">${w.photo ? `<img src="/photos/${w.photo}" alt="${t("Étiquette")}">` : bottleArt(w, 110)}</div>
-    <div><div class="eyebrow" style="color:${wc(w)}">${COLORS[w.color]?.label} · ${w.vintage || t("Non millésimé")}</div>
+    <div><div class="eyebrow"><i class="dot" style="--wc:${wc(w)}"></i>${COLORS[w.color]?.label} · ${w.vintage || t("Non millésimé")}</div>
       <h1>${esc(wineTitle(w))}</h1><div class="prod">${esc([w.name ? w.producer : null, w.appellation].filter(Boolean).join(" — "))}</div>
       <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">★ ${w.avg_rating}/20</span>` : ""}</div></div>
   </div>
@@ -677,14 +678,26 @@ async function onSlot(el) {
 }
 
 /* ---------- Sheets ---------- */
+// Element focused before the sheet opened: it gets the focus back when the sheet closes.
+let SHEET_OPENER = null;
 function openSheet(html, bind) {
   PASTE_TARGET = null;
+  if (!$("#sheet").classList.contains("on")) SHEET_OPENER = document.activeElement;
   $("#sheetBody").innerHTML = html;
   $("#sheet").scrollTop = 0;
   $("#backdrop").classList.add("on"); $("#sheet").classList.add("on");
   bind && bind($("#sheetBody"));
+  // Keyboard users land in the sheet; on a phone, focusing a field would open the keyboard, so the sheet itself takes it.
+  $("#sheet").focus({ preventScroll: true });
 }
-function closeSheet() { PASTE_TARGET = null; $("#backdrop").classList.remove("on"); $("#sheet").classList.remove("on"); }
+function closeSheet() {
+  PASTE_TARGET = null;
+  const open = $("#sheet").classList.contains("on");
+  $("#backdrop").classList.remove("on"); $("#sheet").classList.remove("on");
+  if (open && SHEET_OPENER && document.contains(SHEET_OPENER)) SHEET_OPENER.focus({ preventScroll: true });
+  SHEET_OPENER = null;
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#sheet").classList.contains("on")) closeSheet(); });
 $("#backdrop").onclick = closeSheet;
 
 function openBottle(b) {
