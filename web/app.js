@@ -87,8 +87,9 @@ function guessGarde(w) {
 
 /* ---------- Small renderers ---------- */
 const wc = (w) => COLORS[w.color]?.css || COLORS.red.css;
-const wineTitle = (w) => w.name || w.producer || w.appellation || t("Vin sans nom");
-const wineSub = (w) => [w.name ? w.producer : null, w.appellation || w.region, w.vintage || t("NM")].filter(Boolean).join(" · ");
+// The producer leads, as on a wine list; the cuvée follows in the subtitle (« Les Pucelles » alone says little).
+const wineTitle = (w) => w.producer || w.name || w.appellation || t("Vin sans nom");
+const wineSub = (w) => [w.producer ? w.name : null, w.appellation || w.region, w.vintage || t("NM")].filter(Boolean).join(" · ");
 const badge = (w) => { const m = maturity(w); return `<span class="badge m-${m}">${MATURITY[m].label}</span>`; };
 const slotName = (z, r, c) => `${String.fromCharCode(65 + r)}${c + 1}`;
 const money = (v) => new Intl.NumberFormat(LOCALE(), { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v || 0);
@@ -320,7 +321,7 @@ function renderWine(id) {
   <div class="hero">
     <div class="art">${w.photo ? `<img src="/photos/${w.photo}" alt="${t("Étiquette")}">` : bottleArt(w, 110)}</div>
     <div><div class="eyebrow" style="color:${wc(w)}">${COLORS[w.color]?.label} · ${w.vintage || t("Non millésimé")}</div>
-      <h1>${esc(wineTitle(w))}</h1><div class="prod">${esc([w.name ? w.producer : null, w.appellation].filter(Boolean).join(" — "))}</div>
+      <h1>${esc(wineTitle(w))}</h1><div class="prod">${esc([w.producer ? w.name : null, w.appellation].filter(Boolean).join(" — "))}</div>
       <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">★ ${w.avg_rating}/20</span>` : ""}</div></div>
   </div>
 
