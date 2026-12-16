@@ -1,12 +1,12 @@
-// Génère tests/fixtures/js_domain.json à partir des fonctions du front (web/app.js).
-// Usage : node tests/fixtures/gen_js_fixtures.js > tests/fixtures/js_domain.json
+// Generates tests/fixtures/js_domain.json from the front-end functions (web/app.js).
+// Usage: node tests/fixtures/gen_js_fixtures.js > tests/fixtures/js_domain.json
 const path = require("path");
 const src = require("fs").readFileSync(path.join(__dirname, "../../web/app.js"), "utf8");
 const grab = (start, end) => src.slice(src.indexOf(start), src.indexOf(end));
 const YEAR = 2026;
 var S = { year: YEAR };
 eval(grab("function maturity", "const PRIORITY"));
-eval(grab("const GARDE_RULES", "/* ---------- Petits rendus").replace(/const /g, "var "));
+eval(grab("const GARDE_RULES", "/* ---------- Small renderers").replace(/const /g, "var "));
 
 const maturityCases = [];
 const opts = [null, 2018, 2020, 2023, 2024, 2025, 2026, 2027, 2028, 2031, 2040];
@@ -25,7 +25,7 @@ const colors = ["red", "white", "rose", "sparkling", "sweet", "fortified", "bogu
 const vintages = [null, 1995, 2015, 2020, 2025];
 const gardeCases = [];
 for (const h of hays) for (const c of colors) for (const v of vintages) {
-  // on fait varier le champ qui porte l'info (appellation, region, name, grapes)
+  // vary the field that carries the information (appellation, region, name, grapes)
   const field = ["appellation", "region", "name", "grapes"][gardeCases.length % 4];
   const w = { color: c, vintage: v, appellation: null, region: null, name: null, grapes: null };
   w[field] = h;

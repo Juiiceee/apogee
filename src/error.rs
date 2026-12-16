@@ -1,4 +1,4 @@
-//! Erreurs de l'API, avec les mêmes codes et le même format (`{"error": "..."}`) que la version Python.
+//! API errors, with the same status codes and format (`{"error": "..."}`) as the Python version.
 
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -9,25 +9,25 @@ pub enum ApiError {
     /// 404 `{"error": "introuvable"}`.
     #[error("introuvable")]
     NotFound,
-    /// 400 : entrée invalide (équivalent de ValueError / KeyError / TypeError / IntegrityError côté Python).
+    /// 400: invalid input (ValueError / KeyError / TypeError / IntegrityError in the Python version).
     #[error("{0}")]
     BadRequest(String),
-    /// 503 : IA occupée ou en erreur (RuntimeError côté Python).
+    /// 503: AI busy or failing (RuntimeError in the Python version).
     #[error("{0}")]
     Unavailable(String),
-    /// 504 : le CLI Claude a dépassé le délai.
+    /// 504: the AI took too long.
     #[error("L'IA a mis trop de temps à répondre.")]
     Timeout,
-    /// 401 : pas connecté.
+    /// 401: not signed in.
     #[error("non connecté")]
     Unauthorized,
-    /// 403 : réservé aux administrateurs.
+    /// 403: admins only.
     #[error("réservé aux administrateurs")]
     Forbidden,
-    /// 429 : trop de tentatives de connexion.
+    /// 429: too many sign-in attempts.
     #[error("{0}")]
     TooManyRequests(String),
-    /// 500 : erreur inattendue (le Python coupait la connexion sans réponse).
+    /// 500: unexpected error (the Python version dropped the connection without a response).
     #[error("{0}")]
     Internal(String),
 }
@@ -37,7 +37,7 @@ impl ApiError {
         Self::BadRequest(msg.into())
     }
 
-    /// Message d'un `KeyError` Python : le nom de la clé entre quotes.
+    /// Message of a Python `KeyError`: the key name in quotes.
     pub fn missing_key(key: &str) -> Self {
         Self::BadRequest(format!("'{key}'"))
     }
@@ -60,7 +60,7 @@ impl From<std::io::Error> for ApiError {
     }
 }
 
-/// Réponse JSON avec les en-têtes du Python (`charset=utf-8`, `no-store`).
+/// JSON response with the Python version's headers (`charset=utf-8`, `no-store`).
 pub fn json_response(status: StatusCode, body: &serde_json::Value) -> Response {
     (
         status,

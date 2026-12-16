@@ -9,7 +9,7 @@ use apogee::config::{AiProvider, Config};
 async fn main() -> ExitCode {
     tracing_subscriber::fmt().with_target(false).init();
     let result = match std::env::args().nth(1).as_deref() {
-        // Healthcheck Docker : l'image ne contient ni shell ni curl.
+        // Docker healthcheck: the image has neither a shell nor curl.
         Some("healthcheck") => healthcheck(),
         Some(other) => Err(format!("commande inconnue : {other} (seule « healthcheck » existe)").into()),
         None => run().await,
@@ -25,7 +25,7 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_env()?;
-    // Une IA mal configurée ne bloque pas l'appli : elle démarre sans IA et l'explique dans les réglages.
+    // A misconfigured AI does not block the app: it starts without AI and explains why in the settings.
     let (ai, ai_error) = match cfg.ai_error.clone().map_or_else(|| provider(&cfg), Err) {
         Ok(ai) => (ai, None),
         Err(e) => {
@@ -60,8 +60,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Attend Ctrl+C ou SIGTERM (`docker stop`) : en conteneur, Apogee est le processus 1
-/// et le noyau ignore SIGTERM s'il n'est pas géré.
+/// Waits for Ctrl+C or SIGTERM (`docker stop`): in a container Apogee is process 1,
+/// and the kernel ignores SIGTERM unless it is handled.
 async fn shutdown() {
     let ctrl_c = tokio::signal::ctrl_c();
     #[cfg(unix)]
@@ -84,7 +84,7 @@ async fn shutdown() {
     tracing::info!("arrêt");
 }
 
-/// `GET /healthz` sur le port local : succès si le serveur répond 200.
+/// `GET /healthz` on the local port: succeeds if the server answers 200.
 fn healthcheck() -> Result<(), Box<dyn std::error::Error>> {
     use std::io::{Read, Write};
     let cfg = Config::from_env()?;
@@ -139,7 +139,7 @@ fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, String> {
     Ok(Some(p))
 }
 
-/// Vérifie toutes les heures que la sauvegarde du jour existe (et la fait sinon).
+/// Checks every hour that today's backup exists (and makes it otherwise).
 async fn daily_backups(state: Arc<AppState>) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
     loop {

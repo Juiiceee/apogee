@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
-      - name: Binaires statiques (musl)
+      - name: Static binaries (musl)
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -50,7 +50,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           outputs: type=local,dest=out
           cache-from: type=gha
-      - name: Publier la release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

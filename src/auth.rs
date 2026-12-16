@@ -1,7 +1,7 @@
-//! Comptes locaux : mots de passe argon2, sessions par cookie HttpOnly.
+//! Local accounts: argon2 passwords, HttpOnly cookie sessions.
 //!
-//! Le jeton de session n'est stocké en base que sous forme d'empreinte SHA-256 :
-//! une copie de la base ne permet pas de se connecter.
+//! The session token is only stored in the database as a SHA-256 hash:
+//! a copy of the database does not let anyone sign in.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -17,24 +17,24 @@ use sha2::{Digest, Sha256};
 use crate::error::ApiError;
 
 pub const COOKIE: &str = "apogee_session";
-/// Durée d'une session : un an (appli installée sur le téléphone, on ne veut pas se reconnecter).
+/// Session lifetime: one year (app installed on the phone, nobody wants to sign in again).
 pub const SESSION_DAYS: i64 = 365;
 const MAX_FAILURES: u32 = 5;
 const LOCKOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthMode {
-    /// Comptes locaux (par défaut).
+    /// Local accounts (default).
     Local,
-    /// Pas d'authentification (réseau de confiance : Tailscale, VPN…).
+    /// No authentication (trusted network: Tailscale, VPN…).
     None,
-    /// Utilisateur fourni par un proxy d'authentification (Authelia, Authentik…) dans cet en-tête.
+    /// User provided in this header by an authentication proxy (Authelia, Authentik…).
     Proxy { header: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct User {
-    /// `None` hors mode local (pas de compte en base).
+    /// `None` outside local mode (no account in the database).
     pub id: Option<i64>,
     pub username: String,
     pub is_admin: bool,
@@ -46,7 +46,7 @@ impl User {
     }
 }
 
-// ---------- Mots de passe et jetons ----------
+// ---------- Passwords and tokens ----------
 
 pub fn hash_password(password: &str) -> Result<String, ApiError> {
     let salt = SaltString::generate(&mut OsRng);
@@ -64,7 +64,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Nouveau jeton de session (256 bits aléatoires, en hexadécimal).
+/// New session token (256 random bits, hex).
 pub fn new_token() -> Result<String, ApiError> {
     let mut buf = [0u8; 32];
     getrandom::fill(&mut buf).map_err(|e| ApiError::Internal(format!("aléa indisponible : {e}")))?;
@@ -75,7 +75,7 @@ pub fn token_hash(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))
 }
 
-/// Valeur du cookie de session dans l'en-tête `Cookie`.
+/// Value of the session cookie in the `Cookie` header.
 pub fn token_from_cookie(header: &str) -> Option<&str> {
     header
         .split(';')
@@ -116,9 +116,9 @@ pub fn clean_password(v: &Value) -> Result<String, ApiError> {
     Ok(pw.to_owned())
 }
 
-// ---------- Anti force brute ----------
+// ---------- Brute-force protection ----------
 
-/// Bloque un nom d'utilisateur une minute après 5 échecs consécutifs.
+/// Locks a user name for one minute after 5 consecutive failures.
 #[derive(Default)]
 pub struct Throttle(Mutex<HashMap<String, (u32, Option<Instant>)>>);
 
@@ -154,7 +154,7 @@ impl Throttle {
     }
 }
 
-// ---------- Base ----------
+// ---------- Database ----------
 
 fn user_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
     Ok(User {
@@ -188,7 +188,7 @@ pub fn create_user(c: &Connection, username: &str, password_hash: &str, is_admin
     })
 }
 
-/// Utilisateur et empreinte de son mot de passe.
+/// User and their password hash.
 pub fn find_for_login(c: &Connection, username: &str) -> Result<Option<(User, String)>, ApiError> {
     Ok(c.query_row(
         "SELECT id, username, is_admin, password_hash FROM users WHERE username = ?1 COLLATE NOCASE",
@@ -235,7 +235,7 @@ pub fn create_session(c: &Connection, user_id: i64, token: &str) -> Result<(), A
     Ok(())
 }
 
-/// Utilisateur d'une session valide (les sessions expirées sont purgées au passage).
+/// User of a valid session (expired sessions are purged on the way).
 pub fn session_user(c: &Connection, token: &str) -> Result<Option<User>, ApiError> {
     c.execute("DELETE FROM sessions WHERE expires_at <= datetime('now')", [])?;
     Ok(c.query_row(
@@ -252,7 +252,7 @@ pub fn delete_session(c: &Connection, token: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// Déconnecte toutes les autres sessions d'un utilisateur (après un changement de mot de passe).
+/// Signs out every other session of a user (after a password change).
 pub fn delete_other_sessions(c: &Connection, user_id: i64, keep_token: &str) -> Result<(), ApiError> {
     c.execute(
         "DELETE FROM sessions WHERE user_id = ?1 AND token_hash != ?2",

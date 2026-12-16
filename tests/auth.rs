@@ -1,4 +1,4 @@
-//! Authentification : comptes locaux, sessions, droits admin, modes `none` et `proxy`.
+//! Authentication: local accounts, sessions, admin rights, `none` and `proxy` modes.
 
 use axum::Router;
 use axum::body::Body;
@@ -30,7 +30,7 @@ fn app(mode: AuthMode) -> App {
             ..Options::default()
         },
     )
-    .expect("ouverture");
+    .expect("open");
     App {
         router: api::router(state),
         _dir: dir,
@@ -53,16 +53,16 @@ impl App {
         let resp = self
             .router
             .clone()
-            .oneshot(req.body(body).expect("requête"))
+            .oneshot(req.body(body).expect("request"))
             .await
-            .expect("réponse");
+            .expect("response");
         let status = resp.status();
         let cookie = resp
             .headers()
             .get(header::SET_COOKIE)
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
-        let bytes = resp.into_body().collect().await.expect("corps").to_bytes();
+        let bytes = resp.into_body().collect().await.expect("body").to_bytes();
         Resp {
             status,
             cookie,
@@ -70,25 +70,25 @@ impl App {
         }
     }
 
-    /// Requête avec le cookie de session `c` (valeur `apogee_session=…`).
+    /// Request with session cookie `c` (value `apogee_session=…`).
     async fn as_user(&self, c: &str, method: &str, path: &str, body: Option<Value>) -> Resp {
         self.call(method, path, body, &[("cookie", c)]).await
     }
 }
 
-/// `apogee_session=…` extrait d'un `Set-Cookie`.
+/// `apogee_session=…` extracted from a `Set-Cookie`.
 fn session(r: &Resp) -> String {
     r.cookie
         .as_deref()
         .and_then(|c| c.split(';').next())
-        .expect("cookie de session")
+        .expect("session cookie")
         .to_owned()
 }
 
 #[tokio::test]
 async fn first_launch_setup_then_login() {
     let a = app(AuthMode::Local);
-    // Avant tout compte : seul l'écran de création est accessible.
+    // Before any account: only the setup screen is reachable.
     let r = a.call("GET", "/api/auth", None, &[]).await;
     assert_eq!(
         r.json,
@@ -124,7 +124,7 @@ async fn first_launch_setup_then_login() {
     assert!(cookie_header.contains("HttpOnly") && cookie_header.contains("SameSite=Lax"));
     let lou = session(&r);
 
-    // Le setup ne peut plus servir une deuxième fois.
+    // Setup cannot be used a second time.
     let r = a
         .call(
             "POST",
@@ -140,7 +140,7 @@ async fn first_launch_setup_then_login() {
     assert_eq!(r.json["setup"], json!(false));
     assert_eq!(r.json["user"]["username"], json!("Lou"));
 
-    // Mauvais mot de passe, nom inconnu, puis connexion (nom insensible à la casse).
+    // Wrong password, unknown name, then sign-in (case-insensitive name).
     let bad = a
         .call(
             "POST",
@@ -170,7 +170,7 @@ async fn first_launch_setup_then_login() {
     assert_eq!(r.status, StatusCode::OK);
     let second = session(&r);
 
-    // Déconnexion : la session ne marche plus, l'autre si.
+    // Sign-out: that session stops working, the other one still works.
     let r = a.as_user(&second, "POST", "/api/auth/logout", None).await;
     assert!(r.cookie.unwrap_or_default().contains("Max-Age=0"));
     assert_eq!(
@@ -205,7 +205,7 @@ async fn login_is_throttled() {
             .await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST);
     }
-    // Même le bon mot de passe est refusé pendant le blocage.
+    // Even the right password is refused while locked.
     let r = a
         .call(
             "POST",
@@ -248,7 +248,7 @@ async fn admin_manages_household_users() {
         .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 
-    // Sam partage la même cave mais ne gère pas les comptes.
+    // Sam shares the same cellar but does not manage accounts.
     let sam = session(
         &a.call(
             "POST",
@@ -272,7 +272,7 @@ async fn admin_manages_household_users() {
         StatusCode::FORBIDDEN
     );
 
-    // Changement de mot de passe de Sam : ses autres sessions sont fermées.
+    // Sam changes their password: their other sessions are closed.
     let other = session(
         &a.call(
             "POST",
@@ -306,7 +306,7 @@ async fn admin_manages_household_users() {
         StatusCode::UNAUTHORIZED
     );
 
-    // Suppression : impossible sur soi-même ; Sam supprimé perd sa session.
+    // Deletion: impossible on oneself; deleted Sam loses their session.
     assert_eq!(
         a.as_user(&admin, "DELETE", "/api/users/1", None).await.status,
         StatusCode::BAD_REQUEST
@@ -365,7 +365,7 @@ async fn stats_token_for_widget() {
         ..Options::default()
     };
     let a = App {
-        router: api::router(AppState::open(dir.path().to_path_buf(), opts).expect("ouverture")),
+        router: api::router(AppState::open(dir.path().to_path_buf(), opts).expect("open")),
         _dir: dir,
     };
     assert_eq!(
@@ -384,7 +384,7 @@ async fn stats_token_for_widget() {
         a.call("GET", "/api/stats?token=faux", None, &[]).await.status,
         StatusCode::UNAUTHORIZED
     );
-    // Le jeton n'ouvre que /api/stats.
+    // The token only opens /api/stats.
     let r = a
         .call("GET", "/api/state", None, &[("authorization", "Bearer jeton-secret")])
         .await;

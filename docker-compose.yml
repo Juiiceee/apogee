@@ -1,5 +1,5 @@
-# Apogee : docker compose up -d, puis http://<machine>:8096
-# Toutes les variables sont décrites dans README.md et docs/CONFIG.md.
+# Apogee: docker compose up -d, then open http://<machine>:8096
+# Every variable is described in README.md and docs/CONFIG.md.
 services:
   apogee:
     image: ghcr.io/juiiceee/apogee:latest
@@ -8,44 +8,44 @@ services:
     ports:
       - "8096:8096"
     volumes:
-      # Volume Docker : marche tel quel.
+      # Docker volume: works as is.
       - apogee-data:/data
-      # Ou un dossier de la machine, qui doit appartenir à l'utilisateur 65532 de l'image :
+      # Or a folder on this machine, which must belong to the image's user 65532:
       #   mkdir -p data && sudo chown 65532:65532 data
       # - ./data:/data
     environment:
-      APOGEE_LANG: fr                                # fr ou en
-      # APOGEE_BASE_URL: https://cave.example.org    # derrière un proxy HTTPS (cookie Secure)
+      APOGEE_LANG: fr                                # fr or en
+      # APOGEE_BASE_URL: https://cave.example.org    # behind an HTTPS proxy (Secure cookie)
 
-      # Connexion : comptes Apogee par défaut. « none » seulement si l'accès est déjà protégé (VPN, Tailscale).
+      # Sign-in: Apogee accounts by default. Use "none" only if access is already restricted (VPN, Tailscale).
       # APOGEE_AUTH: local
 
-      # Jeton du widget homepage (GET /api/stats) :
-      # APOGEE_STATS_TOKEN: change-moi
+      # Token for the homepage widget (GET /api/stats):
+      # APOGEE_STATS_TOKEN: change-me
 
-      # ─── IA (facultative) : scan d'étiquette et accord mets-vins ───────────────────────────
-      # Sans IA, tout le reste fonctionne. Pour l'activer, décommente UN SEUL des blocs ci-dessous
-      # (toutes ses lignes), mets ta clé, puis relance : docker compose up -d
-      # Si la configuration est fausse, Apogee démarre sans IA et l'explique dans Réglages.
+      # ─── AI (optional): label scan and food pairing ───────────────────────────────────────
+      # Without AI, everything else works. To enable it, uncomment ONE of the blocks below
+      # (all of its lines), put your key in it, then run again: docker compose up -d
+      # If the configuration is wrong, Apogee starts without AI and explains why in Settings.
 
-      # A. API Anthropic (Claude) — clé sur console.anthropic.com
+      # A. Anthropic API (Claude) — key from console.anthropic.com
       # APOGEE_AI_PROVIDER: anthropic
       # APOGEE_AI_API_KEY: sk-ant-...
 
-      # B. DeepSeek — clé sur platform.deepseek.com
+      # B. DeepSeek — key from platform.deepseek.com
       # APOGEE_AI_PROVIDER: openai_compat
       # APOGEE_AI_BASE_URL: https://api.deepseek.com
       # APOGEE_AI_MODEL: deepseek-flash
       # APOGEE_AI_API_KEY: sk-...
 
-      # C. Ollama sur cette machine (gratuit, sans clé) — décommente aussi extra_hosts plus bas
+      # C. Ollama on this machine (free, no key) — also uncomment extra_hosts below
       # APOGEE_AI_PROVIDER: openai_compat
       # APOGEE_AI_BASE_URL: http://host.docker.internal:11434/v1
       # APOGEE_AI_MODEL: qwen2.5vl
 
-      # D. Autre API compatible OpenAI (OpenRouter, Mistral…) : comme B, avec l'adresse, le modèle et la clé du service.
+      # D. Any other OpenAI-compatible API (OpenRouter, Mistral…): like B, with that service's URL, model and key.
 
-    # Pour Ollama (bloc C) :
+    # For Ollama (block C):
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
 

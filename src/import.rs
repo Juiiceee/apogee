@@ -1,6 +1,6 @@
-//! Import : vins venus d'un tableur (CellarTracker, Vivino, CSV générique, déjà convertis par le
-//! front) et export JSON natif d'Apogee (`/api/state`). Tout se fait dans une seule transaction :
-//! une ligne invalide annule l'import entier, avec son numéro dans le message.
+//! Import: wines from a spreadsheet (CellarTracker, Vivino, generic CSV, already converted by the
+//! front end) and Apogee's native JSON export (`/api/state`). Everything runs in one transaction:
+//! an invalid row cancels the whole import, and the message gives its number.
 
 use std::collections::{HashMap, HashSet};
 
@@ -32,7 +32,7 @@ fn insert_wine_row(conn: &Connection, obj: &Map<String, Value>, created_at: Sql)
     Ok(conn.last_insert_rowid())
 }
 
-/// Lignes `{champs du vin…, quantity}`. `quantity` absente = 1, 0 = vin sans bouteille en cave.
+/// Rows `{wine fields…, quantity}`. Missing `quantity` = 1, 0 = wine with no bottle in the cellar.
 pub fn import_wines(conn: &Connection, rows: &[Value]) -> Result<Value, ApiError> {
     let mut bottles = 0;
     for (i, row) in rows.iter().enumerate() {
@@ -58,9 +58,9 @@ fn int(v: &Value) -> Option<i64> {
     v.as_i64().or_else(|| v.as_f64().map(|f| f as i64))
 }
 
-/// Export natif (`/api/state`) ajouté à la cave existante : zones (réutilisées si même nom),
-/// vins, bouteilles en cave (à leur place si elle est libre) et dégustations.
-/// Les photos absentes du dossier sont ignorées (`photo_exists`).
+/// Native export (`/api/state`) added to the existing cellar: zones (reused if same name),
+/// wines, bottles in the cellar (in their slot if it is free) and tastings.
+/// Photos missing from the folder are ignored (`photo_exists`).
 pub fn import_native(
     conn: &Connection,
     data: &Map<String, Value>,
@@ -72,7 +72,7 @@ pub fn import_native(
         return Err(ApiError::bad("fichier vide ou qui n'est pas un export Apogee"));
     }
 
-    // Zones : même nom → même zone.
+    // Zones: same name → same zone.
     let mut zone_map: HashMap<i64, (i64, i64, i64)> = HashMap::new();
     for (i, z) in zones.iter().enumerate() {
         let z = z

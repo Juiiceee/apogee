@@ -1,4 +1,4 @@
-//! Tests d'intégration de l'API, sur une base temporaire et avec un Claude simulé.
+//! API integration tests, on a temporary database with a fake AI.
 
 use std::sync::{Arc, Mutex};
 
@@ -12,7 +12,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-/// Claude simulé : renvoie une réponse fixée et garde les prompts reçus.
+/// Fake AI: returns a fixed answer and records the prompts received.
 struct FakeClaude {
     reply: Mutex<Result<String, String>>,
     prompts: Mutex<Vec<(String, Option<std::path::PathBuf>)>>,
@@ -20,8 +20,8 @@ struct FakeClaude {
 
 impl AiProvider for FakeClaude {
     fn complete(&self, req: AiRequest) -> AiFuture {
-        self.prompts.lock().expect("verrou").push((req.prompt, req.image));
-        let reply = self.reply.lock().expect("verrou").clone();
+        self.prompts.lock().expect("lock").push((req.prompt, req.image));
+        let reply = self.reply.lock().expect("lock").clone();
         Box::pin(async move { reply.map_err(AiError::Failed) })
     }
 }
@@ -46,7 +46,7 @@ fn app() -> App {
             ..Options::default()
         },
     )
-    .expect("ouverture");
+    .expect("open");
     App {
         router: api::router(state),
         claude,
@@ -63,7 +63,7 @@ struct Resp {
 
 impl Resp {
     fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).expect("réponse JSON")
+        serde_json::from_slice(&self.body).expect("JSON response")
     }
 }
 
@@ -80,9 +80,9 @@ impl App {
         let resp = self
             .router
             .clone()
-            .oneshot(req.body(body).expect("requête"))
+            .oneshot(req.body(body).expect("request"))
             .await
-            .expect("réponse");
+            .expect("response");
         let h = |k| {
             resp.headers()
                 .get(k)
@@ -92,7 +92,7 @@ impl App {
         };
         let (content_type, cache) = (h(header::CONTENT_TYPE), h(header::CACHE_CONTROL));
         let status = resp.status();
-        let body = resp.into_body().collect().await.expect("corps").to_bytes().to_vec();
+        let body = resp.into_body().collect().await.expect("body").to_bytes().to_vec();
         Resp {
             status,
             content_type,
@@ -117,7 +117,7 @@ impl App {
     }
 
     fn reply(&self, text: &str) {
-        *self.claude.reply.lock().expect("verrou") = Ok(text.to_owned());
+        *self.claude.reply.lock().expect("lock") = Ok(text.to_owned());
     }
 }
 
@@ -184,7 +184,7 @@ async fn bad_input_gives_400_json() {
     let r = a.send("POST", "/api/wines", Some(json!({"vintage": "abc"}))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     assert!(r.json()["error"].is_string());
-    // Rien n'a été écrit (rollback).
+    // Nothing was written (rollback).
     assert_eq!(a.state().await["wines"], json!([]));
     let r = a.send("POST", "/api/zones", Some(json!({"rows": 2, "cols": 2}))).await;
     assert_eq!(
@@ -221,12 +221,12 @@ async fn move_swaps_and_unplaces() {
     let a = app();
     a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 2}))
         .await;
-    // Bouteilles 1 → A1, 2 → A2. On met 1 sur A2 : échange.
+    // Bottles 1 → A1, 2 → A2. Moving 1 to A2: swap.
     a.ok("POST", "/api/bottles/1/move", json!({"zone_id": 1, "row": 0, "col": 1}))
         .await;
     let b = a.state().await["bottles"].clone();
     assert_eq!((b[0]["col"].clone(), b[1]["col"].clone()), (json!(1), json!(0)));
-    // Hors grille → 400.
+    // Outside the grid → 400.
     let r = a
         .send(
             "POST",
@@ -238,10 +238,10 @@ async fn move_swaps_and_unplaces() {
         (r.status, r.json()),
         (StatusCode::BAD_REQUEST, json!({"error": "emplacement invalide"}))
     );
-    // zone_id null → « à ranger ».
+    // zone_id null → « to place ».
     a.ok("POST", "/api/bottles/1/move", json!({"zone_id": null})).await;
     assert_eq!(a.state().await["bottles"][0]["zone_id"], Value::Null);
-    // Une bouteille à ranger déplacée sur une place occupée : l'autre va « à ranger ».
+    // A bottle to place moved onto an occupied slot: the other one goes « to place ».
     a.ok("POST", "/api/bottles/1/move", json!({"zone_id": 1, "row": 0, "col": 0}))
         .await;
     let b = a.state().await["bottles"].clone();
@@ -270,7 +270,7 @@ async fn drink_and_gift_record_tastings() {
     assert_eq!(t[0]["bottle_id"], 1);
     assert_eq!(t[0]["date"], "2026-01-02");
     assert_eq!(t[0]["food"], "");
-    // Déjà bue → 404.
+    // Already drunk → 404.
     let r = a.send("POST", "/api/bottles/1/drink", Some(json!({}))).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
@@ -280,7 +280,7 @@ async fn zones_resize_delete_and_autoplace() {
     let a = app();
     a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 8}))
         .await;
-    // 4×6 → 1×2 : 6 bouteilles passent « à ranger ».
+    // 4×6 → 1×2: 6 bottles go « to place ».
     a.ok(
         "PUT",
         "/api/zones/1",
@@ -294,7 +294,7 @@ async fn zones_resize_delete_and_autoplace() {
         .as_array()
         .map(|b| b.iter().filter(|x| x["zone_id"].is_null()).count());
     assert_eq!(loose, Some(6));
-    // ⚠ sort à 0 → 99 ; dimensions bornées à 1..30.
+    // ⚠ sort of 0 → 99; dimensions clamped to 1..30.
     a.ok(
         "POST",
         "/api/zones",
@@ -406,7 +406,7 @@ async fn photo_upload_and_serving() {
     );
     assert_eq!(r.body, vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
     assert!(a.dir.path().join("photos").join(&photo).exists());
-    // Le vin peut référencer la photo.
+    // The wine can reference the photo.
     a.ok("POST", "/api/wines", json!({"producer": "A", "photo": photo}))
         .await;
     assert_eq!(a.state().await["wines"][0]["photo"], json!(photo));
@@ -424,8 +424,8 @@ async fn body_limit() {
         .uri("/api/photo")
         .header(header::CONTENT_LENGTH, "12000001")
         .body(Body::empty())
-        .expect("requête");
-    let r = a.router.clone().oneshot(req).await.expect("réponse");
+        .expect("request");
+    let r = a.router.clone().oneshot(req).await.expect("response");
     assert_eq!(r.status(), StatusCode::BAD_REQUEST);
 }
 
@@ -471,13 +471,13 @@ async fn ai_label_uses_photo_and_sanitizes_color() {
     a.reply("Voilà :\n{\"producer\": \"Dom\", \"color\": \"orange\", \"vintage\": 2019}\nfin");
     let out = a.ok("POST", "/api/ai/label", json!({"photo": photo})).await;
     assert_eq!(out, json!({"producer": "Dom", "color": null, "vintage": 2019}));
-    let prompts = a.claude.prompts.lock().expect("verrou").clone();
+    let prompts = a.claude.prompts.lock().expect("lock").clone();
     assert_eq!(prompts.len(), 1);
     assert!(prompts[0].0.starts_with("Réponds UNIQUEMENT par un objet JSON"));
     assert!(prompts[0].0.contains(&format!("nous sommes en {}", year())));
     assert_eq!(prompts[0].1, Some(a.dir.path().join("photos").join(&photo)));
-    // Erreur du CLI → 503 ; réponse sans JSON → 503.
-    *a.claude.reply.lock().expect("verrou") = Err("quota".into());
+    // CLI error → 503; answer without JSON → 503.
+    *a.claude.reply.lock().expect("lock") = Err("quota".into());
     let r = a.send("POST", "/api/ai/label", Some(json!({"photo": photo}))).await;
     assert_eq!(
         (r.status, r.json()),
@@ -517,7 +517,7 @@ async fn ai_pairing_filters_picks() {
     a.reply("{\"picks\": [{\"wine_id\": 7, \"why\": \"x\"}, {\"wine_id\": 1, \"why\": \"y\"}], \"tip\": \"chambré\"}");
     let out = a.ok("POST", "/api/ai/pairing", json!({"dish": "  magret  "})).await;
     assert_eq!(out, json!({"picks": [{"wine_id": 1, "why": "y"}], "tip": "chambré"}));
-    let prompts = a.claude.prompts.lock().expect("verrou").clone();
+    let prompts = a.claude.prompts.lock().expect("lock").clone();
     let p = &prompts[0].0;
     assert!(p.starts_with("Tu es sommelier. Plat de ce soir : « magret »."));
     assert!(p.contains("\n1 | red | Dom Cuv | Cahors | 2018 | Malbec | garde 2022-2030\n"));
@@ -550,7 +550,7 @@ async fn ai_disabled() {
                     ..Options::default()
                 },
             )
-            .expect("ouverture"),
+            .expect("open"),
         ),
         claude: Arc::new(FakeClaude {
             reply: Mutex::new(Ok(String::new())),
@@ -563,7 +563,7 @@ async fn ai_disabled() {
     let r = a.send("POST", "/api/ai/pairing", Some(json!({"dish": "magret"}))).await;
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(r.json(), json!({"error": "L'IA n'est pas configurée."}));
-    // L'appli démarre quand même et dit pourquoi l'IA est absente.
+    // The app still starts and says why the AI is missing.
     let st = a.send("GET", "/api/state", None).await.json();
     assert_eq!(st["ai"], json!(false));
     assert_eq!(st["ai_error"], json!("APOGEE_AI_MODEL manque"));
@@ -596,7 +596,7 @@ async fn import_spreadsheet_rows() {
         Some((json!(2019), json!(12.5)))
     );
 
-    // Une ligne invalide annule tout, avec son numéro.
+    // An invalid row cancels everything, with its number.
     let r = a
         .send(
             "POST",
@@ -638,7 +638,7 @@ async fn import_native_export_roundtrip() {
     let r = dst.ok("POST", "/api/import/apogee", export.clone()).await;
     assert_eq!(r, json!({"wines": 2, "bottles": 2, "tastings": 1}));
     let s = dst.state().await;
-    // « Casier » existe déjà des deux côtés : réutilisée ; « Frigo » créée.
+    // « Casier » exists on both sides: reused; « Frigo » created.
     let zones: Vec<&str> = s["zones"]
         .as_array()
         .map(|z| z.iter().filter_map(|z| z["name"].as_str()).collect())
@@ -659,7 +659,7 @@ async fn import_native_export_roundtrip() {
     assert_eq!(places(&s), places(&export));
     assert_eq!(s["tastings"][0]["notes"], json!("souple"));
 
-    // Réimporter : les places sont prises, les nouvelles bouteilles sont « à ranger ».
+    // Importing again: the slots are taken, the new bottles are « to place ».
     dst.ok("POST", "/api/import/apogee", export).await;
     let s = dst.state().await;
     let unplaced = s["bottles"]

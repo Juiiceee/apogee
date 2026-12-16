@@ -21,7 +21,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      - name: Fixture JS à jour avec web/app.js
+      - name: JS fixture up to date with web/app.js
         run: node tests/fixtures/gen_js_fixtures.js | cmp - tests/fixtures/js_domain.json
 
   docker:
@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
-      - name: Image amd64 + arm64 (sans publication)
+      - name: amd64 + arm64 image (not published)
         uses: docker/build-push-action@v6
         with:
           context: .

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Apogee : image statique (musl) sans shell, utilisateur non-root.
-# Compilation croisée avec cargo-zigbuild : la plateforme de build compile pour amd64 et arm64 sans émulation.
+# Apogee: static (musl) image with no shell, non-root user.
+# Cross-compiled with cargo-zigbuild: the build platform compiles for amd64 and arm64 without emulation.
 
 FROM --platform=$BUILDPLATFORM rust:1.91-bookworm AS build
 ARG TARGETARCH
@@ -14,22 +14,22 @@ RUN apt-get update \
 RUN case "$TARGETARCH" in \
       amd64) echo x86_64-unknown-linux-musl ;; \
       arm64) echo aarch64-unknown-linux-musl ;; \
-      *) echo "architecture non prise en charge : $TARGETARCH" >&2; exit 1 ;; \
+      *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
     esac > /rust-target \
  && rustup target add "$(cat /rust-target)"
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src src
 COPY web web
-# Cache du registre partagé entre amd64 et arm64 : « locked » évite que les deux builds parallèles le décompressent en même temps.
+# Registry cache shared by amd64 and arm64: "locked" stops the two parallel builds from unpacking it at the same time.
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,id=apogee-target-${TARGETARCH} \
     cargo zigbuild --release --locked --target "$(cat /rust-target)" \
  && cp "target/$(cat /rust-target)/release/apogee" /apogee
-# Dossiers vides de l'image finale : /data appartient à l'utilisateur de l'appli, /tmp sert aux fichiers temporaires de SQLite.
+# Empty folders of the final image: /data belongs to the app user, /tmp holds SQLite temporary files.
 RUN mkdir -p /rootfs/data /rootfs/tmp && chown 65532:65532 /rootfs/data && chmod 1777 /rootfs/tmp
 
-# Binaire seul, pour les releases GitHub : docker buildx build --target binary --output type=local,dest=out .
+# Binary only, for GitHub releases: docker buildx build --target binary --output type=local,dest=out .
 FROM scratch AS binary
 COPY --from=build /apogee /apogee
 

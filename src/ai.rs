@@ -1,6 +1,6 @@
-//! IA sur action uniquement : scan d'étiquette et accord mets-vin.
-//! Le fournisseur (CLI Claude Code, API Anthropic, API compatible OpenAI) est derrière le trait
-//! `AiProvider`, ce qui permet aussi de le simuler dans les tests.
+//! AI on demand only: label scan and food pairing.
+//! The provider (Claude Code CLI, Anthropic API, OpenAI-compatible API) sits behind the
+//! `AiProvider` trait, which also lets the tests fake it.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -15,12 +15,12 @@ use crate::db::PairingWine;
 use crate::domain;
 use crate::error::ApiError;
 
-/// Délai maximal d'un appel IA (celui de la version Python).
+/// Maximum duration of an AI call (the Python version's).
 pub const TIMEOUT: Duration = Duration::from_secs(150);
 
 pub struct AiRequest {
     pub prompt: String,
-    /// Photo JPEG jointe (étiquette), pour le scan.
+    /// Attached JPEG photo (label), for the scan.
     pub image: Option<PathBuf>,
 }
 
@@ -43,17 +43,17 @@ impl From<AiError> for ApiError {
 
 pub type AiFuture = Pin<Box<dyn Future<Output = Result<String, AiError>> + Send>>;
 
-/// Exécute un prompt (avec une image éventuelle) et renvoie la réponse texte brute.
+/// Runs a prompt (with an optional image) and returns the raw text answer.
 pub trait AiProvider: Send + Sync {
     fn complete(&self, req: AiRequest) -> AiFuture;
 }
 
-// ---------- CLI Claude Code ----------
+// ---------- Claude Code CLI ----------
 
-/// `claude -p` sur l'hôte, connecté par l'utilisateur lui-même. Apogee ne manipule aucun identifiant.
+/// `claude -p` on the host, signed in by the user themselves. Apogee never handles credentials.
 pub struct ClaudeCli {
     pub bin: PathBuf,
-    /// Répertoire de travail sans image (celui des données, comme le Python).
+    /// Working directory without an image (the data folder, as in Python).
     pub workdir: PathBuf,
     pub timeout: Duration,
 }
@@ -72,7 +72,7 @@ impl AiProvider for ClaudeCli {
     fn complete(&self, req: AiRequest) -> AiFuture {
         let mut cmd = tokio::process::Command::new(&self.bin);
         match &req.image {
-            // Claude lit lui-même la photo avec l'outil Read, depuis son dossier.
+            // Claude reads the photo itself with the Read tool, from its folder.
             Some(img) => {
                 let name = img
                     .file_name()
@@ -117,7 +117,7 @@ fn short(msg: &str) -> String {
     msg.trim().chars().take(300).collect()
 }
 
-// ---------- API HTTP (Anthropic, compatible OpenAI) ----------
+// ---------- HTTP API (Anthropic, OpenAI-compatible) ----------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HttpFlavor {
@@ -132,7 +132,7 @@ pub const ANTHROPIC_MODEL: &str = "claude-opus-5-5";
 pub struct HttpProvider {
     flavor: HttpFlavor,
     client: reqwest::Client,
-    /// Sans `/` final.
+    /// Without a trailing `/`.
     base_url: String,
     api_key: Option<String>,
     model: String,
@@ -154,7 +154,7 @@ impl HttpProvider {
         })
     }
 
-    /// URL et corps JSON de la requête.
+    /// Request URL and JSON body.
     fn build(&self, prompt: &str, image_b64: Option<&str>) -> (String, Value) {
         match self.flavor {
             HttpFlavor::Anthropic => {
@@ -169,7 +169,7 @@ impl HttpProvider {
                     "messages": [{"role": "user", "content": content}],
                 });
                 if self.model == ANTHROPIC_MODEL {
-                    // Si le modèle refuse, l'API relance la même requête sur un modèle de repli.
+                    // If the model refuses, the API retries the same request on a fallback model.
                     body["fallbacks"] = json!("default");
                 }
                 (format!("{}/v1/messages", self.base_url), body)
@@ -180,7 +180,7 @@ impl HttpProvider {
                         {"type": "text", "text": prompt},
                         {"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{data}")}},
                     ]),
-                    // Texte seul : une simple chaîne, acceptée par tous les serveurs compatibles.
+                    // Text only: a plain string, accepted by every compatible server.
                     None => json!(prompt),
                 };
                 let body = json!({"model": self.model, "messages": [{"role": "user", "content": content}]});
@@ -206,7 +206,7 @@ impl HttpProvider {
     }
 }
 
-/// Texte de la réponse, ou message d'erreur lisible.
+/// Text of the answer, or a readable error message.
 pub fn response_text(flavor: HttpFlavor, status: u16, body: &str) -> Result<String, AiError> {
     let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     if !(200..300).contains(&status) {
@@ -268,7 +268,7 @@ impl AiProvider for HttpProvider {
     }
 }
 
-/// Extrait l'objet JSON de la réponse : du premier `{` au dernier `}` (regex `\{.*\}` du Python).
+/// Extracts the JSON object from the answer: from the first `{` to the last `}` (Python's `\{.*\}` regex).
 pub fn extract_json(text: &str) -> Result<Map<String, Value>, ApiError> {
     let unreadable = || ApiError::Unavailable("Réponse de l'IA illisible.".into());
     let start = text.find('{').ok_or_else(unreadable)?;
@@ -276,17 +276,17 @@ pub fn extract_json(text: &str) -> Result<Map<String, Value>, ApiError> {
     match serde_json::from_str::<Value>(&text[start..=end]) {
         Ok(Value::Object(m)) => Ok(m),
         Ok(_) => Err(unreadable()),
-        // json.loads lève ValueError → 400 côté Python.
+        // json.loads raises ValueError → 400 in the Python version.
         Err(e) => Err(ApiError::bad(e.to_string())),
     }
 }
 
-/// Consigne du scan. Le fournisseur y joint l'image (le CLI ajoute « Lis l'image … avec l'outil Read. »).
-/// Langue des phrases rédigées par l'IA (`garde_note`, `why`, `tip`).
+/// Language of the sentences written by the AI (`garde_note`, `why`, `tip`).
 fn language(lang: &str) -> &'static str {
     if lang == "en" { "en anglais" } else { "en français" }
 }
 
+/// Label scan instructions. The provider attaches the image (the CLI adds « Lis l'image … avec l'outil Read. »).
 pub fn label_prompt(year: i64, lang: &str) -> String {
     let lang = language(lang);
     format!(
@@ -299,7 +299,7 @@ garde_note (1 phrase {lang} qui justifie la garde)."
     )
 }
 
-/// Seule `color` est contrôlée : hors liste, elle devient `null` (la clé est toujours présente).
+/// Only `color` is checked: outside the list it becomes `null` (the key is always present).
 pub fn finish_label(mut out: Map<String, Value>) -> Map<String, Value> {
     let valid = out.get("color").and_then(Value::as_str).is_some_and(domain::is_color);
     if !valid {
@@ -321,7 +321,7 @@ Réponds UNIQUEMENT par un JSON : {{\"picks\": [{{\"wine_id\": <id>, \"why\": \"
     )
 }
 
-/// Garde au plus 3 picks dont le `wine_id` est dans la cave (égalité numérique Python : `3 == 3.0`).
+/// Keeps at most 3 picks whose `wine_id` is in the cellar (Python numeric equality: `3 == 3.0`).
 pub fn finish_pairing(mut out: Map<String, Value>, ids: &[i64]) -> Map<String, Value> {
     let in_cave = |v: &Value| match v {
         Value::Bool(b) => ids.contains(&i64::from(*b)),
@@ -383,7 +383,7 @@ mod tests {
         );
     }
 
-    /// Faux serveur : renvoie `reply` et garde les en-têtes et le corps reçus.
+    /// Fake server: returns `reply` and records the received headers and body.
     async fn fake_server(
         reply: Value,
         status: u16,
@@ -399,7 +399,7 @@ mod tests {
             let reply = reply.clone();
             async move {
                 log.lock()
-                    .expect("verrou")
+                    .expect("lock")
                     .push((headers, serde_json::from_str(&body).unwrap_or(Value::Null)));
                 (
                     axum::http::StatusCode::from_u16(status).expect("statut"),
@@ -422,7 +422,7 @@ mod tests {
         .await;
         let dir = tempfile::tempdir().expect("tempdir");
         let img = dir.path().join("x.jpg");
-        std::fs::write(&img, [0xFF, 0xD8, 0xFF]).expect("écriture");
+        std::fs::write(&img, [0xFF, 0xD8, 0xFF]).expect("write");
         let p = HttpProvider::new(
             HttpFlavor::Anthropic,
             format!("{url}/"),
@@ -436,9 +436,9 @@ mod tests {
                 image: Some(img),
             })
             .await
-            .expect("réponse");
+            .expect("response");
         assert_eq!(out, "{\"a\": 1}");
-        let (h, body) = seen.lock().expect("verrou")[0].clone();
+        let (h, body) = seen.lock().expect("lock")[0].clone();
         assert_eq!(h["x-api-key"], "k");
         assert_eq!(h["anthropic-version"], "2026-10-21");
         assert_eq!(body["model"], ANTHROPIC_MODEL);
@@ -460,9 +460,9 @@ mod tests {
                 image: None,
             })
             .await
-            .expect("réponse");
+            .expect("response");
         assert_eq!(out, "ok");
-        let (h, body) = seen.lock().expect("verrou")[0].clone();
+        let (h, body) = seen.lock().expect("lock")[0].clone();
         assert!(h.get("authorization").is_none());
         assert_eq!(
             body,
@@ -507,7 +507,7 @@ mod tests {
         let photos = dir.path().join("photos");
         std::fs::create_dir(&photos).expect("mkdir");
         let cli = ClaudeCli::new(bin, dir.path().to_path_buf());
-        let real = |p: &std::path::Path| std::fs::canonicalize(p).expect("chemin").display().to_string();
+        let real = |p: &std::path::Path| std::fs::canonicalize(p).expect("path").display().to_string();
 
         let out = cli
             .complete(AiRequest {
@@ -515,7 +515,7 @@ mod tests {
                 image: Some(photos.join("a.jpg")),
             })
             .await
-            .expect("sortie");
+            .expect("output");
         let expected = format!(
             "{}\n[-p]\n[Lis l'image a.jpg (étiquette de vin) avec l'outil Read.\nConsigne]\n[--model]\n[sonnet]\n[--output-format]\n[text]\n[--allowedTools]\n[Read]\n",
             real(&photos)
@@ -528,7 +528,7 @@ mod tests {
                 image: None,
             })
             .await
-            .expect("sortie");
+            .expect("output");
         let expected = format!(
             "{}\n[-p]\n[Plat]\n[--model]\n[sonnet]\n[--output-format]\n[text]\n",
             real(dir.path())

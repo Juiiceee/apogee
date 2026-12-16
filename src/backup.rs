@@ -1,7 +1,7 @@
-//! Sauvegarde quotidienne : `backups/apogee-AAAA-MM-JJ.tar` (base + photos), 7 jours gardés.
+//! Daily backup: `backups/apogee-YYYY-MM-DD.tar` (database + photos), 7 days kept.
 //!
-//! La base est copiée avec `VACUUM INTO` (instantané cohérent, même pendant l'utilisation).
-//! Pour restaurer : arrêter Apogee, extraire l'archive dans le dossier de données, relancer.
+//! The database is copied with `VACUUM INTO` (consistent snapshot, even while in use).
+//! To restore: stop Apogee, extract the archive into the data folder, start again.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use rusqlite::Connection;
 
 use crate::photos;
 
-/// Nombre de sauvegardes gardées.
+/// Number of backups kept.
 pub const KEEP: usize = 7;
 const PREFIX: &str = "apogee-";
 const SUFFIX: &str = ".tar";
@@ -27,8 +27,8 @@ pub fn backups_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("backups")
 }
 
-/// Fait la sauvegarde du jour `date` (AAAA-MM-JJ) si elle n'existe pas encore, puis fait la rotation.
-/// Renvoie le chemin de l'archive créée, `None` si elle existait déjà.
+/// Makes the backup for `date` (YYYY-MM-DD) if it does not exist yet, then rotates.
+/// Returns the path of the new archive, `None` if it already existed.
 pub fn run(conn: &Connection, data_dir: &Path, date: &str) -> Result<Option<PathBuf>, BackupError> {
     let dir = backups_dir(data_dir);
     std::fs::create_dir_all(&dir)?;
@@ -67,7 +67,7 @@ fn write_archive(db: &Path, photos_dir: &Path, out: &Path) -> Result<(), BackupE
     Ok(())
 }
 
-/// Garde les `KEEP` archives les plus récentes (le nom contient la date, l'ordre alphabétique suffit).
+/// Keeps the `KEEP` most recent archives (the name holds the date, so alphabetical order works).
 fn rotate(dir: &Path) -> Result<(), BackupError> {
     let mut archives: Vec<PathBuf> = std::fs::read_dir(dir)?
         .filter_map(Result::ok)
@@ -112,10 +112,10 @@ mod tests {
 
         let first = run(&conn, data, "2026-12-01").unwrap().unwrap();
         assert_eq!(entries(&first), vec!["cave.db".to_string(), format!("photos/{photo}")]);
-        // Même jour : rien de plus.
+        // Same day: nothing more.
         assert!(run(&conn, data, "2026-12-01").unwrap().is_none());
 
-        // L'instantané est une vraie base, avec les données.
+        // The snapshot is a real database, with the data.
         let mut t = tar::Archive::new(File::open(&first).unwrap());
         let out = dir.path().join("restore");
         t.unpack(&out).unwrap();
@@ -123,7 +123,7 @@ mod tests {
         let zones: i64 = restored
             .query_row("SELECT COUNT(*) FROM zones", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(zones, 2); // zone par défaut + Test
+        assert_eq!(zones, 2); // default zone + Test
 
         for d in 2..=9 {
             run(&conn, data, &format!("2026-12-{d:02}")).unwrap();
