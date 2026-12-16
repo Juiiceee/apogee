@@ -11,7 +11,7 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 - **Cellar map**: racks (grid) or wine fridges (shelves), slots named A1, A2…; tap to move or swap bottles, or place them automatically.
 - **Drinking windows**: entered by hand, estimated by the AI, or guessed from built-in rules (region × colour × vintage). Every bottle is tagged *wait*, *ready*, *peak*, *drink soon* or *past*.
 - **Tasting journal**: rating, dish, occasion and notes each time you open a bottle.
-- **Optional AI**: label scan and food pairing, with Anthropic, Ollama or any OpenAI-compatible API. Without it, everything else works.
+- **Optional AI**: label scan (take a photo on your phone, or paste or drop an image on desktop) and food pairing, with Anthropic, Ollama or any OpenAI-compatible API. Without it, everything else works.
 - **Household accounts**: one shared cellar, several users. Or plug it behind your existing auth proxy.
 - **Import**: CellarTracker and Vivino CSV exports, any spreadsheet saved as CSV (you map the columns), or an Apogee JSON export.
 - **Daily backups** of the database and photos, 7 days kept.
