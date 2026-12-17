@@ -92,6 +92,14 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 /* ---------- Cards ---------- */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 .empty { text-align: center; padding: 34px 20px; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius); }
+.empty p { margin: 0 auto 16px; max-width: 34ch; }
+.empty .btn { color: var(--ink); }
+/* First load: a brass hairline that runs along the top, shown only if loading takes more than 300ms. */
+.loading { position: fixed; top: var(--safe-t); left: 0; right: 0; height: 2px; overflow: hidden; opacity: 0; animation: fade-in .2s ease .3s forwards; }
+.loading::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; background: var(--brass); animation: loading-run 1.1s ease-in-out infinite; }
+@keyframes loading-run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@keyframes fade-in { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .loading::after { width: 100%; animation: none; opacity: .6; } }
 .empty .bottle-art { margin: 0 auto 12px; opacity: .8; }
 .empty b { display: block; color: var(--ink); font: 500 21px var(--serif); margin-bottom: 4px; }
 

@@ -1051,4 +1051,10 @@ async function boot() {
   if (AUTH.setup || !AUTH.user) return showAuth();
   await reload(); route();
 }
-boot().catch((e) => ($("#view").innerHTML = `<div class="empty mt"><b>${t("Apogee injoignable")}</b>${esc(e.message)}</div>`));
+boot().catch((e) => {
+  // fetch() rejects with a TypeError when the server cannot be reached at all: say that in words.
+  const why = e instanceof TypeError ? t("Le serveur ne répond pas. Vérifie qu'Apogee tourne et que tu es sur le bon réseau.") : e.message;
+  $("#view").innerHTML = `<div class="empty mt"><b>${t("Apogee injoignable")}</b><p>${esc(why)}</p>
+    <button class="btn" id="retry">${t("Réessayer")}</button></div>`;
+  $("#retry").addEventListener("click", () => location.reload());
+});
