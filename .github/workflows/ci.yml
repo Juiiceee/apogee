@@ -1,9 +1,12 @@
 name: CI
 
+# A change to the docs alone builds nothing.
 on:
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "licenses/**", "LICENSE"]
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**", "licenses/**", "LICENSE"]
 
 permissions:
   contents: read

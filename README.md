@@ -6,6 +6,12 @@ Apogee maps your racks and wine fridges slot by slot, tracks each wine's drinkin
 
 One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data stays on your machine.
 
+![Apogee on a phone: home, cellar map and a wine page](docs/screenshots/phone.png)
+
+![Apogee on a computer: the wine list](docs/screenshots/desktop.png)
+
+<sub>Screenshots taken with sample data.</sub>
+
 ## Features
 
 - **Cellar map**: racks (grid) or wine fridges (shelves), slots named A1, A2…; tap to move or swap bottles, or place them automatically.
@@ -131,6 +137,15 @@ Check the download against `SHA256SUMS` from the same release. To run it as a se
 
 See [`docs/REVERSE_PROXY.md`](docs/REVERSE_PROXY.md) for Caddy, Traefik and nginx examples, and for delegating login to Authelia or Authentik. In short: allow 12 MB request bodies and 150 s responses, and set `APOGEE_BASE_URL`.
 
+## Security and privacy
+
+- **Nothing leaves your machine** unless you enable the AI: no analytics, no third-party fonts or scripts. With the AI on, only the label photo or the dish and your wine list are sent, and only when you press the button.
+- **Passwords** are hashed with Argon2id. Five wrong attempts lock the user name for a minute.
+- **Sessions** use an HttpOnly, SameSite cookie (Secure when `APOGEE_BASE_URL` is HTTPS). The database stores only a SHA-256 hash of each session token, so a copy of the database cannot be used to sign in.
+- **Your API key** stays in your environment. It is never written to the database, the logs or the backups.
+
+Found a security issue? Please open a [private security advisory](https://github.com/Juiiceee/apogee/security/advisories/new) rather than a public issue.
+
 ## Homepage widget
 
 ```yaml
@@ -171,3 +186,5 @@ The image runs as user 65532. Run `sudo chown 65532:65532 data`, or add `user: "
 ## License
 
 [AGPL-3.0](LICENSE). You can self-host, modify and share it; if you offer a modified version to others over a network, you must publish your changes.
+
+The title font, [EB Garamond](https://github.com/octaviopardo/EBGaramond12), is embedded under the [SIL Open Font License](licenses/EB-Garamond-OFL.txt). Apogee loads nothing from third-party servers.
