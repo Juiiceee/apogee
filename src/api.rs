@@ -138,7 +138,34 @@ pub fn router_shared(state: Arc<AppState>) -> Router {
 
 type Shared = Arc<AppState>;
 
-async fn handle(State(st): State<Shared>, req: Request) -> Response {
+/// Content-Security-Policy: everything comes from Apogee itself. Inline `style` attributes stay allowed
+/// (the front end sets colours with them); inline scripts, plugins and framing do not.
+const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; \
+object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+/// Security headers added to every response.
+const SECURITY_HEADERS: [(header::HeaderName, &str); 5] = [
+    (header::CONTENT_SECURITY_POLICY, CSP),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::X_FRAME_OPTIONS, "DENY"),
+    (header::REFERRER_POLICY, "same-origin"),
+    (
+        header::HeaderName::from_static("permissions-policy"),
+        "geolocation=(), microphone=(), payment=(), usb=()",
+    ),
+];
+
+async fn handle(st: State<Shared>, req: Request) -> Response {
+    let mut resp = route_request(st, req).await;
+    let headers = resp.headers_mut();
+    for (name, value) in SECURITY_HEADERS {
+        headers.insert(name, header::HeaderValue::from_static(value));
+    }
+    resp
+}
+
+async fn route_request(State(st): State<Shared>, req: Request) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
     if path == "/api/auth" || path.starts_with("/api/auth/") || path == "/api/users" || path.starts_with("/api/users/")
@@ -155,7 +182,10 @@ async fn handle(State(st): State<Shared>, req: Request) -> Response {
         }
     }
     let result = match method {
-        Method::GET | Method::HEAD => get_route(&st, &path).await,
+        Method::GET | Method::HEAD => {
+            let inm = req.headers().get(header::IF_NONE_MATCH).cloned();
+            get_route(&st, &path).await.map(|r| not_modified(r, inm.as_ref()))
+        }
         Method::POST | Method::PUT | Method::DELETE => match read_body(req, &method).await {
             Ok(body) => api_route(st, &method, &path, body)
                 .await
@@ -206,16 +236,46 @@ fn file_response(body: Vec<u8>, content_type: String, cache: &'static str) -> Re
         .into_response()
 }
 
+/// "no-cache" makes the browser revalidate each time; the ETag (content hash) lets it do so with
+/// a 304 instead of downloading the file again.
 fn asset(name: &str, content_type: &str) -> Result<Response, ApiError> {
     let file = Assets::get(name).ok_or(ApiError::NotFound)?;
-    Ok(file_response(
-        file.data.into_owned(),
-        content_type.to_owned(),
-        "no-cache",
-    ))
+    let etag: String = file
+        .metadata
+        .sha256_hash()
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut resp = file_response(file.data.into_owned(), content_type.to_owned(), "no-cache");
+    if let Ok(v) = header::HeaderValue::from_str(&format!("\"{etag}\"")) {
+        resp.headers_mut().insert(header::ETAG, v);
+    }
+    Ok(resp)
 }
 
-/// Served static file name: `^[\w.-]+\.(css|js|svg|png|webmanifest)$`, returns its MIME type.
+/// 304 Not Modified when the browser already holds this exact version (`If-None-Match` = our ETag).
+fn not_modified(resp: Response, if_none_match: Option<&header::HeaderValue>) -> Response {
+    let (Some(inm), Some(etag)) = (if_none_match, resp.headers().get(header::ETAG)) else {
+        return resp;
+    };
+    let matches = inm.to_str().is_ok_and(|v| {
+        v.split(',')
+            .any(|t| t.trim() == "*" || t.trim().trim_start_matches("W/") == etag)
+    });
+    if !matches {
+        return resp;
+    }
+    let mut out = StatusCode::NOT_MODIFIED.into_response();
+    for k in [header::ETAG, header::CACHE_CONTROL] {
+        if let Some(v) = resp.headers().get(&k) {
+            out.headers_mut().insert(k, v.clone());
+        }
+    }
+    out
+}
+
+/// Served static file name: `^[\w.-]+\.(css|js|svg|png|webmanifest|woff2)$`, returns its MIME type.
 fn static_type(name: &str) -> Option<&'static str> {
     let (stem, ext) = name.rsplit_once('.')?;
     let valid = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '-');
@@ -228,6 +288,7 @@ fn static_type(name: &str) -> Option<&'static str> {
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "webmanifest" => "application/manifest+json",
+        "woff2" => "font/woff2",
         _ => return None,
     })
 }
@@ -259,7 +320,16 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
     }
     let name = path.strip_prefix('/').unwrap_or(path);
     match static_type(name) {
-        // ⚠ `; charset=utf-8` added to every type, PNG included, as in Python.
+        // Fonts are not text, and their file name changes with their content: cached for a year.
+        Some(t @ "font/woff2") => {
+            let file = Assets::get(name).ok_or(ApiError::NotFound)?;
+            Ok(file_response(
+                file.data.into_owned(),
+                t.to_owned(),
+                "public, max-age=31536000, immutable",
+            ))
+        }
+        // ⚠ `; charset=utf-8` added to every other type, PNG included, as in Python.
         Some(t) => asset(name, &format!("{t}; charset=utf-8")),
         None => Err(ApiError::NotFound),
     }
@@ -567,6 +637,10 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
         ("POST", "/api/auth/login") if local => {
             let username = get(&body, "username").as_str().unwrap_or_default().trim().to_owned();
             let password = get(&body, "password").as_str().unwrap_or_default().to_owned();
+            // No account can have a longer name or password: refused before being stored or hashed.
+            if username.chars().count() > auth::MAX_USERNAME || password.len() > auth::MAX_PASSWORD {
+                return Err(ApiError::bad("nom d'utilisateur ou mot de passe incorrect"));
+            }
             st.throttle.check(&username)?;
             let name = username.clone();
             let found = with_tx(st, move |c| auth::find_for_login(c, &name)).await?;

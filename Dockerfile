@@ -18,13 +18,18 @@ RUN case "$TARGETARCH" in \
     esac > /rust-target \
  && rustup target add "$(cat /rust-target)"
 WORKDIR /src
+# Dependencies first, against an empty crate: this layer only changes with Cargo.toml / Cargo.lock,
+# so the CI layer cache skips it when only Apogee's own code changes. Registry and target stay in
+# the layer (not in cache mounts, which CI runners lose between runs).
 COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo "fn main() {}" > src/main.rs && touch src/lib.rs \
+ && cargo zigbuild --release --locked --target "$(cat /rust-target)" \
+ && rm -rf src
 COPY src src
 COPY web web
-# Registry cache shared by amd64 and arm64: "locked" stops the two parallel builds from unpacking it at the same time.
-RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,target=/src/target,id=apogee-target-${TARGETARCH} \
-    cargo zigbuild --release --locked --target "$(cat /rust-target)" \
+# touch: the real sources must look newer than the empty crate built above.
+RUN touch src/main.rs src/lib.rs \
+ && cargo zigbuild --release --locked --target "$(cat /rust-target)" \
  && cp "target/$(cat /rust-target)/release/apogee" /apogee
 # Empty folders of the final image: /data belongs to the app user, /tmp holds SQLite temporary files.
 RUN mkdir -p /rootfs/data /rootfs/tmp && chown 65532:65532 /rootfs/data && chmod 1777 /rootfs/tmp

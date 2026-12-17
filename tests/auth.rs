@@ -218,6 +218,35 @@ async fn login_is_throttled() {
 }
 
 #[tokio::test]
+async fn oversized_login_is_refused_like_a_wrong_password() {
+    let a = app(AuthMode::Local);
+    a.call(
+        "POST",
+        "/api/auth/setup",
+        Some(json!({"username": "lou", "password": "motdepasse"})),
+        &[],
+    )
+    .await;
+    for body in [
+        json!({"username": "x".repeat(10_000), "password": "motdepasse"}),
+        json!({"username": "lou", "password": "x".repeat(100_000)}),
+    ] {
+        let r = a.call("POST", "/api/auth/login", Some(body), &[]).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
+    // Refused before counting as a failure: the real account is not locked by them.
+    let r = a
+        .call(
+            "POST",
+            "/api/auth/login",
+            Some(json!({"username": "lou", "password": "motdepasse"})),
+            &[],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn admin_manages_household_users() {
     let a = app(AuthMode::Local);
     let admin = session(
