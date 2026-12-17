@@ -32,7 +32,7 @@
 
 Apogee maps your racks and wine fridges slot by slot, tracks each wine's drinking window, and shows at a glance what is ready, at its peak, or about to fade. An optional AI reads a photo of the label to fill in the form, and suggests a bottle from *your* cellar for tonight's dish.
 
-One ~5 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data stays on your machine.
+One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data stays on your machine.
 
 ![Apogee on a phone: home, cellar map and a wine page](docs/screenshots/phone.png)
 
