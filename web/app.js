@@ -95,6 +95,13 @@ const slotName = (z, r, c) => `${String.fromCharCode(65 + r)}${c + 1}`;
 const money = (v) => new Intl.NumberFormat(LOCALE(), { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v || 0);
 const fmtDate = (d) => new Date(d).toLocaleDateString(LOCALE(), { day: "numeric", month: "long", year: "numeric" });
 
+// The logo moon, for empty states. Each call gets its own gradient id: a gradient
+// defined in a hidden SVG (the sidebar brand on phones) does not paint elsewhere.
+let moonSeq = 0;
+function moonArt(size = 44) {
+  const id = `moon${++moonSeq}`;
+  return `<svg class="moon-art" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c77d"/><stop offset=".45" stop-color="#d9566e"/><stop offset="1" stop-color="#6e1a2b"/></linearGradient></defs><path fill="url(#${id})" fill-rule="evenodd" d="M100 50a50 50 0 1 1-100 0a50 50 0 1 1 100 0ZM71.39 39.39a32 32 0 1 1-64 0a32 32 0 1 1 64 0Z"/></svg>`;
+}
 function bottleArt(w, size = 46) {
   const c = w ? wc(w) : "var(--c-red)";
   return `<svg class="bottle-art" width="${size * 0.5}" height="${size}" viewBox="0 0 30 90" aria-hidden="true">
@@ -325,7 +332,7 @@ function renderList() {
   <div class="chips">${chips.map(([k, l]) => `<button class="chip ${ui.listFilter === k ? "on" : ""}" data-lf="${k}">${COLORS[k] ? `<i class="dot" style="--wc:${COLORS[k].css}"></i>` : ""}${l}</button>`).join("")}</div>
   <div class="sortline"><label class="toggle" style="gap:8px"><input type="checkbox" id="gone" ${ui.showGone ? "checked" : ""}> ${t("Inclure les bus")}</label>
     <select id="sort" aria-label="${t("Trier")}">${[["garde", "Par urgence"], ["vintage", "Par millésime"], ["recent", "Ajout récent"], ["name", "Par nom"], ["rating", "Par note"]].map(([k, l]) => `<option value="${k}" ${ui.listSort === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></div>
-  <div class="list" id="list">${ws.length ? ws.map(rowWine).join("") : `<div class="empty">${t(S.wines.length ? "Aucun vin ne correspond." : "Aucun vin pour l'instant.")}</div>`}</div>`;
+  <div class="list" id="list">${ws.length ? ws.map(rowWine).join("") : (S.wines.length ? `<div class="empty">${t("Aucun vin ne correspond.")}</div>` : `<div class="empty">${moonArt()}${t("Aucun vin pour l'instant.")}</div>`)}</div>`;
 }
 function rowWine(w) {
   return `<a class="row-wine ${w.in_cellar ? "" : "gone"}" href="#/vin/${w.id}">
@@ -407,7 +414,7 @@ function renderJournal() {
     <div class="stat"><b>${ts.length}</b><span>${pl(ts.length, "bouteille", "bouteilles")} ${pl(ts.length, "ouverte", "ouvertes")}</span></div>
     <div class="stat accent"><b>${avg}</b><span>${t("note moyenne")}</span></div>
     <div class="stat"><b style="font-size:18px;line-height:1.25">${best ? esc(wineTitle(wineById(best.wine_id) || {})) : "–"}</b><span>${t("coup de cœur")}</span></div></div>
-  ${ts.length ? `<div class="journal">${out}</div>` : `<div class="empty mt"><b>${t("Rien encore")}</b>${t("Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.")}</div>`}`;
+  ${ts.length ? `<div class="journal">${out}</div>` : `<div class="empty mt">${moonArt()}<b>${t("Rien encore")}</b>${t("Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.")}</div>`}`;
 }
 
 /* ---------- Settings ---------- */
