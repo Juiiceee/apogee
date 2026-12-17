@@ -425,6 +425,7 @@ function renderSettings() {
       <div class="grid2"><button class="btn primary" data-save>${t("Enregistrer")}</button><button class="btn danger" data-del>${t("Supprimer")}</button></div></div>`).join("")}
   </div>
   <div class="actions"><button class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une zone")}</button>
+    <button class="btn ghost wide" id="exportCsv">${t("Exporter la cave (CSV, tableur)")}</button>
     <a class="btn ghost wide" href="/api/state" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
     <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
   <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
@@ -526,6 +527,32 @@ const IMPORT_FIELDS = [
   ["notes", "Notes", ["personal note", "notes", "note", "your review", "commentaire"]],
 ];
 const plain = (x) => String(x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/* ---------- CSV export ---------- */
+// One row per wine still in the cellar. The headers are names the importer recognises, so the file comes back in as is.
+const CSV_COLUMNS = [
+  ["Producer", (w) => w.producer], ["Name", (w) => w.name], ["Vintage", (w) => w.vintage], ["Color", (w) => w.color],
+  ["Appellation", (w) => w.appellation], ["Region", (w) => w.region], ["Country", (w) => w.country], ["Grapes", (w) => w.grapes],
+  ["Size", (w) => (w.size_ml ? `${w.size_ml} ml` : "")], ["Price", (w) => w.price], ["Quantity", (w) => w.in_cellar],
+  ["Drink from", (w) => w.drink_from], ["Drink until", (w) => w.drink_until], ["Purchased from", (w) => w.purchased_from], ["Notes", (w) => w.notes],
+];
+function cellarCSV(wines) {
+  const cell = (v) => {
+    let x = String(v ?? "");
+    if (/^[=+@\t\r]/.test(x)) x = "'" + x; // a spreadsheet would run a cell starting with = + or @ as a formula
+    return /[",;\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x;
+  };
+  const rows = wines.filter((w) => w.in_cellar > 0).map((w) => CSV_COLUMNS.map(([, get]) => cell(get(w))).join(","));
+  // BOM: Excel otherwise reads the accents as Latin-1.
+  return "\uFEFF" + [CSV_COLUMNS.map(([h]) => h).join(","), ...rows].join("\r\n") + "\r\n";
+}
+function downloadCSV() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([cellarCSV(S.wines)], { type: "text/csv;charset=utf-8" }));
+  a.download = `apogee-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 function parseCSV(text) {
   text = text.replace(/^\uFEFF/, "");
@@ -679,6 +706,7 @@ function bindView(name, arg) {
   if (name === "carnet") $$("[data-wine]").forEach((t) => t.onclick = () => (location.hash = `#/vin/${t.dataset.wine}`));
   if (name === "reglages") {
     bindAccount();
+    $("#exportCsv").onclick = downloadCSV;
     $("#importBtn").onclick = () => { const i = $("#importFile"); i.value = ""; i.click(); };
     $("#importFile").onchange = (e) => e.target.files[0] && startImport(e.target.files[0]);
     $$("[data-lang]").forEach((b) => b.onclick = () => { try { localStorage.setItem("apogee.lang", b.dataset.lang); } catch {} setLang(b.dataset.lang); route(); });
