@@ -215,7 +215,7 @@ fn asset(name: &str, content_type: &str) -> Result<Response, ApiError> {
     ))
 }
 
-/// Served static file name: `^[\w.-]+\.(css|js|svg|png|webmanifest)$`, returns its MIME type.
+/// Served static file name: `^[\w.-]+\.(css|js|svg|png|webmanifest|woff2)$`, returns its MIME type.
 fn static_type(name: &str) -> Option<&'static str> {
     let (stem, ext) = name.rsplit_once('.')?;
     let valid = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '-');
@@ -228,6 +228,7 @@ fn static_type(name: &str) -> Option<&'static str> {
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "webmanifest" => "application/manifest+json",
+        "woff2" => "font/woff2",
         _ => return None,
     })
 }
@@ -259,7 +260,16 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
     }
     let name = path.strip_prefix('/').unwrap_or(path);
     match static_type(name) {
-        // ⚠ `; charset=utf-8` added to every type, PNG included, as in Python.
+        // Fonts are not text, and their file name changes with their content: cached for a year.
+        Some(t @ "font/woff2") => {
+            let file = Assets::get(name).ok_or(ApiError::NotFound)?;
+            Ok(file_response(
+                file.data.into_owned(),
+                t.to_owned(),
+                "public, max-age=31536000, immutable",
+            ))
+        }
+        // ⚠ `; charset=utf-8` added to every other type, PNG included, as in Python.
         Some(t) => asset(name, &format!("{t}; charset=utf-8")),
         None => Err(ApiError::NotFound),
     }
