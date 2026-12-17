@@ -2,6 +2,10 @@
 //!
 //! The database is copied with `VACUUM INTO` (consistent snapshot, even while in use).
 //! To restore: stop Apogee, extract the archive into the data folder, start again.
+//!
+//! The same daily pass deletes label photos no wine refers to any more (wine deleted, photo
+//! replaced, form abandoned after a scan) once they are older than `KEEP` days: by then every
+//! kept archive still holds them, so a mistake can be undone from a backup.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -46,7 +50,41 @@ pub fn run(conn: &Connection, data_dir: &Path, date: &str) -> Result<Option<Path
     result?;
     std::fs::rename(&partial, &target)?;
     rotate(&dir)?;
+    let removed = prune_orphan_photos(conn, &data_dir.join("photos"), std::time::SystemTime::now())?;
+    if removed > 0 {
+        tracing::info!("{removed} photo(s) sans vin supprimée(s)");
+    }
     Ok(Some(target))
+}
+
+/// Deletes the photos that no wine refers to and that were last written more than `KEEP` days
+/// before `now`. Returns how many were deleted.
+fn prune_orphan_photos(conn: &Connection, photos_dir: &Path, now: std::time::SystemTime) -> Result<usize, BackupError> {
+    let mut stmt = conn.prepare("SELECT photo FROM wines WHERE photo IS NOT NULL")?;
+    let used: std::collections::HashSet<String> = stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<_, _>>()?;
+    let age = std::time::Duration::from_secs(KEEP as u64 * 86_400);
+    let Ok(entries) = std::fs::read_dir(photos_dir) else {
+        return Ok(0);
+    };
+    let mut removed = 0;
+    for entry in entries.filter_map(Result::ok) {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if !photos::is_photo_name(&name) || used.contains(&name) {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| now.duration_since(t).is_ok_and(|d| d > age));
+        if old && std::fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 fn write_archive(db: &Path, photos_dir: &Path, out: &Path) -> Result<(), BackupError> {
@@ -136,5 +174,42 @@ mod tests {
         assert_eq!(left.len(), KEEP);
         assert_eq!(left.first().map(String::as_str), Some("apogee-2026-12-03.tar"));
         assert_eq!(left.last().map(String::as_str), Some("apogee-2026-12-09.tar"));
+    }
+
+    #[test]
+    fn orphan_photos_go_after_a_week() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        std::fs::create_dir(&photos).unwrap();
+        let conn = crate::db::open(&dir.path().join("cave.db")).unwrap();
+        let name = |c: char| format!("{}.jpg", c.to_string().repeat(32));
+        let (kept, orphan, fresh) = (name('a'), name('b'), name('c'));
+        for n in [&kept, &orphan, &fresh] {
+            std::fs::write(photos.join(n), [0xFF, 0xD8]).unwrap();
+        }
+        std::fs::write(photos.join("notes.txt"), "x").unwrap();
+        conn.execute(
+            "INSERT INTO wines (producer, photo, created_at) VALUES ('X', ?1, '2026-01-01')",
+            [&kept],
+        )
+        .unwrap();
+        let now = std::time::SystemTime::now();
+        let old = now - std::time::Duration::from_secs(8 * 86_400);
+        for n in [&kept, &orphan, "notes.txt"] {
+            File::options()
+                .write(true)
+                .open(photos.join(n))
+                .unwrap()
+                .set_modified(old)
+                .unwrap();
+        }
+        assert_eq!(prune_orphan_photos(&conn, &photos, now).unwrap(), 1);
+        let mut left: Vec<String> = std::fs::read_dir(&photos)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        // Used, too recent, or not a photo name: all stay.
+        assert_eq!(left, vec![kept, fresh, "notes.txt".to_string()]);
     }
 }

@@ -104,6 +104,8 @@ Database migrations run automatically on startup. Phones and desktop apps reload
 
 Every day Apogee writes `backups/apogee-YYYY-MM-DD.tar` (database + photos) in its data volume and keeps the last 7. The container runs on UTC.
 
+The same daily pass deletes label photos that no wine uses any more (wine deleted, photo replaced) once they are more than 7 days old, so every kept backup still has them.
+
 Copy them somewhere else from time to time. With the default named volume:
 
 ```sh
