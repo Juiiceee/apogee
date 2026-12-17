@@ -239,6 +239,14 @@ function renderHome() {
     <div id="pairOut">${pairingHTML()}</div>
   </section>` : ""}
 
+  ${stockShort().length ? `<h2 class="section">${t("À racheter")}</h2><div class="wlist">${stockShort().map((r) => {
+    const w = r.wine_id ? wineById(r.wine_id) : null;
+    const dot = w ? wc(w) : r.color && COLORS[r.color] ? COLORS[r.color].css : "var(--line)";
+    const inner = `<i class="dot" style="--wc:${dot}"></i><span class="wmain"><b>${esc(stockLabel(r))}</b><small>${t("garder au moins {n}", { n: r.min_qty })}</small></span>
+      <span class="wside"><b class="stock-count">${t("{a} sur {b}", { a: r.have, b: r.min_qty })}</b><small>${t("en cave")}</small></span>`;
+    return w ? `<a class="wrow" href="#/vin/${w.id}">${inner}</a>` : `<div class="wrow">${inner}</div>`;
+  }).join("")}</div>` : ""}
+
   <h2 class="section">${t("À boire en priorité")} <small>${prio.length ? prio.length + " " + pl(prio.length, "vin", "vins") : ""}</small></h2>
   ${prio.length ? `<div class="wlist">${prio.map(card).join("")}</div>` : `<div class="empty">${t("Rien d'urgent : aucune bouteille à son apogée ou en fin de garde.")}</div>`}
 
@@ -384,6 +392,8 @@ function renderWine(id) {
     <button class="btn" id="addBottles"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Bouteilles")}</button>
     <button class="btn" id="editWine"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${t("Modifier")}</button>
   </div>
+  ${(() => { const r = (S.stock || []).find((x) => x.wine_id === w.id);
+    return `<p class="stock-line">${r ? `${t("Stock minimum : {n}", { n: r.min_qty })}${r.have < r.min_qty ? ` · <b>${t("à racheter")}</b>` : ""}` : ""}<button type="button" class="link" id="stockWine">${t(r ? "Modifier" : "Garder un stock minimum")}</button></p>`; })()}
 
   <h2 class="section">${t("Dégustations")} <small>${tastings.length || ""}</small></h2>
   ${tastings.length ? `<div class="list">${tastings.map((t) => tastingHTML(t, false)).join("")}</div>` : `<p class="sub">${t("Pas encore goûté. Tes notes apparaîtront ici à chaque bouteille ouverte.")}</p>`}
@@ -450,6 +460,51 @@ function renderTaste() {
     : p.source === "cellar" ? t("D'après ta cave. Note tes prochaines bouteilles pour l'affiner.")
     : t("D'après tes réponses. Note tes prochaines bouteilles pour l'affiner.");
   return `${head}<dl class="taste">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl><p class="taste-note">${note}</p>`;
+}
+
+/* ---------- Minimum stock (« À racheter ») ---------- */
+function stockLabel(r) {
+  const w = r.wine_id ? wineById(r.wine_id) : null;
+  const base = w ? [wineTitle(w), w.vintage].filter(Boolean).join(" ")
+    : [r.appellation, r.region, r.color && COLORS[r.color] ? COLORS[r.color].label.toLowerCase() : null].filter(Boolean).join(", ");
+  const label = r.ready_only ? t("{w}, prêts à boire", { w: base }) : base;
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+const stockShort = () => (S.stock || []).filter((r) => r.have < r.min_qty);
+
+// Wine rule (from the wine page) or style rule (from Settings), new or existing.
+function openStockRule(rule) {
+  const r = { min_qty: 2, ready_only: false, ...rule };
+  const forWine = !!r.wine_id;
+  let qty = r.min_qty, color = r.color || "";
+  openSheet(`<div class="eyebrow">${t("Stock minimum")}</div><h2>${forWine ? esc(stockLabel({ ...r, ready_only: false })) : t(r.id ? "Modifier la règle" : "Nouvelle règle")}</h2>
+    <div class="sub">${t("Apogee te prévient sur l'accueil quand la cave passe en dessous.")}</div>
+    <form class="form mt" id="stockForm">
+      ${forWine ? "" : `<div class="fieldset-title">${t("Couleur")}</div>
+      <div class="seg">${Object.entries(COLORS).map(([k, v]) => `<button type="button" data-c="${k}" aria-pressed="${color === k}" class="${color === k ? "on" : ""}"><i class="dot" style="--wc:${v.css}"></i>${v.label}</button>`).join("")}</div>
+      <div class="grid2"><label class="f">${t("Appellation")}<input type="text" name="appellation" value="${esc(r.appellation || "")}" placeholder="${t("Chablis")}"></label>
+        <label class="f">${t("Région")}<input type="text" name="region" value="${esc(r.region || "")}" placeholder="${t("Bourgogne")}"></label></div>
+      <label class="toggle">${t("Seulement les bouteilles prêtes à boire")}<input type="checkbox" name="ready" ${r.ready_only ? "checked" : ""}></label>`}
+      <div class="toggle">${t("Garder au moins")}<div class="stepper"><button type="button" data-s="-1" aria-label="${t("Moins")}">−</button><output id="minq">${qty}</output><button type="button" data-s="1" aria-label="${t("Plus")}">+</button></div></div>
+      <button class="btn primary" type="submit">${t("Enregistrer")}</button>
+      ${r.id ? `<button class="btn ghost danger" type="button" id="stockDel">${t("Supprimer la règle")}</button>` : ""}</form>`, (el) => {
+    const f = $("#stockForm", el);
+    $$("[data-s]", f).forEach((b) => b.onclick = () => { qty = Math.max(1, Math.min(99, qty + Number(b.dataset.s))); $("#minq", f).textContent = qty; });
+    $$("[data-c]", f).forEach((b) => b.onclick = () => {
+      color = color === b.dataset.c ? "" : b.dataset.c;
+      $$("[data-c]", f).forEach((x) => { x.classList.toggle("on", x.dataset.c === color); x.setAttribute("aria-pressed", x.dataset.c === color); });
+    });
+    const done = async (msg) => { await reload(); closeSheet(); route(); toast(t(msg)); };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const body = forWine ? { wine_id: r.wine_id, min_qty: qty }
+        : { appellation: f.appellation.value, region: f.region.value, color: color || null, ready_only: f.ready.checked, min_qty: qty };
+      if (!forWine && !body.appellation.trim() && !body.region.trim() && !body.color) return toast(t("Choisis au moins une couleur, une appellation ou une région"), true);
+      try { await api(r.id ? `/api/stock/${r.id}` : "/api/stock", r.id ? "PUT" : "POST", body); await done("Règle enregistrée"); }
+      catch (err) { toast(err.message, true); }
+    };
+    $("#stockDel", f)?.addEventListener("click", async () => { await api(`/api/stock/${r.id}`, "DELETE"); await done("Règle supprimée"); });
+  });
 }
 
 /* ---------- Shopping list (« À acheter ») ---------- */
@@ -626,6 +681,10 @@ function renderSettings() {
     <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
   <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
   <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
+  <h2 class="section">${t("Stock minimum")}</h2>
+  <p class="sub">${t("Ce que tu veux toujours avoir en cave. Quand il en manque, l'accueil te le dit.")}</p>
+  ${(S.stock || []).length ? `<div class="stock-rules">${S.stock.map((r) => `<button type="button" class="stock-rule" data-rule="${r.id}"><span>${esc(stockLabel(r))}</span><span class="${r.have < r.min_qty ? "low" : ""}">${t("{a} sur {b}", { a: r.have, b: r.min_qty })}</span></button>`).join("")}</div>` : ""}
+  <div class="actions"><button class="btn wide" id="addRule"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une règle")}</button></div>
   <h2 class="section">${t("Langue")}</h2>
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
   ${renderAccount()}</div>`;
@@ -893,6 +952,7 @@ function bindView(name, arg) {
     $("#drinkBtn")?.addEventListener("click", () => openDrink(w));
     $("#addBottles").onclick = () => openAddBottles(w);
     $("#editWine").onclick = () => openWineForm(w);
+    $("#stockWine").onclick = () => openStockRule((S.stock || []).find((x) => x.wine_id === w.id) || { wine_id: w.id });
     $("#delWine").onclick = async () => {
       if (!confirm(t("Supprimer « {w} », ses bouteilles et ses dégustations ?", { w: wineTitle(w) }))) return;
       await api(`/api/wines/${w.id}`, "DELETE"); await reload(); location.hash = "#/vins"; toast(t("Vin supprimé"));
@@ -915,6 +975,8 @@ function bindView(name, arg) {
   if (name === "reglages") {
     bindAccount();
     $("#exportCsv").onclick = downloadCSV;
+    $("#addRule").onclick = () => openStockRule({});
+    $$("[data-rule]").forEach((b) => b.onclick = () => openStockRule(S.stock.find((r) => r.id === Number(b.dataset.rule))));
     $("#importBtn").onclick = () => { const i = $("#importFile"); i.value = ""; i.click(); };
     $("#importFile").onchange = (e) => e.target.files[0] && startImport(e.target.files[0]);
     $$("[data-lang]").forEach((b) => b.onclick = () => { try { localStorage.setItem("apogee.lang", b.dataset.lang); } catch {} setLang(b.dataset.lang); route(); });

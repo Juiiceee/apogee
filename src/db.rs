@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::compat::{self, from_sql, get, py_float, py_int, require, sql_f64, sql_or, to_sql, truthy};
 use crate::domain::{self, Slot, StockedWine, ZoneDims};
 use crate::error::ApiError;
-use crate::{shopping, taste};
+use crate::{shopping, stock, taste};
 
 /// v1 = the Python version's schema, unchanged (no indexes).
 const SCHEMA_V1: &str = "
@@ -66,8 +66,16 @@ CREATE TABLE shopping_items (
 CREATE INDEX shopping_items_list ON shopping_items(list_id);
 ";
 
+/// v6 = minimum stock rules (#49): one wine, or a style; `notify` / `last_alert_at` for the alerts.
+const SCHEMA_V6: &str = "
+CREATE TABLE stock_rules (
+  id INTEGER PRIMARY KEY, wine_id INTEGER REFERENCES wines(id) ON DELETE CASCADE,
+  appellation TEXT, region TEXT, color TEXT, ready_only INTEGER NOT NULL DEFAULT 0,
+  min_qty INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 0, last_alert_at TEXT, created_at TEXT NOT NULL);
+";
+
 /// Migrations in order: migration at index i goes from version i to i + 1.
-const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5];
+const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -168,9 +176,10 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
     let tastings = query_json(conn, "SELECT * FROM tastings ORDER BY date DESC, id DESC", [])?;
     let taste = taste_profile(conn)?;
     let shopping = shopping_lists(conn)?;
+    let stock = stock_rules(conn)?;
     Ok(
         json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year(),
-              "taste": taste, "shopping": shopping}),
+              "taste": taste, "shopping": shopping, "stock": stock}),
     )
 }
 
@@ -739,6 +748,119 @@ pub fn delete_zone(conn: &Connection, id: i64) -> Result<Value, ApiError> {
         [id],
     )?;
     conn.execute("DELETE FROM zones WHERE id = ?", [id])?;
+    Ok(ok())
+}
+
+// ---------- Minimum stock ----------
+
+/// Every rule with the number of bottles that count for it (`have`), in creation order.
+pub fn stock_rules(conn: &Connection) -> Result<Value, ApiError> {
+    let mut stmt = conn.prepare(
+        "SELECT w.id, w.appellation, w.region, w.color, w.drink_from, w.drink_peak, w.drink_until, COUNT(b.id)
+         FROM wines w JOIN bottles b ON b.wine_id = w.id AND b.status = 'in' GROUP BY w.id",
+    )?;
+    let year_of = |v: &Sql| sql_f64(v).map(|f| f as i64);
+    let wines = stmt
+        .query_map([], |r| {
+            let v = |i: usize| r.get::<_, Sql>(i);
+            Ok(stock::Stocked {
+                id: r.get(0)?,
+                appellation: opt_str(&v(1)?),
+                region: opt_str(&v(2)?),
+                color: compat::sql_str(&v(3)?),
+                drink_from: year_of(&v(4)?),
+                drink_peak: year_of(&v(5)?),
+                drink_until: year_of(&v(6)?),
+                n: r.get(7)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut stmt = conn
+        .prepare("SELECT id, wine_id, appellation, region, color, ready_only, min_qty FROM stock_rules ORDER BY id")?;
+    let rules = stmt
+        .query_map([], |r| {
+            Ok(stock::Rule {
+                id: r.get(0)?,
+                wine_id: r.get(1)?,
+                appellation: r.get(2)?,
+                region: r.get(3)?,
+                color: r.get(4)?,
+                ready_only: r.get::<_, i64>(5)? != 0,
+                min_qty: r.get(6)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let year = current_year();
+    Ok(Value::Array(
+        rules.iter().map(|r| r.to_json(r.have(&wines, year))).collect(),
+    ))
+}
+
+fn check_stock_wine(conn: &Connection, rule: &stock::Rule) -> Result<(), ApiError> {
+    if let Some(w) = rule.wine_id {
+        let exists = conn
+            .query_row("SELECT 1 FROM wines WHERE id = ?", [w], |_| Ok(()))
+            .optional()?;
+        if exists.is_none() {
+            return Err(ApiError::bad("vin introuvable"));
+        }
+    }
+    Ok(())
+}
+
+/// `POST /api/stock`. One rule per wine: a second one on the same wine replaces its quantity.
+pub fn insert_stock_rule(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
+    let rule = stock::parse(body)?;
+    check_stock_wine(conn, &rule)?;
+    if let Some(w) = rule.wine_id {
+        let existing: Option<i64> = conn
+            .query_row("SELECT id FROM stock_rules WHERE wine_id = ?", [w], |r| r.get(0))
+            .optional()?;
+        if let Some(id) = existing {
+            conn.execute(
+                "UPDATE stock_rules SET min_qty = ?, ready_only = ? WHERE id = ?",
+                params![rule.min_qty, rule.ready_only, id],
+            )?;
+            return Ok(json!({"id": id}));
+        }
+    }
+    conn.execute(
+        "INSERT INTO stock_rules(wine_id, appellation, region, color, ready_only, min_qty, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        params![
+            rule.wine_id,
+            rule.appellation,
+            rule.region,
+            rule.color,
+            rule.ready_only,
+            rule.min_qty,
+            now()
+        ],
+    )?;
+    Ok(json!({"id": conn.last_insert_rowid()}))
+}
+
+pub fn update_stock_rule(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let rule = stock::parse(body)?;
+    check_stock_wine(conn, &rule)?;
+    let n = conn.execute(
+        "UPDATE stock_rules SET wine_id = ?, appellation = ?, region = ?, color = ?, ready_only = ?, min_qty = ?
+         WHERE id = ?",
+        params![
+            rule.wine_id,
+            rule.appellation,
+            rule.region,
+            rule.color,
+            rule.ready_only,
+            rule.min_qty,
+            id
+        ],
+    )?;
+    Ok((n > 0).then(ok))
+}
+
+pub fn delete_stock_rule(conn: &Connection, id: i64) -> Result<Value, ApiError> {
+    conn.execute("DELETE FROM stock_rules WHERE id = ?", [id])?;
     Ok(ok())
 }
 
