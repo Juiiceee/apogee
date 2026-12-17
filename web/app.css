@@ -46,6 +46,10 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: hi
 body {
   font: 15px/1.45 var(--sans);
   min-height: 100vh;
+  background:
+    radial-gradient(1200px 500px at 50% -200px, #3a1820 0%, transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: lining-nums;
 }
@@ -91,6 +95,7 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .scroller { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; }
 .scroller::-webkit-scrollbar { display: none; }
 .wcard { flex: 0 0 210px; scroll-snap-align: start; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; position: relative; overflow: hidden; }
+.wcard::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--wc); }
 .wcard .wname { font: 500 19px/1.15 var(--serif); }
 .wcard .wmeta { font-size: 12.5px; color: var(--muted); }
 
@@ -311,6 +316,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 
 /* ---------- Desktop ---------- */
 @media (min-width: 1024px) {
+  body { background: radial-gradient(1400px 600px at 60% -250px, #3a1820 0%, transparent 60%), var(--bg); background-attachment: fixed; }
 
   /* The tab bar becomes a sidebar */
   .tabbar {
