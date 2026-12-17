@@ -1,6 +1,34 @@
-# Apogee
+<p align="center">
+  <img src="web/icon.svg" width="88" alt="">
+</p>
 
-**A self-hosted wine cellar that tells you what to open tonight.**
+<h1 align="center">Apogee</h1>
+
+<p align="center">
+  <b>A self-hosted wine cellar that tells you what to open tonight.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Juiiceee/apogee/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Juiiceee/apogee/ci.yml?branch=main&label=CI&style=flat-square" alt="CI"></a>
+  <a href="https://github.com/Juiiceee/apogee/releases/latest"><img src="https://img.shields.io/github/v/release/Juiiceee/apogee?style=flat-square&color=c9a45c" alt="Latest release"></a>
+  <a href="https://github.com/Juiiceee/apogee/pkgs/container/apogee"><img src="https://img.shields.io/badge/docker-ghcr.io%2Fjuiiceee%2Fapogee-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker image"></a>
+  <img src="https://img.shields.io/badge/arch-amd64%20%7C%20arm64-555?style=flat-square" alt="amd64 and arm64">
+  <img src="https://img.shields.io/badge/made%20with-Rust-b7410e?style=flat-square&logo=rust&logoColor=white" alt="Made with Rust">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Juiiceee/apogee?style=flat-square&color=7a1f2b" alt="AGPL-3.0"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Juiiceee/apogee/stargazers"><img src="https://img.shields.io/github/stars/Juiiceee/apogee?style=social" alt="GitHub stars"></a>
+  <a href="https://github.com/Juiiceee"><img src="https://img.shields.io/github/followers/Juiiceee?style=social" alt="Follow on GitHub"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#enabling-the-ai-optional">AI</a> ·
+  <a href="#using-claude-code-instead-of-an-api-key">Claude Code</a> ·
+  <a href="#faq">FAQ</a>
+</p>
 
 Apogee maps your racks and wine fridges slot by slot, tracks each wine's drinking window, and shows at a glance what is ready, at its peak, or about to fade. An optional AI reads a photo of the label to fill in the form, and suggests a bottle from *your* cellar for tonight's dish.
 
@@ -8,7 +36,18 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 
 ![Apogee on a phone: home, cellar map and a wine page](docs/screenshots/phone.png)
 
-![Apogee on a computer: the wine list](docs/screenshots/desktop.png)
+<details>
+<summary><b>More screenshots</b>: adding a wine, a wine page, the tasting journal, the desktop layout</summary>
+
+<br>
+
+![Adding a wine, a wine page and the tasting journal on a phone](docs/screenshots/phone-2.png)
+
+![The home page on a computer: figures, tonight's pairing and what to drink first](docs/screenshots/desktop-home.png)
+
+![The cellar map on a computer: hovering a bottle shows what it is](docs/screenshots/desktop-cave.png)
+
+</details>
 
 <sub>Screenshots taken with sample data.</sub>
 
@@ -70,6 +109,16 @@ If something is wrong, Apogee still starts, without AI, and **Settings** shows w
 On Linux, Ollama listens only on `127.0.0.1` by default: start it with `OLLAMA_HOST=0.0.0.0` so the container can reach it.
 
 The label photo and the list of your wines are sent to the provider only when you press *Read the label* or *Pair*. The label scan needs a model that accepts images.
+
+## Using Claude Code instead of an API key
+
+Already signed in to [Claude Code](https://docs.claude.com/en/docs/claude-code) with your Claude subscription? Use the **[apogee-claude](https://github.com/Juiiceee/apogee-claude)** image instead: the same Apogee, with Claude Code inside.
+
+```yaml
+    image: ghcr.io/juiiceee/apogee-claude:latest
+```
+
+You sign in once inside the container (`docker exec -it apogee claude`, then `/login`), and the session is kept in a volume. The image is rebuilt automatically from every Apogee release. Setup and details are in [its README](https://github.com/Juiiceee/apogee-claude#readme).
 
 ## Configuration
 
@@ -177,13 +226,17 @@ No. Without one, the scan and pairing buttons are hidden, and drinking windows c
 In the `/data` volume on your machine: a SQLite database and the label photos. Nothing leaves it, except the label photo and your wine list sent to the AI provider you configured, at the moment you use an AI feature.
 
 **Can I use my Claude subscription instead of an API key?**
-Not from the Docker image. For those running the bare binary on a machine where they have installed and signed in to Claude Code themselves, there is an advanced `claude_cli` provider described in `docs/CONFIG.md`. Apogee never asks for, stores or handles Claude credentials. Ollama is the free alternative.
+Yes, with the [apogee-claude](https://github.com/Juiiceee/apogee-claude) image (see [Using Claude Code](#using-claude-code-instead-of-an-api-key)). You sign in yourself, inside the container; Apogee never asks for, stores or handles Claude credentials. With the bare binary, the `claude_cli` provider in `docs/CONFIG.md` uses the Claude Code already installed on the machine. Ollama is the free alternative.
 
 **What hardware does it need?**
 Any 64-bit Linux box with a few tens of MB of RAM: a Raspberry Pi Zero 2 W is enough for a household.
 
 **I use a host folder (`./data:/data`) and it fails with "permission denied".**
 The image runs as user 65532. Run `sudo chown 65532:65532 data`, or add `user: "1000:1000"` (your own uid and gid) to the service.
+
+## Support
+
+If Apogee is useful to you, a star on GitHub helps other wine lovers find it. Bugs and ideas are welcome in the [issues](https://github.com/Juiiceee/apogee/issues).
 
 ## License
 
