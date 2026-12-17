@@ -183,7 +183,9 @@ impl HttpProvider {
                     // Text only: a plain string, accepted by every compatible server.
                     None => json!(prompt),
                 };
-                let body = json!({"model": self.model, "messages": [{"role": "user", "content": content}]});
+                // Temperature 0: the same label gives the same answer from one scan to the next.
+                let body =
+                    json!({"model": self.model, "temperature": 0, "messages": [{"role": "user", "content": content}]});
                 (format!("{}/chat/completions", self.base_url), body)
             }
         }
@@ -260,9 +262,18 @@ impl AiProvider for HttpProvider {
                     AiError::Failed(short(&format!("IA injoignable : {e}")))
                 }
             };
-            let resp = this.send(url, body).send().await.map_err(net)?;
-            let status = resp.status().as_u16();
-            let text = resp.text().await.map_err(net)?;
+            let resp = this.send(url.clone(), body.clone()).send().await.map_err(net)?;
+            let mut status = resp.status().as_u16();
+            let mut text = resp.text().await.map_err(net)?;
+            // Some models only accept their default temperature (OpenAI reasoning models): ask again without it.
+            if status == 400 && text.contains("temperature") {
+                let mut body = body;
+                if body.as_object_mut().and_then(|o| o.remove("temperature")).is_some() {
+                    let resp = this.send(url, body).send().await.map_err(net)?;
+                    status = resp.status().as_u16();
+                    text = resp.text().await.map_err(net)?;
+                }
+            }
             response_text(this.flavor, status, &text)
         })
     }
@@ -291,8 +302,13 @@ pub fn label_prompt(year: i64, lang: &str) -> String {
     let lang = language(lang);
     format!(
         "Réponds UNIQUEMENT par un objet JSON, sans texte autour, avec ces clés (null si inconnu) :
-name (cuvée), producer (domaine/château), appellation, region (ex: Bordeaux, Bourgogne, Vallée du Rhône),
-country, color (un parmi red, white, rose, sparkling, sweet, fortified), vintage (entier), grapes (texte court),
+producer (domaine ou château, tel qu'écrit sur l'étiquette),
+name (cuvée : seulement si un nom de cuvée distinct du domaine figure sur l'étiquette, sinon null),
+appellation, region (ex: Bordeaux, Bourgogne, Vallée du Rhône), country,
+color (un parmi red, white, rose, sparkling, sweet, fortified),
+vintage (entier, seulement s'il est lisible sur l'étiquette, sinon null),
+grapes (noms des cépages seuls, séparés par des virgules, du principal au secondaire, sans pourcentage ni commentaire ;
+ceux de l'étiquette, sinon l'encépagement habituel de ce vin),
 size_ml (entier, 750 par défaut), drink_from, drink_peak, drink_until (années entières : fenêtre de garde
 réaliste pour CE vin et CE millésime, selon ta connaissance de l'appellation et du producteur ; nous sommes en {year}),
 garde_note (1 phrase {lang} qui justifie la garde)."
@@ -369,6 +385,13 @@ mod tests {
     fn prompts_follow_language() {
         assert!(label_prompt(2026, "fr").contains("1 phrase en français"));
         assert!(label_prompt(2026, "en").contains("1 phrase en anglais"));
+        // Same label, same answer: grapes without percentages, no invented cuvée or vintage.
+        let p = label_prompt(2026, "fr");
+        assert!(
+            p.contains("sans pourcentage")
+                && p.contains("distinct du domaine")
+                && p.contains("lisible sur l'étiquette")
+        );
         let p = pairing_prompt("magret", 2026, &[], "en");
         assert!(p.contains("<1 phrase en anglais>") && p.contains("<1 phrase en anglais : température"));
     }
@@ -451,6 +474,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn openai_compat_retries_without_refused_temperature() {
+        use std::sync::{Arc, Mutex};
+        let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let log = seen.clone();
+        // Behaves like OpenAI reasoning models: any temperature other than the default is refused.
+        let app = axum::Router::new().fallback(move |body: String| {
+            let log = log.clone();
+            async move {
+                let body: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+                let refused = body.get("temperature").is_some();
+                log.lock().expect("lock").push(body);
+                if refused {
+                    (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        json!({"error": {"message": "Unsupported value: 'temperature' does not support 0"}})
+                            .to_string(),
+                    )
+                } else {
+                    (
+                        axum::http::StatusCode::OK,
+                        json!({"choices": [{"message": {"content": "ok"}}]}).to_string(),
+                    )
+                }
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let p =
+            HttpProvider::new(HttpFlavor::OpenAiCompat, format!("http://{addr}"), None, "m".into()).expect("client");
+        let out = p
+            .complete(AiRequest {
+                prompt: "plat".into(),
+                image: None,
+            })
+            .await
+            .expect("response");
+        assert_eq!(out, "ok");
+        let seen = seen.lock().expect("lock");
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[0]["temperature"], 0);
+        assert!(seen[1].get("temperature").is_none());
+    }
+
+    #[tokio::test]
     async fn openai_compat_request_and_errors() {
         let (url, seen) = fake_server(json!({"choices": [{"message": {"content": "ok"}}]}), 200).await;
         let p = HttpProvider::new(HttpFlavor::OpenAiCompat, url, None, "m".into()).expect("client");
@@ -466,7 +534,7 @@ mod tests {
         assert!(h.get("authorization").is_none());
         assert_eq!(
             body,
-            json!({"model": "m", "messages": [{"role": "user", "content": "plat"}]})
+            json!({"model": "m", "temperature": 0, "messages": [{"role": "user", "content": "plat"}]})
         );
 
         let (url, _) = fake_server(json!({"error": {"message": "bad key"}}), 401).await;
