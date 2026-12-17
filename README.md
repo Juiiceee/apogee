@@ -37,11 +37,11 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 ![Apogee on a phone: home, cellar map and a wine page](docs/screenshots/phone.png)
 
 <details>
-<summary><b>More screenshots</b>: adding a wine, a wine page, the tasting journal, the desktop layout</summary>
+<summary><b>More screenshots</b>: adding a wine, the wine list, the tasting journal, the desktop layout</summary>
 
 <br>
 
-![Adding a wine, a wine page and the tasting journal on a phone](docs/screenshots/phone-2.png)
+![Adding a wine, the wine list and the tasting journal on a phone](docs/screenshots/phone-2.png)
 
 ![The home page on a computer: figures, tonight's pairing and what to drink first](docs/screenshots/desktop-home.png)
 
@@ -49,7 +49,7 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 
 </details>
 
-<sub>Screenshots taken with sample data.</sub>
+<sub>Screenshots taken with sample data. Bottle photos from Wikimedia Commons, see the [credits](docs/screenshots/CREDITS.md).</sub>
 
 ## Features
 
