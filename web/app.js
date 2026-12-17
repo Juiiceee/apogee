@@ -739,6 +739,34 @@ function closeSheet() {
   SHEET_OPENER = null;
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#sheet").classList.contains("on")) closeSheet(); });
+
+// Phone: pull the sheet down to close it, like iOS sheets. Only when it is scrolled to the top,
+// so pulling down inside a long form still scrolls it. On a computer the sheet is a side panel.
+(() => {
+  const sheet = $("#sheet");
+  let y0 = null, t0 = 0, dy = 0;
+  const reset = () => { sheet.style.transition = ""; sheet.style.transform = ""; sheet.style.opacity = ""; y0 = null; dy = 0; };
+  sheet.addEventListener("touchstart", (e) => {
+    if (matchMedia("(min-width: 1024px)").matches || e.touches.length !== 1 || sheet.scrollTop > 0) return;
+    y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0;
+  }, { passive: true });
+  sheet.addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || sheet.scrollTop > 0) { if (dy < 0) reset(); return; }
+    e.preventDefault();
+    sheet.style.transition = "none";
+    sheet.style.transform = `translate(-50%, ${dy}px)`;
+  }, { passive: false });
+  sheet.addEventListener("touchend", () => {
+    if (y0 === null) return;
+    const fast = dy > 40 && dy / Math.max(1, performance.now() - t0) > 0.6;
+    const far = dy > Math.min(140, sheet.offsetHeight * 0.25);
+    reset();
+    if (fast || far) closeSheet();
+  });
+  sheet.addEventListener("touchcancel", reset);
+})();
 $("#backdrop").onclick = closeSheet;
 
 function openBottle(b) {
