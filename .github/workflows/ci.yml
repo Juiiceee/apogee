@@ -26,6 +26,8 @@ jobs:
       - run: cargo test --locked
       - name: JS fixture up to date with web/app.js
         run: node tests/fixtures/gen_js_fixtures.js | cmp - tests/fixtures/js_domain.json
+      - name: Every interface string has an English translation
+        run: node tests/fixtures/check_i18n.js
 
   docker:
     runs-on: ubuntu-24.04
