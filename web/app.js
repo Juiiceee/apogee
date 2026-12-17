@@ -415,6 +415,7 @@ function renderJournal() {
     <div class="stat accent"><b>${avg}</b><span>${t("note moyenne")}</span></div>
     <div class="stat"><b style="font-size:18px;line-height:1.25">${best ? esc(wineTitle(wineById(best.wine_id) || {})) : "–"}</b><span>${t("coup de cœur")}</span></div></div>
   ${renderTaste()}
+  ${renderShopping()}
   ${ts.length ? `<h2 class="section">${t("Dégustations")}</h2><div class="journal">${out}</div>` : `<div class="empty mt">${moonArt()}<b>${t("Rien encore")}</b>${t("Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.")}</div>`}`;
 }
 
@@ -449,6 +450,72 @@ function renderTaste() {
     : p.source === "cellar" ? t("D'après ta cave. Note tes prochaines bouteilles pour l'affiner.")
     : t("D'après tes réponses. Note tes prochaines bouteilles pour l'affiner.");
   return `${head}<dl class="taste">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl><p class="taste-note">${note}</p>`;
+}
+
+/* ---------- Shopping list (« À acheter ») ---------- */
+const SHOP_KINDS = { safe: "valeur sûre", discovery: "découverte", keeper: "pour la garde" };
+const SHOP_MODES = { taste: "Selon mes goûts", discovery: "Découverte" };
+const SHOP_DISTANCES = { 1: "un peu", 2: "franchement", 3: "totalement" };
+
+function shopItemHTML(it) {
+  const c = COLORS[it.color];
+  const title = it.name && it.appellation ? `${it.name}, ${it.appellation}` : it.name || it.appellation;
+  const sub = [it.producers, it.vintages, it.region && it.region !== it.appellation ? it.region : null].filter(Boolean).map(esc).join(" · ");
+  const meta = [t(SHOP_KINDS[it.kind] || it.kind), it.price ? t("env. {p}", { p: it.price }) : null,
+    it.drink_from && it.drink_until ? t("à boire {a}–{b}", { a: it.drink_from, b: it.drink_until }) : null].filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join(" · ");
+  return `<li class="shop-item">
+    <div class="th">${c ? `<i class="dot" style="--wc:${c.css}"></i>` : ""}<b>${esc(title)}</b></div>
+    ${sub ? `<div class="sub">${sub}</div>` : ""}
+    ${it.why ? `<p class="why">${esc(it.why)}</p>` : ""}
+    <div class="meta">${meta}</div></li>`;
+}
+
+function renderShopping() {
+  const last = (S.shopping || [])[0];
+  if (!S.ai && !last) return "";
+  const head = `<h2 class="section">${t("À acheter")}${S.ai ? ` <button class="btn small ghost" id="shopNew">${t(last ? "Nouvelle liste" : "Me proposer des vins")}</button>` : ""}</h2>`;
+  if (!last) return `${head}<p class="taste-note">${t("Six vins à acheter, choisis d'après ce que tu aimes. Un seul appel à l'IA, seulement quand tu le demandes.")}</p>`;
+  const how = [t(SHOP_MODES[last.mode] || last.mode), last.mode === "discovery" && last.distance ? t(SHOP_DISTANCES[last.distance]) : null, last.novelties ? t("nouveautés") : null].filter(Boolean).join(" · ");
+  return `${head}<div class="month">${t("Liste du {d}", { d: fmtDate(last.created_at) })} · ${esc(how)}</div>
+    <ol class="shop">${last.items.map(shopItemHTML).join("")}</ol>
+    <p class="taste-note">${t("Les prix et les fenêtres de garde sont des estimations de l'IA.")}</p>`;
+}
+
+function openShopping() {
+  let mode = "taste", distance = 2;
+  const seg = (attr, opts, cur) => Object.entries(opts).map(([k, l]) => `<button type="button" data-${attr}="${k}" aria-pressed="${String(k) === String(cur)}" class="${String(k) === String(cur) ? "on" : ""}">${t(l)}</button>`).join("");
+  openSheet(`<div class="eyebrow">${t("À acheter")}</div><h2>${t("Me proposer des vins")}</h2>
+    <div class="sub">${t("L'IA part de ton profil et de ta cave, et propose six vins à acheter.")}</div>
+    <form class="form mt" id="shopForm">
+      <div class="seg two">${seg("m", SHOP_MODES, mode)}</div>
+      <p class="hint" id="modeHint"></p>
+      <div id="distWrap" class="stack" hidden><div class="fieldset-title">${t("Jusqu'où sortir de mes habitudes")}</div>
+        <div class="seg">${seg("d", Object.fromEntries(Object.entries(SHOP_DISTANCES).map(([k, v]) => [k, v.charAt(0).toUpperCase() + v.slice(1)])), distance)}</div></div>
+      ${S.ai_web ? `<label class="toggle">${t("Nouveautés (cuvées récentes, vérifiées sur le web)")}<input type="checkbox" name="novelties"></label>` : ""}
+      <button class="btn wine" type="submit">${t("Proposer six vins")}</button>
+      <div id="shopWait" class="shop-wait" hidden>${moonArt(36)}<span>${t("Je regarde ton carnet…")}</span></div></form>`, (el) => {
+    const f = $("#shopForm", el);
+    const hints = { taste: "Des vins proches de ce que tu aimes déjà.", discovery: "Des vins qui sortent de tes habitudes, choisis à partir de ce que tu aimes." };
+    const sync = () => {
+      $$("[data-m]", f).forEach((b) => { b.classList.toggle("on", b.dataset.m === mode); b.setAttribute("aria-pressed", b.dataset.m === mode); });
+      $$("[data-d]", f).forEach((b) => { b.classList.toggle("on", Number(b.dataset.d) === distance); b.setAttribute("aria-pressed", Number(b.dataset.d) === distance); });
+      $("#distWrap", f).hidden = mode !== "discovery";
+      $("#modeHint", f).textContent = t(hints[mode]);
+    };
+    $$("[data-m]", f).forEach((b) => b.onclick = () => { mode = b.dataset.m; sync(); });
+    $$("[data-d]", f).forEach((b) => b.onclick = () => { distance = Number(b.dataset.d); sync(); });
+    sync();
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $("button[type=submit]", f);
+      btn.disabled = true; $("#shopWait", f).hidden = false;
+      try {
+        await api("/api/shopping", "POST", { mode, distance, novelties: !!f.novelties?.checked, lang: LANG });
+        await reload(); closeSheet(); route();
+        $("#shopNew")?.scrollIntoView({ block: "start", behavior: "smooth" });
+      } catch (err) { toast(err.message, true); btn.disabled = false; $("#shopWait", f).hidden = true; }
+    };
+  });
 }
 
 function openTaste() {
@@ -780,6 +847,7 @@ function bindView(name, arg) {
   if (name === "carnet") {
     $$("[data-wine]").forEach((t) => t.onclick = () => (location.hash = `#/vin/${t.dataset.wine}`));
     $("#tasteEdit")?.addEventListener("click", openTaste);
+    $("#shopNew")?.addEventListener("click", openShopping);
   }
   if (name === "reglages") {
     bindAccount();

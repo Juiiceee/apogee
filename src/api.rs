@@ -20,6 +20,7 @@ use crate::compat::{get, strip_truncate};
 use crate::db;
 use crate::error::{ApiError, json_response};
 use crate::photos;
+use crate::shopping;
 
 /// Maximum request body size (base64 photo included).
 pub const MAX_BODY: usize = 12_000_000;
@@ -300,6 +301,8 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
             // The front end hides the scan and « Tonight » when the AI is disabled.
             v["ai"] = Value::Bool(st.ai.is_some());
             v["ai_error"] = st.ai_error.clone().map_or(Value::Null, Value::String);
+            // « Nouveautés » needs a provider that can search the web.
+            v["ai_web"] = Value::Bool(st.ai.as_ref().is_some_and(|a| a.web_search()));
             return Ok(json_response(StatusCode::OK, &v));
         }
         "/api/stats" => {
@@ -381,6 +384,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
         }
         ("POST", ["ai", "label"]) => return ai_label(&st, &body).await,
         ("POST", ["ai", "pairing"]) => return ai_pairing(&st, &body).await,
+        ("POST", ["shopping"]) => return shopping_list(&st, &body).await,
         _ => {}
     }
 
@@ -471,6 +475,7 @@ async fn ai_label(st: &Shared, body: &Map<String, Value>) -> Result<Value, ApiEr
         AiRequest {
             prompt: ai::label_prompt(db::current_year(), lang(st, body)),
             image: Some(path),
+            web_search: false,
         },
     )
     .await?;
@@ -491,9 +496,61 @@ async fn ai_pairing(st: &Shared, body: &Map<String, Value>) -> Result<Value, Api
         return Err(ApiError::bad("la cave est vide"));
     }
     let prompt = ai::pairing_prompt(&dish, db::current_year(), &wines, lang(st, body));
-    let text = run_ai(st, AiRequest { prompt, image: None }).await?;
+    let text = run_ai(
+        st,
+        AiRequest {
+            prompt,
+            image: None,
+            web_search: false,
+        },
+    )
+    .await?;
     let ids: Vec<i64> = wines.iter().map(|w| w.id).collect();
     Ok(Value::Object(ai::finish_pairing(ai::extract_json(&text)?, &ids)))
+}
+
+/// `POST /api/shopping`: asks the AI for a list of wines to buy, stores it and returns its id.
+async fn shopping_list(st: &Shared, body: &Map<String, Value>) -> Result<Value, ApiError> {
+    let mode = get(body, "mode")
+        .as_str()
+        .and_then(shopping::Mode::parse)
+        .ok_or_else(|| ApiError::bad("mode invalide"))?;
+    let distance = match get(body, "distance") {
+        Value::Null => 2,
+        v => crate::compat::py_int(v)?.clamp(1, 3),
+    };
+    let novelties = crate::compat::truthy(get(body, "novelties"));
+    let ai = st
+        .ai
+        .clone()
+        .ok_or_else(|| ApiError::Unavailable("L'IA n'est pas configurée.".into()))?;
+    if novelties && !ai.web_search() {
+        return Err(ApiError::bad("les nouveautés demandent une IA avec recherche web"));
+    }
+    let ask = shopping::Ask {
+        mode,
+        distance,
+        novelties,
+    };
+    let year = db::current_year();
+    let ctx = with_tx(st, move |c| db::shopping_context(c, year)).await?;
+    let prompt = shopping::prompt(&ask, &ctx, year, lang(st, body));
+    let text = run_ai(
+        st,
+        AiRequest {
+            prompt,
+            image: None,
+            web_search: novelties,
+        },
+    )
+    .await?;
+    let items = shopping::finish(&ai::extract_json(&text)?, mode)?;
+    let model = ai.model();
+    let id = with_tx(st, move |c| {
+        db::insert_shopping_list(c, &ask, &ctx.profile, &model, &items)
+    })
+    .await?;
+    Ok(json!({"ok": true, "id": id}))
 }
 
 // ---------- Authentication ----------

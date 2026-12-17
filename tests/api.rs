@@ -833,3 +833,75 @@ async fn taste_profile_in_state_and_prefs_roundtrip() {
         assert_eq!(r.status, StatusCode::BAD_REQUEST);
     }
 }
+
+#[tokio::test]
+async fn shopping_list_is_generated_and_kept() {
+    let a = app();
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "Château Batailley", "appellation": "Pauillac", "color": "red", "vintage": 2011, "quantity": 2}),
+    )
+    .await;
+    let s = a.state().await;
+    assert_eq!(s["shopping"], json!([]));
+    assert_eq!(s["ai_web"], false);
+
+    let items: Vec<Value> = (0..8)
+        .map(|i| json!({"appellation": format!("Saint-Julien {i}"), "producers": ["Léoville"], "color": "red", "kind": "safe",
+                        "price": "40–60 €", "why": "Proche de ton Batailley.", "drink_from": 2027, "drink_until": 2040}))
+        .collect();
+    *a.claude.reply.lock().expect("lock") = Ok(format!("Voici : {}", json!({"items": items})));
+    let r = a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    assert_eq!(r["ok"], true);
+    let prompt = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    assert!(prompt.contains("SELON MES GOÛTS"));
+    assert!(prompt.contains("Château Batailley · Pauillac · 2011 (red, 2 btl)"));
+    assert!(prompt.contains("aucun vin de couleur « white »"));
+
+    let lists = a.state().await["shopping"].clone();
+    assert_eq!(lists.as_array().map(Vec::len), Some(1));
+    assert_eq!(lists[0]["mode"], "taste");
+    assert_eq!(lists[0]["novelties"], false);
+    assert_eq!(lists[0]["items"].as_array().map(Vec::len), Some(6));
+    assert_eq!(lists[0]["items"][0]["status"], "todo");
+    assert_eq!(lists[0]["items"][0]["producers"], "Léoville");
+
+    // The next prompt does not propose the same wines again.
+    a.ok("POST", "/api/shopping", json!({"mode": "discovery", "distance": 3}))
+        .await;
+    let prompt = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    assert!(prompt.contains("DÉCOUVERTE") && prompt.contains("totalement"));
+    assert!(prompt.contains("- Saint-Julien 0 · Léoville"));
+    assert_eq!(a.state().await["shopping"][0]["distance"], 3);
+
+    // Bad mode, novelties without web search, unusable answer.
+    let r = a.send("POST", "/api/shopping", Some(json!({"mode": "random"}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = a
+        .send(
+            "POST",
+            "/api/shopping",
+            Some(json!({"mode": "taste", "novelties": true})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    *a.claude.reply.lock().expect("lock") = Ok("{\"items\": []}".into());
+    let r = a.send("POST", "/api/shopping", Some(json!({"mode": "taste"}))).await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(a.state().await["shopping"].as_array().map(Vec::len), Some(2));
+}
