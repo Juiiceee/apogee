@@ -308,20 +308,63 @@ appellation, region (ex: Bordeaux, Bourgogne, Vallée du Rhône), country,
 color (un parmi red, white, rose, sparkling, sweet, fortified),
 vintage (entier, seulement s'il est lisible sur l'étiquette, sinon null),
 grapes (noms des cépages seuls, séparés par des virgules, du principal au secondaire, sans pourcentage ni commentaire ;
-ceux de l'étiquette, sinon l'encépagement habituel de ce vin),
+uniquement ceux écrits sur l'étiquette ; s'il n'y en a aucun, le seul cépage principal de ce vin),
 size_ml (entier, 750 par défaut), drink_from, drink_peak, drink_until (années entières : fenêtre de garde
-réaliste pour CE vin et CE millésime, selon ta connaissance de l'appellation et du producteur ; nous sommes en {year}),
+réaliste pour CE vin et CE millésime, selon ta connaissance de l'appellation et du producteur ; nous sommes en {year} ;
+null aux trois si le millésime est illisible),
 garde_note (1 phrase {lang} qui justifie la garde)."
     )
 }
 
-/// Only `color` is checked: outside the list it becomes `null` (the key is always present).
+/// Makes a scan repeatable where the model is not: the same label must give the same form.
+/// - `color` outside the list becomes `null` (the key is always present);
+/// - names printed in capitals are written in normal case (« PETRUS » → « Petrus »);
+/// - without a vintage there is no drinking window: the app's own rules estimate it.
 pub fn finish_label(mut out: Map<String, Value>) -> Map<String, Value> {
     let valid = out.get("color").and_then(Value::as_str).is_some_and(domain::is_color);
     if !valid {
         out.insert("color".into(), Value::Null);
     }
+    for key in ["producer", "name", "appellation", "region"] {
+        if let Some(Value::String(v)) = out.get_mut(key)
+            && let Some(fixed) = uncapitalize(v)
+        {
+            *v = fixed;
+        }
+    }
+    if out.get("vintage").is_none_or(Value::is_null) {
+        for key in ["drink_from", "drink_peak", "drink_until", "garde_note"] {
+            out.insert(key.into(), Value::Null);
+        }
+    }
     out
+}
+
+/// « CHÂTEAU DE LA TOUR » → « Château de la Tour »; `None` when the text is not all capitals.
+fn uncapitalize(text: &str) -> Option<String> {
+    if !text.chars().any(char::is_alphabetic) || text.chars().any(char::is_lowercase) {
+        return None;
+    }
+    const SMALL: [&str; 9] = ["de", "du", "des", "la", "le", "les", "et", "en", "sur"];
+    let words = text.split(' ').enumerate().map(|(i, word)| {
+        let lower = word.to_lowercase();
+        if i > 0 && SMALL.contains(&lower.as_str()) {
+            return lower;
+        }
+        // Capital after the start, a hyphen or an apostrophe: « CÔTE-RÔTIE » → « Côte-Rôtie », « D'ARMAILHAC » → « D'Armailhac ».
+        let mut out = String::with_capacity(lower.len());
+        let mut start = true;
+        for c in lower.chars() {
+            if start {
+                out.extend(c.to_uppercase());
+            } else {
+                out.push(c);
+            }
+            start = matches!(c, '-' | '\'' | '’');
+        }
+        out
+    });
+    Some(words.collect::<Vec<_>>().join(" "))
 }
 
 pub fn pairing_prompt(dish: &str, year: i64, wines: &[PairingWine], lang: &str) -> String {
@@ -382,6 +425,39 @@ mod tests {
     }
 
     #[test]
+    fn label_names_in_capitals_get_normal_case() {
+        let m = |v: Value| v.as_object().cloned().unwrap_or_default();
+        let out = finish_label(m(json!({
+            "producer": "CHÂTEAU DE LA TOUR D'ARMAILHAC", "name": "Les Pucelles",
+            "appellation": "CÔTE-RÔTIE", "region": "Bordeaux", "vintage": 2016
+        })));
+        assert_eq!(out["producer"], json!("Château de la Tour D'Armailhac"));
+        assert_eq!(out["name"], json!("Les Pucelles"));
+        assert_eq!(out["appellation"], json!("Côte-Rôtie"));
+        assert_eq!(out["region"], json!("Bordeaux"));
+        assert_eq!(uncapitalize("PETRUS").as_deref(), Some("Petrus"));
+        assert_eq!(uncapitalize("2016"), None);
+    }
+
+    #[test]
+    fn label_without_vintage_has_no_window() {
+        let m = |v: Value| v.as_object().cloned().unwrap_or_default();
+        let window =
+            json!({"drink_from": 2030, "drink_peak": 2045, "drink_until": 2070, "garde_note": "Longue garde."});
+        let mut a = window.clone();
+        a["vintage"] = json!(null);
+        let out = finish_label(m(a));
+        for k in ["drink_from", "drink_peak", "drink_until", "garde_note"] {
+            assert_eq!(out[k], json!(null), "{k}");
+        }
+        // Missing vintage key: same rule.
+        assert_eq!(finish_label(m(window.clone()))["drink_from"], json!(null));
+        let mut b = window;
+        b["vintage"] = json!(2015);
+        assert_eq!(finish_label(m(b))["drink_from"], json!(2030));
+    }
+
+    #[test]
     fn prompts_follow_language() {
         assert!(label_prompt(2026, "fr").contains("1 phrase en français"));
         assert!(label_prompt(2026, "en").contains("1 phrase en anglais"));
@@ -391,6 +467,8 @@ mod tests {
             p.contains("sans pourcentage")
                 && p.contains("distinct du domaine")
                 && p.contains("lisible sur l'étiquette")
+                && p.contains("uniquement ceux écrits sur l'étiquette")
+                && p.contains("null aux trois si le millésime est illisible")
         );
         let p = pairing_prompt("magret", 2026, &[], "en");
         assert!(p.contains("<1 phrase en anglais>") && p.contains("<1 phrase en anglais : température"));
