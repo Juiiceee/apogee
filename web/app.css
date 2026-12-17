@@ -49,6 +49,10 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: hi
 body {
   font: 15px/1.45 var(--sans);
   min-height: 100vh;
+  background:
+    radial-gradient(1200px 500px at 50% -200px, #3a1820 0%, transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: lining-nums;
 }
@@ -317,6 +321,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 
 /* ---------- Desktop ---------- */
 @media (min-width: 1024px) {
+  body { background: radial-gradient(1400px 600px at 60% -250px, #3a1820 0%, transparent 60%), var(--bg); background-attachment: fixed; }
 
   /* The tab bar becomes a sidebar */
   .tabbar {
