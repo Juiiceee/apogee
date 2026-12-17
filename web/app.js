@@ -414,7 +414,74 @@ function renderJournal() {
     <div class="stat"><b>${ts.length}</b><span>${pl(ts.length, "bouteille", "bouteilles")} ${pl(ts.length, "ouverte", "ouvertes")}</span></div>
     <div class="stat accent"><b>${avg}</b><span>${t("note moyenne")}</span></div>
     <div class="stat"><b style="font-size:18px;line-height:1.25">${best ? esc(wineTitle(wineById(best.wine_id) || {})) : "–"}</b><span>${t("coup de cœur")}</span></div></div>
-  ${ts.length ? `<div class="journal">${out}</div>` : `<div class="empty mt">${moonArt()}<b>${t("Rien encore")}</b>${t("Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.")}</div>`}`;
+  ${renderTaste()}
+  ${ts.length ? `<h2 class="section">${t("Dégustations")}</h2><div class="journal">${out}</div>` : `<div class="empty mt">${moonArt()}<b>${t("Rien encore")}</b>${t("Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.")}</div>`}`;
+}
+
+/* ---------- Taste profile (« Ce que tu aimes ») ---------- */
+// Computed by the server from the journal, or from the cellar while fewer than 3 bottles are rated.
+function renderTaste() {
+  const p = S.taste;
+  if (!p) return "";
+  const pr = p.prefs || {};
+  const said = pr.likes?.length || pr.avoids?.length || pr.colors?.length || pr.budget != null || pr.style;
+  const empty = p.source === "empty" && !said;
+  const head = `<h2 class="section">${t("Ce que tu aimes")} <button class="btn small ghost" id="tasteEdit">${t(empty ? "Trois questions" : "Ajuster")}</button></h2>`;
+  // A single line, not a second empty card under the journal's own.
+  if (empty) return `${head}<p class="taste-note">${t("Pas encore de profil. Note tes prochaines bouteilles, ou réponds à trois questions pour commencer.")}</p>`;
+  const list = (xs) => xs.map(esc).join(", ");
+  const colors = (pr.colors?.length ? pr.colors : p.colors).filter((c) => COLORS[c]);
+  const avoid = [...new Set([...(pr.avoids || []), ...p.avoid])];
+  const budget = pr.budget != null ? t("jusqu'à {m} la bouteille", { m: money(pr.budget) })
+    : p.price ? t("{a} en général, jusqu'à {b}", { a: money(p.price.median), b: money(p.price.high) }) : "";
+  const rows = [
+    [t("Régions"), list(p.regions)],
+    [t("Appellations"), list(p.appellations)],
+    [t("Cépages"), list(p.grapes)],
+    [t(p.regions.length || p.appellations.length || p.grapes.length ? "Tu aimes aussi" : "Tu aimes"), list(pr.likes || [])],
+    [t("Couleurs"), colors.map((c) => `<span class="tc"><i class="dot" style="--wc:${COLORS[c].css}"></i>${COLORS[c].label}</span>`).join("")],
+    [t("Tu évites"), list(avoid)],
+    [t("Budget"), budget],
+    [t("Envie"), pr.style ? t(pr.style === "adventurous" ? "plutôt aventureux" : "plutôt classique") : ""],
+    [t("Coups de cœur"), p.favorites.map((f) => `<button class="fav" data-wine="${f.wine_id}">${esc(wineTitle(wineById(f.wine_id) || { producer: f.label }))}<small>${f.rating}/20</small></button>`).join("")],
+  ].filter(([, v]) => v);
+  const note = p.source === "journal" ? t("D'après tes {n} dégustations notées.", { n: p.rated })
+    : p.source === "cellar" ? t("D'après ta cave. Note tes prochaines bouteilles pour l'affiner.")
+    : t("D'après tes réponses. Note tes prochaines bouteilles pour l'affiner.");
+  return `${head}<dl class="taste">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl><p class="taste-note">${note}</p>`;
+}
+
+function openTaste() {
+  const pr = S.taste?.prefs || {};
+  let colors = new Set(pr.colors || []), style = pr.style || "";
+  openSheet(`<div class="eyebrow">${t("Ce que tu aimes")}</div><h2>${t("Ajuster mon profil")}</h2>
+    <div class="sub">${t("Le carnet fait le reste : chaque bouteille notée affine le profil.")}</div>
+    <form class="form mt" id="tasteForm">
+      <div class="fieldset-title">${t("Couleurs préférées")}</div>
+      <div class="seg">${Object.entries(COLORS).map(([k, v]) => `<button type="button" data-c="${k}" aria-pressed="${colors.has(k)}" class="${colors.has(k) ? "on" : ""}"><i class="dot" style="--wc:${v.css}"></i>${v.label}</button>`).join("")}</div>
+      <label class="f">${t("Budget par bouteille (€)")}<input type="number" name="budget" inputmode="decimal" min="0" step="1" value="${pr.budget ?? ""}" placeholder="${t("Sans limite")}"></label>
+      <div class="fieldset-title">${t("Plutôt…")}</div>
+      <div class="seg two">${[["classic", "Classique"], ["adventurous", "Aventureux"]].map(([k, l]) => `<button type="button" data-s="${k}" aria-pressed="${style === k}" class="${style === k ? "on" : ""}">${t(l)}</button>`).join("")}</div>
+      <label class="f">${t("J'aime (appellations, cépages, régions)")}<input type="text" name="likes" value="${esc((pr.likes || []).join(", "))}" placeholder="${t("Syrah, Jura, Champagne")}"></label>
+      <label class="f">${t("J'évite")}<input type="text" name="avoids" value="${esc((pr.avoids || []).join(", "))}" placeholder="${t("Sauvignon blanc, vins boisés")}"></label>
+      <button class="btn wine" type="submit">${t("Enregistrer")}</button></form>`, (el) => {
+    const f = $("#tasteForm", el);
+    $$("[data-c]", f).forEach((b) => b.onclick = () => {
+      const k = b.dataset.c;
+      colors.has(k) ? colors.delete(k) : colors.add(k);
+      b.classList.toggle("on", colors.has(k)); b.setAttribute("aria-pressed", colors.has(k));
+    });
+    $$("[data-s]", f).forEach((b) => b.onclick = () => {
+      style = style === b.dataset.s ? "" : b.dataset.s;
+      $$("[data-s]", f).forEach((x) => { x.classList.toggle("on", x.dataset.s === style); x.setAttribute("aria-pressed", x.dataset.s === style); });
+    });
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      await api("/api/taste", "PUT", { likes: f.likes.value, avoids: f.avoids.value, colors: [...colors], budget: f.budget.value, style });
+      await reload(); closeSheet(); route();
+      toast(t("Profil enregistré"));
+    };
+  });
 }
 
 /* ---------- Settings ---------- */
@@ -710,7 +777,10 @@ function bindView(name, arg) {
     };
     $$(".loc").forEach((l) => l.onclick = () => openBottle(S.bottles.find((b) => b.id === Number(l.dataset.bottle))));
   }
-  if (name === "carnet") $$("[data-wine]").forEach((t) => t.onclick = () => (location.hash = `#/vin/${t.dataset.wine}`));
+  if (name === "carnet") {
+    $$("[data-wine]").forEach((t) => t.onclick = () => (location.hash = `#/vin/${t.dataset.wine}`));
+    $("#tasteEdit")?.addEventListener("click", openTaste);
+  }
   if (name === "reglages") {
     bindAccount();
     $("#exportCsv").onclick = downloadCSV;

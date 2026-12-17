@@ -11,3 +11,4 @@ pub mod domain;
 pub mod error;
 pub mod import;
 pub mod photos;
+pub mod taste;

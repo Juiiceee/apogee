@@ -392,6 +392,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
             let seg: Vec<&str> = seg.iter().map(String::as_str).collect();
             Ok(match (method.as_str(), seg.as_slice()) {
                 ("POST", ["wines"]) => Some(db::insert_wine(c, &body)?),
+                ("PUT", ["taste"]) => Some(db::save_taste_prefs(c, &body)?),
                 ("POST", ["import", "wines"]) => match get(&body, "wines").as_array() {
                     Some(rows) => Some(crate::import::import_wines(c, rows)?),
                     None => return Err(ApiError::bad("liste « wines » attendue")),

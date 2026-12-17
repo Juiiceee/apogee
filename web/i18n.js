@@ -41,6 +41,20 @@ const EN = {
   // List
   "Tous": "All", "Prêts": "Ready", "Domaine, appellation, cépage, millésime…": "Producer, appellation, grape, vintage…",
   "Inclure les bus": "Include finished", "Par urgence": "By urgency", "Par millésime": "By vintage", "Ajout récent": "Recently added",
+  // Taste profile
+  "Ce que tu aimes": "What you like", "Ajuster": "Adjust", 
+  "Pas encore de profil. Note tes prochaines bouteilles, ou réponds à trois questions pour commencer.": "No profile yet. Rate your next bottles, or answer three questions to get started.",
+  "Trois questions": "Three questions", "Régions": "Regions", "Appellations": "Appellations",
+  "Tu aimes aussi": "You also like", "Tu aimes": "You like",
+  "D'après tes réponses. Note tes prochaines bouteilles pour l'affiner.": "Based on your answers. Rate your next bottles to refine it.", "Couleurs": "Colours", "Tu évites": "You avoid", "Budget": "Budget", "Envie": "Mood",
+  "Coups de cœur": "Favourites", "jusqu'à {m} la bouteille": "up to {m} a bottle", "{a} en général, jusqu'à {b}": "usually {a}, up to {b}",
+  "plutôt aventureux": "rather adventurous", "plutôt classique": "rather classic",
+  "D'après tes {n} dégustations notées.": "Based on your {n} rated tastings.",
+  "D'après ta cave. Note tes prochaines bouteilles pour l'affiner.": "Based on your cellar. Rate your next bottles to refine it.",
+  "Ajuster mon profil": "Adjust my profile", "Le carnet fait le reste : chaque bouteille notée affine le profil.": "The journal does the rest: every rated bottle refines the profile.",
+  "Couleurs préférées": "Favourite colours", "Budget par bouteille (€)": "Budget per bottle (€)", "Sans limite": "No limit",
+  "Plutôt…": "Rather…", "Classique": "Classic", "Aventureux": "Adventurous", "J'aime (appellations, cépages, régions)": "I like (appellations, grapes, regions)", "Syrah, Jura, Champagne": "Syrah, Jura, Champagne",
+  "J'évite": "I avoid", "Sauvignon blanc, vins boisés": "Sauvignon blanc, oaky wines", "Profil enregistré": "Profile saved",
   "Par nom": "By name", "Par note": "By rating", "Aucun vin ne correspond.": "No matching wine.", "Aucun vin pour l'instant.": "No wines yet.",
   "btl": "btl", "Vin sans nom": "Unnamed wine", "NM": "NV",
 

@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::compat::{self, from_sql, get, py_float, py_int, require, sql_f64, sql_or, to_sql, truthy};
 use crate::domain::{self, Slot, StockedWine, ZoneDims};
 use crate::error::ApiError;
+use crate::taste;
 
 /// v1 = the Python version's schema, unchanged (no indexes).
 const SCHEMA_V1: &str = "
@@ -45,8 +46,14 @@ CREATE INDEX sessions_user ON sessions(user_id);
 /// v3 = the AI-estimated drinking window is tagged `ai` (no longer `claude`, whatever the provider).
 const SCHEMA_V3: &str = "UPDATE wines SET garde_source = 'ai' WHERE garde_source = 'claude';";
 
+/// v4 = what the user says about their tastes (a single row), for the taste profile (#48).
+const SCHEMA_V4: &str = "
+CREATE TABLE taste_prefs (
+  id INTEGER PRIMARY KEY CHECK (id = 1), likes TEXT, avoids TEXT, colors TEXT, budget REAL, style TEXT);
+";
+
 /// Migrations in order: migration at index i goes from version i to i + 1.
-const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
+const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -145,7 +152,126 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
     )?;
     let bottles = query_json(conn, "SELECT * FROM bottles WHERE status = 'in' ORDER BY id", [])?;
     let tastings = query_json(conn, "SELECT * FROM tastings ORDER BY date DESC, id DESC", [])?;
-    Ok(json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year()}))
+    let taste = taste_profile(conn)?;
+    Ok(
+        json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year(), "taste": taste}),
+    )
+}
+
+// ---------- Taste profile ----------
+
+pub fn taste_prefs(conn: &Connection) -> Result<taste::Prefs, ApiError> {
+    let row = conn
+        .query_row(
+            "SELECT likes, avoids, colors, budget, style FROM taste_prefs WHERE id = 1",
+            [],
+            |r| {
+                let list = |i: usize| -> rusqlite::Result<Vec<String>> {
+                    Ok(taste::split_list(&r.get::<_, Option<String>>(i)?.unwrap_or_default()))
+                };
+                Ok(taste::Prefs {
+                    likes: list(0)?,
+                    avoids: list(1)?,
+                    colors: list(2)?,
+                    budget: r.get(3)?,
+                    style: r.get(4)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(row.unwrap_or_default())
+}
+
+fn opt_str(v: &Sql) -> Option<String> {
+    compat::sql_truthy(v).then(|| compat::sql_str(v))
+}
+
+pub fn taste_profile(conn: &Connection) -> Result<Value, ApiError> {
+    let mut stmt = conn.prepare(
+        "SELECT w.id, COALESCE(NULLIF(w.producer, ''), NULLIF(w.name, ''), w.appellation, ''), w.color,
+                w.appellation, w.region, w.grapes, t.rating
+         FROM tastings t JOIN wines w ON w.id = t.wine_id WHERE t.rating IS NOT NULL",
+    )?;
+    // Columns read loosely (any SQLite type): a database edited by hand must not break the state.
+    let tasted = stmt
+        .query_map([], |r| {
+            let v = |i: usize| r.get::<_, Sql>(i);
+            Ok((r.get::<_, i64>(0)?, v(1)?, v(2)?, v(3)?, v(4)?, v(5)?, v(6)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .into_iter()
+        .filter_map(|(wine_id, label, color, app, region, grapes, rating)| {
+            Some(taste::Tasted {
+                wine_id,
+                label: compat::sql_str(&label),
+                color: compat::sql_str(&color),
+                appellation: opt_str(&app),
+                region: opt_str(&region),
+                grapes: opt_str(&grapes),
+                rating: sql_f64(&rating)?,
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut stmt = conn.prepare(
+        "SELECT w.color, w.appellation, w.region, w.grapes, w.price,
+                (SELECT COUNT(*) FROM bottles b WHERE b.wine_id = w.id AND b.status = 'in')
+         FROM wines w",
+    )?;
+    let stocked = stmt
+        .query_map([], |r| {
+            let v = |i: usize| r.get::<_, Sql>(i);
+            Ok(taste::Stocked {
+                color: compat::sql_str(&v(0)?),
+                appellation: opt_str(&v(1)?),
+                region: opt_str(&v(2)?),
+                grapes: opt_str(&v(3)?),
+                price: sql_f64(&v(4)?),
+                in_cellar: r.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(taste::profile(&tasted, &stocked, &taste_prefs(conn)?))
+}
+
+/// `PUT /api/taste`: replaces what the user said about their tastes. Missing keys are cleared.
+pub fn save_taste_prefs(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
+    let text = |k: &str| -> Result<Option<String>, ApiError> {
+        let items: Vec<String> = match get(body, k) {
+            Value::Null => Vec::new(),
+            Value::String(s) => taste::split_list(s),
+            Value::Array(a) => a.iter().filter_map(Value::as_str).flat_map(taste::split_list).collect(),
+            _ => return Err(ApiError::bad(format!("« {k} » : liste attendue"))),
+        };
+        let joined = compat::strip_truncate(&items.join(", "), 300);
+        Ok((!joined.is_empty()).then_some(joined))
+    };
+    let colors = text("colors")?;
+    if let Some(c) = &colors
+        && !taste::split_list(c).iter().all(|c| domain::is_color(c))
+    {
+        return Err(ApiError::bad("couleur inconnue"));
+    }
+    let budget = match get(body, "budget") {
+        Value::Null => None,
+        Value::String(s) if s.trim().is_empty() => None,
+        v => Some(py_float(v)?),
+    };
+    if budget.is_some_and(|b| !(0.0..=100_000.0).contains(&b)) {
+        return Err(ApiError::bad("budget invalide"));
+    }
+    let style = match get(body, "style") {
+        Value::Null => None,
+        Value::String(s) if s.is_empty() => None,
+        Value::String(s) if s == "classic" || s == "adventurous" => Some(s.clone()),
+        _ => return Err(ApiError::bad("style invalide")),
+    };
+    conn.execute(
+        "INSERT INTO taste_prefs(id, likes, avoids, colors, budget, style) VALUES (1, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET likes = excluded.likes, avoids = excluded.avoids,
+           colors = excluded.colors, budget = excluded.budget, style = excluded.style",
+        params![text("likes")?, text("avoids")?, colors, budget, style],
+    )?;
+    Ok(ok())
 }
 
 pub fn stats(conn: &Connection) -> Result<Value, ApiError> {
