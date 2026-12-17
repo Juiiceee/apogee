@@ -637,6 +637,10 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
         ("POST", "/api/auth/login") if local => {
             let username = get(&body, "username").as_str().unwrap_or_default().trim().to_owned();
             let password = get(&body, "password").as_str().unwrap_or_default().to_owned();
+            // No account can have a longer name or password: refused before being stored or hashed.
+            if username.chars().count() > auth::MAX_USERNAME || password.len() > auth::MAX_PASSWORD {
+                return Err(ApiError::bad("nom d'utilisateur ou mot de passe incorrect"));
+            }
             st.throttle.check(&username)?;
             let name = username.clone();
             let found = with_tx(st, move |c| auth::find_for_login(c, &name)).await?;
