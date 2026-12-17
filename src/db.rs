@@ -904,6 +904,31 @@ pub fn update_shopping_item(conn: &Connection, id: i64, body: &Map<String, Value
     Ok((n > 0).then(ok))
 }
 
+pub fn insert_shopping_item(conn: &Connection, list: i64, sort: i64, it: &shopping::Item) -> Result<(), ApiError> {
+    conn.execute(
+        "INSERT INTO shopping_items(list_id, sort, name, appellation, region, country, color, producers, vintages,
+                                    price, why, kind, drink_from, drink_until)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            list,
+            sort,
+            it.name,
+            it.appellation,
+            it.region,
+            it.country,
+            it.color,
+            it.producers,
+            it.vintages,
+            it.price,
+            it.why,
+            it.kind,
+            it.drink_from,
+            it.drink_until
+        ],
+    )?;
+    Ok(())
+}
+
 pub fn insert_shopping_list(
     conn: &Connection,
     ask: &shopping::Ask,
@@ -924,27 +949,7 @@ pub fn insert_shopping_list(
     )?;
     let list = conn.last_insert_rowid();
     for (i, it) in items.iter().enumerate() {
-        conn.execute(
-            "INSERT INTO shopping_items(list_id, sort, name, appellation, region, country, color, producers, vintages,
-                                        price, why, kind, drink_from, drink_until)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            params![
-                list,
-                i as i64,
-                it.name,
-                it.appellation,
-                it.region,
-                it.country,
-                it.color,
-                it.producers,
-                it.vintages,
-                it.price,
-                it.why,
-                it.kind,
-                it.drink_from,
-                it.drink_until
-            ],
-        )?;
+        insert_shopping_item(conn, list, i as i64, it)?;
     }
     Ok(list)
 }

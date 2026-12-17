@@ -23,7 +23,7 @@ const MATURITY = {
 };
 
 let S = { zones: [], wines: [], bottles: [], tastings: [], year: new Date().getFullYear() };
-let ui = { caveFilter: "all", moving: null, listQuery: "", listFilter: "all", listSort: "garde", showGone: false, pairing: null };
+let ui = { caveFilter: "all", moving: null, listQuery: "", listFilter: "all", listSort: "garde", showGone: false, pairing: null, shopList: null };
 const wineById = (id) => S.wines.find((w) => w.id === id);
 
 /* ---------- API ---------- */
@@ -488,15 +488,51 @@ function buyShopItem(it) {
   openWineForm(null, null, null, { prefill, shopItem: it.id });
 }
 
+const shopHow = (l) => [t(SHOP_MODES[l.mode] || l.mode), l.mode === "discovery" && l.distance ? t(SHOP_DISTANCES[l.distance]) : null, l.novelties ? t("nouveautés") : null].filter(Boolean).join(" · ");
+
 function renderShopping() {
-  const last = (S.shopping || [])[0];
-  if (!S.ai && !last) return "";
-  const head = `<h2 class="section">${t("À acheter")}${S.ai ? ` <button class="btn small ghost" id="shopNew">${t(last ? "Nouvelle liste" : "Me proposer des vins")}</button>` : ""}</h2>`;
-  if (!last) return `${head}<p class="taste-note">${t("Six vins à acheter, choisis d'après ce que tu aimes. Un seul appel à l'IA, seulement quand tu le demandes.")}</p>`;
-  const how = [t(SHOP_MODES[last.mode] || last.mode), last.mode === "discovery" && last.distance ? t(SHOP_DISTANCES[last.distance]) : null, last.novelties ? t("nouveautés") : null].filter(Boolean).join(" · ");
-  return `${head}<div class="month">${t("Liste du {d}", { d: fmtDate(last.created_at) })} · ${esc(how)}</div>
-    <ol class="shop">${last.items.map(shopItemHTML).join("")}</ol>
-    <p class="taste-note">${t("Les prix et les fenêtres de garde sont des estimations de l'IA.")}</p>`;
+  const lists = S.shopping || [];
+  // The list shown: the one picked in the history, else the most recent.
+  const cur = lists.find((l) => l.id === ui.shopList) || lists[0];
+  if (!S.ai && !cur) return "";
+  const head = `<h2 class="section">${t("À acheter")}${S.ai ? ` <button class="btn small ghost" id="shopNew">${t(cur ? "Nouvelle liste" : "Me proposer des vins")}</button>` : ""}</h2>`;
+  if (!cur) return `${head}<p class="taste-note">${t("Six vins à acheter, choisis d'après ce que tu aimes. Un seul appel à l'IA, seulement quand tu le demandes.")}</p>`;
+  const todo = cur.items.filter((i) => i.status === "todo").length;
+  const past = lists.length > 1 ? `<div class="shop-past"><div class="month">${t("Toutes les listes")}</div><ul>${lists.map((l) => {
+    const bought = l.items.filter((i) => i.status === "bought").length;
+    return `<li><button type="button" data-list="${l.id}" ${l.id === cur.id ? 'aria-current="true"' : ""}><span>${fmtDate(l.created_at)}</span><span>${esc(shopHow(l))}</span><span>${t("{a} sur {b} achetés", { a: bought, b: l.items.length })}</span></button></li>`;
+  }).join("")}</ul></div>` : "";
+  return `${head}<div class="month">${t("Liste du {d}", { d: fmtDate(cur.created_at) })} · ${esc(shopHow(cur))}</div>
+    <ol class="shop">${cur.items.map(shopItemHTML).join("")}</ol>
+    <div class="shop-foot"><p class="taste-note">${t("Les prix et les fenêtres de garde sont des estimations de l'IA.")}</p>
+      ${todo ? `<button type="button" class="btn small" id="shopShare">${t(navigator.share ? "Partager la liste" : "Copier la liste")}</button>` : ""}</div>
+    ${past}`;
+}
+
+// Plain text for the wine merchant or the shop aisle: only what is still to buy.
+function shopText(l) {
+  const items = l.items.filter((i) => i.status === "todo");
+  const lines = items.map((it, n) => {
+    const title = it.name && it.appellation ? `${it.name}, ${it.appellation}` : it.name || it.appellation;
+    const head = [title, it.producers, it.vintages, it.price ? t("env. {p}", { p: it.price }) : null].filter(Boolean).join(" — ");
+    return `${n + 1}. ${head}${it.why ? `\n   ${it.why}` : ""}`;
+  });
+  return `${t("À acheter")} — ${t("Liste du {d}", { d: fmtDate(l.created_at) })}\n\n${lines.join("\n")}`;
+}
+
+async function shareShopping() {
+  const lists = S.shopping || [];
+  const l = lists.find((x) => x.id === ui.shopList) || lists[0];
+  if (!l) return;
+  const text = shopText(l);
+  try {
+    if (navigator.share) { await navigator.share({ title: t("À acheter"), text }); return; }
+    await navigator.clipboard.writeText(text);
+    toast(t("Liste copiée"));
+  } catch (err) {
+    // Share sheet closed by the user: nothing to report.
+    if (err?.name !== "AbortError") toast(t("Impossible de copier la liste"), true);
+  }
 }
 
 function openShopping() {
@@ -529,6 +565,7 @@ function openShopping() {
       btn.disabled = true; $("#shopWait", f).hidden = false;
       try {
         await api("/api/shopping", "POST", { mode, distance, novelties: !!f.novelties?.checked, lang: LANG });
+        ui.shopList = null;
         await reload(); closeSheet(); route();
         $("#shopNew")?.scrollIntoView({ block: "start", behavior: "smooth" });
       } catch (err) { toast(err.message, true); btn.disabled = false; $("#shopWait", f).hidden = true; }
@@ -866,6 +903,8 @@ function bindView(name, arg) {
     $$("[data-wine]").forEach((t) => t.onclick = () => (location.hash = `#/vin/${t.dataset.wine}`));
     $("#tasteEdit")?.addEventListener("click", openTaste);
     $("#shopNew")?.addEventListener("click", openShopping);
+    $("#shopShare")?.addEventListener("click", shareShopping);
+    $$("[data-list]").forEach((b) => b.onclick = () => { ui.shopList = Number(b.dataset.list); route(); $("#shopNew")?.scrollIntoView({ block: "start" }); });
     const shopItem = (id) => (S.shopping || []).flatMap((l) => l.items).find((i) => i.id === Number(id));
     $$("[data-buy]").forEach((b) => b.onclick = () => { const it = shopItem(b.dataset.buy); if (it) buyShopItem(it); });
     $$("[data-shop]").forEach((b) => b.onclick = async () => {

@@ -290,6 +290,13 @@ h2.section .btn { font-family: var(--sans); }
 .shop-item.is-no > :not(.shop-act) { opacity: .45; }
 .shop-item.is-no .th b { text-decoration: line-through; text-decoration-thickness: 1px; }
 .shop-item.is-bought::before { content: "✓"; }
+.shop-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.shop-past ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.shop-past button { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; width: 100%; text-align: left; padding: 11px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 13px; }
+.shop-past button span:first-child { font: 500 17px var(--serif); color: var(--ink); }
+.shop-past button span:nth-child(2) { grid-row: 2; color: var(--muted); }
+.shop-past button span:last-child { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-variant-numeric: tabular-nums; }
+.shop-past button[aria-current] span:first-child { color: var(--brass-2); }
 .stack { display: grid; gap: 14px; }
 .stack[hidden] { display: none; }
 .hint { font-size: 13px; color: var(--muted); margin: -4px 0 0; }

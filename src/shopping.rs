@@ -245,6 +245,48 @@ fn year(v: &Value) -> Option<i64> {
     (1900..=2200).contains(&y).then_some(y)
 }
 
+/// One proposal from untrusted JSON (the model's answer, or an imported file).
+/// `None` without a name nor an appellation.
+pub fn clean_item(o: &Map<String, Value>, mode: Mode) -> Option<Item> {
+    let g = |k: &str| o.get(k).unwrap_or(&Value::Null);
+    let (name, appellation) = (text(g("name"), 120), text(g("appellation"), 120));
+    if name.is_none() && appellation.is_none() {
+        return None;
+    }
+    let producers = match g("producers") {
+        Value::Array(a) => {
+            let p: Vec<String> = a.iter().filter_map(|p| text(p, 80)).take(2).collect();
+            (!p.is_empty()).then(|| p.join(", "))
+        }
+        v => text(v, 160),
+    };
+    let color = text(g("color"), 20)
+        .map(|c| c.to_lowercase())
+        .filter(|c| domain::is_color(c));
+    let kind = text(g("kind"), 20)
+        .filter(|k| KINDS.contains(&k.as_str()))
+        .unwrap_or_else(|| (if mode == Mode::Taste { "safe" } else { "discovery" }).into());
+    let (from, until) = (year(g("drink_from")), year(g("drink_until")));
+    let (drink_from, drink_until) = match (from, until) {
+        (Some(f), Some(u)) if f > u => (None, None),
+        pair => pair,
+    };
+    Some(Item {
+        name,
+        appellation,
+        region: text(g("region"), 80),
+        country: text(g("country"), 60),
+        color,
+        producers,
+        vintages: text(g("vintages"), 60),
+        price: text(g("price"), 40),
+        why: text(g("why"), 300),
+        kind,
+        drink_from,
+        drink_until,
+    })
+}
+
 /// Keeps at most `ITEMS` valid proposals. The model is not trusted with types or values.
 pub fn finish(out: &Map<String, Value>, mode: Mode) -> Result<Vec<Item>, ApiError> {
     let items: Vec<Item> = out
@@ -254,45 +296,7 @@ pub fn finish(out: &Map<String, Value>, mode: Mode) -> Result<Vec<Item>, ApiErro
         .unwrap_or_default()
         .iter()
         .filter_map(Value::as_object)
-        .filter_map(|o| {
-            let g = |k: &str| o.get(k).unwrap_or(&Value::Null);
-            let (name, appellation) = (text(g("name"), 120), text(g("appellation"), 120));
-            if name.is_none() && appellation.is_none() {
-                return None;
-            }
-            let producers = match g("producers") {
-                Value::Array(a) => {
-                    let p: Vec<String> = a.iter().filter_map(|p| text(p, 80)).take(2).collect();
-                    (!p.is_empty()).then(|| p.join(", "))
-                }
-                v => text(v, 160),
-            };
-            let color = text(g("color"), 20)
-                .map(|c| c.to_lowercase())
-                .filter(|c| domain::is_color(c));
-            let kind = text(g("kind"), 20)
-                .filter(|k| KINDS.contains(&k.as_str()))
-                .unwrap_or_else(|| (if mode == Mode::Taste { "safe" } else { "discovery" }).into());
-            let (from, until) = (year(g("drink_from")), year(g("drink_until")));
-            let (drink_from, drink_until) = match (from, until) {
-                (Some(f), Some(u)) if f > u => (None, None),
-                pair => pair,
-            };
-            Some(Item {
-                name,
-                appellation,
-                region: text(g("region"), 80),
-                country: text(g("country"), 60),
-                color,
-                producers,
-                vintages: text(g("vintages"), 60),
-                price: text(g("price"), 40),
-                why: text(g("why"), 300),
-                kind,
-                drink_from,
-                drink_until,
-            })
-        })
+        .filter_map(|o| clean_item(o, mode))
         .take(ITEMS)
         .collect();
     if items.is_empty() {
