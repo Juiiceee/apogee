@@ -40,7 +40,7 @@ const EN = {
 
   // List
   "Tous": "All", "Prêts": "Ready", "Domaine, appellation, cépage, millésime…": "Producer, appellation, grape, vintage…",
-  "Inclure les bus": "Include finished", "Par urgence": "By urgency", "Par millésime": "By vintage", "Ajout récent": "Recently added",
+  "Inclure les vins terminés": "Include finished", "Par urgence": "By urgency", "Par millésime": "By vintage", "Ajout récent": "Recently added",
   "Par nom": "By name", "Par note": "By rating", "Aucun vin ne correspond.": "No matching wine.", "Aucun vin pour l'instant.": "No wines yet.",
   "btl": "btl", "Vin sans nom": "Unnamed wine", "NM": "NV",
 

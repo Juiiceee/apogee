@@ -326,11 +326,11 @@ function renderList() {
   return `
   <div class="top"><div><div class="eyebrow">${S.wines.filter((w) => w.in_cellar > 0).length} ${t("références")}</div><h1 class="title">${t("Les vins")}</h1></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${S.ai ? `<button class="btn small primary" id="scanAdd"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${t(isDesktop() ? "Importer une photo" : "Scanner")}</button>` : ""}
-    <button class="btn small" id="manualAdd"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${t("Saisir à la main")}</button></div></div>
+    <button class="btn small${S.ai ? " compact" : ""}" id="manualAdd" title="${t("Saisir à la main")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span class="lbl">${t("Saisir à la main")}</span></button></div></div>
   <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input type="search" id="q" aria-label="${t("Rechercher un vin")}" placeholder="${t("Domaine, appellation, cépage, millésime…")}" value="${esc(ui.listQuery)}"></div>
   <div class="chips">${chips.map(([k, l]) => `<button class="chip ${ui.listFilter === k ? "on" : ""}" data-lf="${k}">${COLORS[k] ? `<i class="dot" style="--wc:${COLORS[k].css}"></i>` : ""}${l}</button>`).join("")}</div>
-  <div class="sortline"><label class="toggle" style="gap:8px"><input type="checkbox" id="gone" ${ui.showGone ? "checked" : ""}> ${t("Inclure les bus")}</label>
+  <div class="sortline"><label class="toggle" style="gap:8px"><input type="checkbox" id="gone" ${ui.showGone ? "checked" : ""}> ${t("Inclure les vins terminés")}</label>
     <select id="sort" aria-label="${t("Trier")}">${[["garde", "Par urgence"], ["vintage", "Par millésime"], ["recent", "Ajout récent"], ["name", "Par nom"], ["rating", "Par note"]].map(([k, l]) => `<option value="${k}" ${ui.listSort === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></div>
   <div class="list" id="list">${ws.length ? ws.map(rowWine).join("") : (S.wines.length ? `<div class="empty">${t("Aucun vin ne correspond.")}</div>` : `<div class="empty">${moonArt()}${t("Aucun vin pour l'instant.")}</div>`)}</div>`;
 }
