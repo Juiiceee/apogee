@@ -392,7 +392,8 @@ function renderSettings() {
   </div>
   <div class="actions"><button class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une zone")}</button>
     <a class="btn ghost wide" href="/api/state" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
-    <button class="btn ghost wide" id="importBtn">${t("Importer (CSV, CellarTracker, Vivino, export Apogee)")}</button></div>
+    <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
+  <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
   <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
   <h2 class="section">${t("Langue")}</h2>
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>

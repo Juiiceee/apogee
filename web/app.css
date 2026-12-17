@@ -185,7 +185,8 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .search input[type=search] { width: 100%; padding-left: 42px; }
 .search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; stroke: var(--muted); fill: none; stroke-width: 2; }
 /* Settings: a form page, kept to a reading width on large screens. */
-.narrow { max-width: 640px; }
+.narrow { max-width: 640px; margin-inline: auto; }
+.narrow .hint { font-size: 12.5px; margin: 8px 0 0; }
 .zone-forms { display: grid; gap: 12px; margin-top: 14px; }
 .list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 32px; margin-top: 14px; border-top: 1px solid var(--line); }
 .row-wine { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
