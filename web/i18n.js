@@ -68,10 +68,10 @@ const EN = {
   "Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).": "A zone is a rack (grid) or a wine fridge (shelves). Slots are named A1, A2… (row, column).",
   "Nom": "Name", "Casier (grille)": "Rack (grid)", "Clayettes": "Shelves", "Lignes": "Rows", "Bouteilles par clayette": "Bottles per shelf",
   "Colonnes": "Columns", "Enregistrer": "Save", "Supprimer": "Delete", "Ajouter une zone": "Add a zone",
-  "Exporter toutes les données (JSON)": "Export all data (JSON)", "Importer un fichier": "Import a file", "Import : CSV, CellarTracker, Vivino ou export Apogee.": "Import: CSV, CellarTracker, Vivino or an Apogee export.",
+  "Exporter toutes les données (JSON)": "Export all data (JSON)", "Importer (CSV, CellarTracker, Vivino, export Apogee)": "Import (CSV, CellarTracker, Vivino, Apogee export)",
   "{n} bouteille(s) sortiront de la zone et iront dans « À ranger ». Continuer ?": "{n} bottle(s) will leave the zone and go to “To place”. Continue?",
   "« {z} » enregistrée": "“{z}” saved", "Supprimer cette zone ? Ses bouteilles iront dans « À ranger ».": "Delete this zone? Its bottles will go to “To place”.",
-  "Cave électrique": "Wine fridge", "Zone ajoutée": "Zone added", "Langue": "Language", "Données": "Data",
+  "Cave électrique": "Wine fridge", "Zone ajoutée": "Zone added", "Langue": "Language",
   "IA désactivée": "AI disabled",
   "Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.": "Fix the configuration (docker-compose.yml or environment variables), then restart Apogee.",
 

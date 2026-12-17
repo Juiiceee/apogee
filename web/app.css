@@ -184,17 +184,8 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .search { position: relative; margin-top: 16px; }
 .search input[type=search] { width: 100%; padding-left: 42px; }
 .search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; stroke: var(--muted); fill: none; stroke-width: 2; }
-/* Settings: one column on a phone; on a large screen the zones on the left,
-   data, language and account in a narrower column on the right. */
-.settings { max-width: 1040px; }
-.settings-side > h2.section:first-child { margin-top: 30px; }
-.settings .hint { font-size: 12.5px; margin: 8px 0 0; }
-@media (min-width: 1024px) {
-  .settings { display: grid; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 48px; align-items: start; }
-  .settings > .back, .settings > .card { grid-column: 1 / -1; }
-  /* Line the right column's first heading up with the page title. */
-  .settings-side > h2.section:first-child { margin-top: 14px; }
-}
+/* Settings: a form page, kept to a reading width on large screens. */
+.narrow { max-width: 640px; }
 .zone-forms { display: grid; gap: 12px; margin-top: 14px; }
 .list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 32px; margin-top: 14px; border-top: 1px solid var(--line); }
 .row-wine { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
