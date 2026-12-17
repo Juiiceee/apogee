@@ -110,8 +110,40 @@ function slotHTML(b, attrs = "", tag = "button") {
   const m = maturity(w);
   const yr = w.vintage ? `'${String(w.vintage).slice(-2)}` : t("NM");
   const label = esc(`${wineTitle(w)} ${w.vintage || t("NM")} · ${MATURITY[m].label}`);
-  return `<${tag} class="slot full ${COLORS[w.color]?.light ? "light" : ""} m-${m}" style="--wc:${wc(w)}" aria-label="${label}" title="${label}" ${attrs}><span class="yr" aria-hidden="true">${yr}</span></${tag}>`;
+  return `<${tag} class="slot full ${COLORS[w.color]?.light ? "light" : ""} m-${m}" style="--wc:${wc(w)}" aria-label="${label}" ${attrs}><span class="yr" aria-hidden="true">${yr}</span></${tag}>`;
 }
+
+/* ---------- Bottle preview on hover (mouse and keyboard, never on touch) ---------- */
+const canHover = matchMedia("(hover: hover) and (pointer: fine)");
+
+function peekHTML(b, w) {
+  const z = S.zones.find((x) => x.id === b.zone_id);
+  const where = z ? `${esc(z.name)} · ${slotName(z, b.row, b.col)}` : t("À ranger");
+  const m = maturity(w);
+  const span = w.drink_from && w.drink_until ? `${w.drink_from} – ${w.drink_until}${w.drink_peak ? " · " + t("apogée {y}", { y: w.drink_peak }) : ""}` : "";
+  return `<div class="eyebrow">${where}</div>
+    <b>${esc(wineTitle(w))}</b><small>${esc(wineSub(w))}</small>
+    <div class="peek-foot">${badge(w)}${span ? `<span>${span}</span>` : ""}</div>
+    <div class="peek-count">${w.in_cellar} ${pl(w.in_cellar, "bouteille", "bouteilles")}</div>`;
+}
+
+function showPeek(el) {
+  const b = S.bottles.find((x) => String(x.id) === el.dataset.bottle);
+  const w = b && wineById(b.wine_id);
+  if (!w) return;
+  let p = $("#peek");
+  if (!p) { p = document.createElement("div"); p.id = "peek"; p.className = "peek"; p.setAttribute("aria-hidden", "true"); document.body.append(p); }
+  p.innerHTML = peekHTML(b, w);
+  p.style.setProperty("--wc", wc(w));
+  p.classList.add("on");
+  // Above the bottle, centred on it; below when there is no room above.
+  const r = el.getBoundingClientRect(), pw = p.offsetWidth, ph = p.offsetHeight;
+  const x = Math.max(8, Math.min(r.left + r.width / 2 - pw / 2, innerWidth - pw - 8));
+  const y = r.top - ph - 10 >= 8 ? r.top - ph - 10 : r.bottom + 10;
+  p.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+const hidePeek = () => $("#peek")?.classList.remove("on");
+addEventListener("scroll", hidePeek, { passive: true });
 
 function gardeSVG(w) {
   const { drink_from: f, drink_peak: p, drink_until: u } = w;
@@ -143,6 +175,7 @@ const routes = {
   "": renderHome, cave: renderCave, vins: renderList, vin: renderWine, carnet: renderJournal, reglages: renderSettings,
 };
 async function route() {
+  hidePeek();
   const [name, arg] = location.hash.replace(/^#\/?/, "").split("/");
   const fn = routes[name] || renderHome;
   $$(".tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (name || "home") || (name === "vin" && a.dataset.tab === "vins") || (name === "reglages" && a.dataset.tab === "cave")));
@@ -614,7 +647,13 @@ function bindView(name, arg) {
     $$("[data-filter]").forEach((c) => c.onclick = () => { ui.caveFilter = c.dataset.filter; route(); });
     $("#cancelMove")?.addEventListener("click", () => { ui.moving = null; route(); });
     $("#autoPlace")?.addEventListener("click", async () => { await api("/api/bottles/autoplace", "POST", {}); await reload(); route(); toast(t("Bouteilles rangées")); });
-    $$(".slot", v).forEach((s) => s.onclick = () => onSlot(s));
+    $$(".slot", v).forEach((s) => s.onclick = () => { hidePeek(); onSlot(s); });
+    $$(".slot.full", v).forEach((s) => {
+      s.onmouseenter = () => canHover.matches && showPeek(s);
+      s.onmouseleave = hidePeek;
+      s.onfocus = () => s.matches(":focus-visible") && showPeek(s);
+      s.onblur = hidePeek;
+    });
   }
   if (name === "vins") {
     const q = $("#q");
