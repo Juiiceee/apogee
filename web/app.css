@@ -255,6 +255,9 @@ input[type=text], input[type=password], input[type=number], input[type=date], in
   width: 100%; color: var(--ink); background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 13px; font-size: 16px; outline: none; -webkit-appearance: none; appearance: none;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--brass); }
+/* Keyboard focus: always visible (mouse and touch clicks do not show it). Text fields show it with their border. */
+:focus-visible { outline: 2px solid var(--brass-2); outline-offset: 2px; }
+.sheet:focus-visible { outline: none; }
 textarea { min-height: 84px; resize: vertical; }
 label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -280,7 +283,7 @@ label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-
 .range { display: grid; gap: 6px; }
 .range .val { font: 650 40px/1 var(--sans); letter-spacing: -.02em; text-align: center; color: var(--brass-2); }
 .range .val small { font-size: 20px; color: var(--muted); }
-input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px; background: var(--card-2); outline: none; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px; background: var(--card-2); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: var(--brass); border: 3px solid var(--bg); box-shadow: 0 2px 8px rgba(0,0,0,.5); }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--ink-2); }
 .toggle input { width: 46px; height: 28px; -webkit-appearance: none; appearance: none; background: var(--card-2); border-radius: 999px; position: relative; transition: background .2s; border: 1px solid var(--line); }
@@ -318,6 +321,12 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .muted { color: var(--muted); }
 .mt { margin-top: 14px; }
 .hide { display: none !important; }
+.eyebrow .dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; vertical-align: 0; }
+
+/* "Reduce motion" in the system settings: no movement, only instant changes. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
 
 /* ---------- Large-screen-only elements ---------- */
 .brand, .tab-add span { display: none; }
