@@ -463,11 +463,29 @@ function shopItemHTML(it) {
   const sub = [it.producers, it.vintages, it.region && it.region !== it.appellation ? it.region : null].filter(Boolean).map(esc).join(" · ");
   const meta = [t(SHOP_KINDS[it.kind] || it.kind), it.price ? t("env. {p}", { p: it.price }) : null,
     it.drink_from && it.drink_until ? t("à boire {a}–{b}", { a: it.drink_from, b: it.drink_until }) : null].filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join(" · ");
-  return `<li class="shop-item">
+  const actions = it.status === "bought"
+    ? `<span class="state">${t("Acheté")}</span>${it.wine_id && wineById(it.wine_id) ? `<a href="#/vin/${it.wine_id}">${t("Voir le vin")}</a>` : ""}<button type="button" data-shop="${it.id}" data-st="todo">${t("Annuler")}</button>`
+    : it.status === "no"
+      ? `<span class="state">${t("Pas pour moi")}</span><button type="button" data-shop="${it.id}" data-st="todo">${t("Annuler")}</button>`
+      : `<button type="button" data-buy="${it.id}">${t("Acheté")}</button><button type="button" data-shop="${it.id}" data-st="no">${t("Pas pour moi")}</button>`;
+  return `<li class="shop-item ${it.status === "todo" ? "" : "is-" + it.status}">
     <div class="th">${c ? `<i class="dot" style="--wc:${c.css}"></i>` : ""}<b>${esc(title)}</b></div>
     ${sub ? `<div class="sub">${sub}</div>` : ""}
     ${it.why ? `<p class="why">${esc(it.why)}</p>` : ""}
-    <div class="meta">${meta}</div></li>`;
+    <div class="meta">${meta}</div>
+    <div class="shop-act">${actions}</div></li>`;
+}
+
+// « Bought »: the add form opens pre-filled from the proposal; saving links the new wine to it.
+function buyShopItem(it) {
+  const vintage = Number((String(it.vintages || "").match(/\b(19|20)\d{2}\b/) || [])[0]) || "";
+  const prefill = {
+    producer: (it.producers || "").split(",")[0].trim(), name: it.name || "", appellation: it.appellation || "",
+    region: it.region || "", country: it.country || "", color: COLORS[it.color] ? it.color : "red", vintage,
+    drink_from: it.drink_from || "", drink_until: it.drink_until || "",
+    notes: it.why ? t("Sommelier : {w}", { w: it.why }) : "",
+  };
+  openWineForm(null, null, null, { prefill, shopItem: it.id });
 }
 
 function renderShopping() {
@@ -848,6 +866,12 @@ function bindView(name, arg) {
     $$("[data-wine]").forEach((t) => t.onclick = () => (location.hash = `#/vin/${t.dataset.wine}`));
     $("#tasteEdit")?.addEventListener("click", openTaste);
     $("#shopNew")?.addEventListener("click", openShopping);
+    const shopItem = (id) => (S.shopping || []).flatMap((l) => l.items).find((i) => i.id === Number(id));
+    $$("[data-buy]").forEach((b) => b.onclick = () => { const it = shopItem(b.dataset.buy); if (it) buyShopItem(it); });
+    $$("[data-shop]").forEach((b) => b.onclick = async () => {
+      try { await api(`/api/shopping/items/${b.dataset.shop}`, "PUT", { status: b.dataset.st }); await reload(); route(); }
+      catch (err) { toast(err.message, true); }
+    });
   }
   if (name === "reglages") {
     bindAccount();
@@ -996,10 +1020,12 @@ function openAddBottles(w) {
 }
 
 /* ---------- Wine form ---------- */
-function openWineForm(w, place, scanFile) {
+function openWineForm(w, place, scanFile, from) {
   const editing = !!w;
-  const d = w ? { ...w } : { color: "red", size_ml: 750, garde_source: "auto" };
-  let qty = 1, gardeTouched = editing && d.garde_source !== "auto";
+  const d = w ? { ...w } : { color: "red", size_ml: 750, garde_source: "auto", ...(from?.prefill || {}) };
+  // A window proposed by the sommelier is kept as is (shown as an AI estimate).
+  if (!w && from?.prefill?.drink_from) d.garde_source = "ai";
+  let qty = 1, gardeTouched = (editing && d.garde_source !== "auto") || d.garde_source === "ai";
   const field = (name, label, type = "text", attrs = "") => `<label class="f">${t(label)}<input type="${type}" name="${name}" value="${esc(d[name] ?? "")}" ${attrs}></label>`;
   openSheet(`<div class="eyebrow">${t(editing ? "Modifier" : "Nouveau vin")}</div><h2>${editing ? esc(wineTitle(w)) : t("Ajouter à la cave")}</h2>
   <form class="form mt" id="wf" autocomplete="off">
@@ -1103,6 +1129,7 @@ function openWineForm(w, place, scanFile) {
       try {
         if (editing) { await api(`/api/wines/${w.id}`, "PUT", body); await reload(); closeSheet(); route(); toast(t("Fiche mise à jour")); return; }
         const { id } = await api("/api/wines", "POST", { ...body, quantity: qty, auto_place: !place });
+        if (from?.shopItem) await api(`/api/shopping/items/${from.shopItem}`, "PUT", { status: "bought", wine_id: id });
         if (place) {
           await reload();
           const bs = S.bottles.filter((b) => b.wine_id === id);

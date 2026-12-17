@@ -905,3 +905,95 @@ async fn shopping_list_is_generated_and_kept() {
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(a.state().await["shopping"].as_array().map(Vec::len), Some(2));
 }
+
+#[tokio::test]
+async fn shopping_items_statuses() {
+    let a = app();
+    a.reply(
+        &json!({"items": [{"appellation": "Bandol", "color": "red"}, {"appellation": "Muscadet", "color": "white"}]})
+            .to_string(),
+    );
+    a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    let items = a.state().await["shopping"][0]["items"].clone();
+    let (bandol, muscadet) = (
+        items[0]["id"].as_i64().unwrap_or(0),
+        items[1]["id"].as_i64().unwrap_or(0),
+    );
+
+    // « Not for me »: kept, and the next prompt avoids it.
+    a.ok(
+        "PUT",
+        &format!("/api/shopping/items/{muscadet}"),
+        json!({"status": "no"}),
+    )
+    .await;
+    a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    let prompt = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    let rejected = prompt
+        .split("Écartés")
+        .nth(1)
+        .and_then(|r| r.split("Règles").next())
+        .unwrap_or_default();
+    assert!(rejected.contains("- Muscadet"));
+    assert!(!rejected.contains("Bandol"));
+
+    // Bought: linked to the wine added to the cellar.
+    let w = a
+        .ok("POST", "/api/wines", json!({"appellation": "Bandol", "quantity": 1}))
+        .await;
+    a.ok(
+        "PUT",
+        &format!("/api/shopping/items/{bandol}"),
+        json!({"status": "bought", "wine_id": w["id"]}),
+    )
+    .await;
+    let lists = a.state().await["shopping"].clone();
+    let first = &lists[1]["items"];
+    assert_eq!(first[0]["status"], "bought");
+    assert_eq!(first[0]["wine_id"], w["id"]);
+    assert_eq!(first[1]["status"], "no");
+
+    // Back to « to buy » unlinks the wine; deleting the wine unlinks it too.
+    a.ok(
+        "PUT",
+        &format!("/api/shopping/items/{bandol}"),
+        json!({"status": "todo", "wine_id": w["id"]}),
+    )
+    .await;
+    assert_eq!(a.state().await["shopping"][1]["items"][0]["wine_id"], Value::Null);
+    a.ok(
+        "PUT",
+        &format!("/api/shopping/items/{bandol}"),
+        json!({"status": "bought", "wine_id": w["id"]}),
+    )
+    .await;
+    a.ok("DELETE", &format!("/api/wines/{}", w["id"]), json!({})).await;
+    assert_eq!(a.state().await["shopping"][1]["items"][0]["wine_id"], Value::Null);
+
+    for (path, body, code) in [
+        (
+            format!("/api/shopping/items/{bandol}"),
+            json!({"status": "maybe"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("/api/shopping/items/{bandol}"),
+            json!({"status": "bought", "wine_id": 999}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/api/shopping/items/999".to_string(),
+            json!({"status": "no"}),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        assert_eq!(a.send("PUT", &path, Some(body)).await.status, code);
+    }
+}
