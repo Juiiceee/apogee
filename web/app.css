@@ -360,7 +360,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
     padding: 26px 16px; background: var(--bg-2); border: 0; border-right: 1px solid var(--line);
   }
   .brand { display: flex; align-items: center; gap: 11px; padding: 0 10px 26px; font: 500 30px var(--serif); }
-  .brand img { border-radius: var(--r-sm); }
+  /* The moon stands in for the "o": EB Garamond Medium o metrics, in em. */
+  .brand-o { display: inline-block; width: .436em; height: .436em; margin: 0 .029em 0 .031em; vertical-align: -.012em; }
   .tabbar a { display: flex; align-items: center; gap: 13px; justify-items: start; padding: 11px 13px; font-size: 14.5px; font-weight: 500; color: var(--ink-2); border-radius: var(--r); }
   .tabbar a svg { width: 21px; height: 21px; }
   .tabbar a:hover { background: var(--card); color: var(--ink); }
