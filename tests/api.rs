@@ -430,6 +430,52 @@ async fn body_limit() {
 }
 
 #[tokio::test]
+async fn security_headers_on_every_response() {
+    let a = app();
+    for (m, p) in [
+        ("GET", "/"),
+        ("GET", "/app.js"),
+        ("GET", "/api/state"),
+        ("GET", "/nope"),
+        ("POST", "/api/nope"),
+    ] {
+        let req = axum::http::Request::builder()
+            .method(m)
+            .uri(p)
+            .body(axum::body::Body::empty())
+            .expect("request");
+        let r = a.router.clone().oneshot(req).await.expect("response");
+        let h = r.headers();
+        let csp = h
+            .get("content-security-policy")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+        assert!(
+            csp.contains("default-src 'self'") && csp.contains("frame-ancestors 'none'"),
+            "{m} {p}: {csp}"
+        );
+        assert!(
+            !csp.contains("unsafe-eval") && !csp.contains("script-src 'self' 'unsafe-inline'"),
+            "{csp}"
+        );
+        assert_eq!(
+            h.get("x-content-type-options").map(|v| v.as_bytes()),
+            Some(&b"nosniff"[..]),
+            "{m} {p}"
+        );
+        assert_eq!(
+            h.get("x-frame-options").map(|v| v.as_bytes()),
+            Some(&b"DENY"[..]),
+            "{m} {p}"
+        );
+        assert!(
+            h.contains_key("referrer-policy") && h.contains_key("permissions-policy"),
+            "{m} {p}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn static_front_is_embedded() {
     let a = app();
     let r = a.send("GET", "/", None).await;
@@ -448,6 +494,16 @@ async fn static_front_is_embedded() {
         assert_eq!((r.status, r.content_type.as_str()), (StatusCode::OK, t), "{p}");
     }
     assert_eq!(a.send("GET", "/missing.js", None).await.status, StatusCode::NOT_FOUND);
+
+    // The title font is embedded: no request leaves for Google.
+    let r = a.send("GET", "/eb-garamond.woff2", None).await;
+    assert_eq!(
+        (r.status, r.content_type.as_str(), r.cache.as_str()),
+        (StatusCode::OK, "font/woff2", "public, max-age=31536000, immutable")
+    );
+    assert!(r.body.starts_with(b"wOF2"));
+    let index = String::from_utf8_lossy(&a.send("GET", "/", None).await.body).into_owned();
+    assert!(!index.contains("googleapis") && !index.contains("gstatic"));
 }
 
 #[tokio::test]
