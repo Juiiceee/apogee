@@ -84,17 +84,23 @@ But : remplacer le Python sur le Pi sans que le front ni les données bougent.
 
 **Critère :** sur une machine vierge, `docker compose up -d` donne l'appli fonctionnelle en moins de 2 minutes.
 
-**État : fait** (branche `phase-3-packaging`), sauf la publication réelle, qui attend le premier tag `v*`.
+**État : fait** (PR #5). Version `v0.1.0` publiée le 2026-12-16 : image publique `ghcr.io/juiiceee/apogee` (amd64, arm64) et binaires statiques dans la release GitHub. Vérifié sans compte Docker ni image en cache : `docker compose up -d` donne l'appli en bonne santé en quelques secondes.
 - Image `scratch` d'environ 3 Mo compressée (binaire statique musl, certificats racine, utilisateur 65532), healthcheck par `apogee healthcheck`, arrêt propre sur SIGTERM.
 - Testé en local : `docker compose up -d` depuis un dossier vide, l'appli répond en 1 s ; appel HTTPS à une IA depuis le conteneur ; binaires amd64 et arm64 statiques.
 - Exemples de proxy dans `docs/REVERSE_PROXY.md` (Caddy, Traefik, nginx, auth par proxy).
-- Tant que le repo est privé, l'image sur ghcr.io l'est aussi : il faudra la rendre publique au lancement.
+- Le dépôt et l'image sur ghcr.io sont publics. Versions suivantes : `v0.1.1` et `v0.1.2` (2026-12-17).
 
 ## Phase 4 — Lancement
 
 - README en anglais : une phrase de pitch, captures (plan de cave avec les anneaux de maturité, fiche vin, « Ce soir »), installation en 3 lignes, tableau des variables d'environnement, FAQ (IA optionnelle, confidentialité).
 - Démo publique en lecture seule, avec une cave fictive (optionnel).
 - Post sur r/selfhosted, puis templates Umbrel, CasaOS, YunoHost et Unraid si l'accueil est bon.
+
+**État : en cours.**
+- README en anglais fait (#13), puis vitrine : badges, captures en anglais, carte de partage (#42).
+- Logo : la lune à la place du « o » (#44), reprise dans l'appli (#45). Fichiers dans `docs/logo/`.
+- Image Docker avec Claude Code : dépôt `Juiiceee/apogee-claude`.
+- Reste : démo publique (optionnelle), post sur r/selfhosted, templates.
 
 ---
 
