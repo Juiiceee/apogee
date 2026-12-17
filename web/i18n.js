@@ -71,7 +71,7 @@ const EN = {
   "Exporter toutes les données (JSON)": "Export all data (JSON)", "Importer un fichier": "Import a file", "Import : CSV, CellarTracker, Vivino ou export Apogee.": "Import: CSV, CellarTracker, Vivino or an Apogee export.",
   "{n} bouteille(s) sortiront de la zone et iront dans « À ranger ». Continuer ?": "{n} bottle(s) will leave the zone and go to “To place”. Continue?",
   "« {z} » enregistrée": "“{z}” saved", "Supprimer cette zone ? Ses bouteilles iront dans « À ranger ».": "Delete this zone? Its bottles will go to “To place”.",
-  "Cave électrique": "Wine fridge", "Zone ajoutée": "Zone added", "Langue": "Language", "Données": "Data",
+  "Cave électrique": "Wine fridge", "Zone ajoutée": "Zone added", "Langue": "Language",
   "IA désactivée": "AI disabled",
   "Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.": "Fix the configuration (docker-compose.yml or environment variables), then restart Apogee.",
 

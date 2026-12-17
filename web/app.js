@@ -378,11 +378,11 @@ function renderJournal() {
 
 /* ---------- Settings ---------- */
 function renderSettings() {
-  return `<div class="settings"><a class="back" href="#/cave"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("La cave")}</a>
+  return `<div class="narrow"><a class="back" href="#/cave"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("La cave")}</a>
   ${S.ai_error ? `<div class="card" style="border-color:var(--m-soon);margin-bottom:18px"><b>${t("IA désactivée")}</b>
     <p class="sub" style="margin:6px 0 0">${esc(S.ai_error)}</p>
     <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.")}</p></div>` : ""}
-  <div class="settings-main"><h1 class="title">${t("Emplacements")}</h1><p class="sub">${t("Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).")}</p>
+  <h1 class="title">${t("Emplacements")}</h1><p class="sub">${t("Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).")}</p>
   <div class="zone-forms">${S.zones.map((z) => `<div class="card form" data-zone="${z.id}">
       <label class="f">${t("Nom")}<input type="text" name="name" value="${esc(z.name)}"></label>
       <div class="seg" style="grid-template-columns:1fr 1fr"><button type="button" data-kind="grid" class="${z.kind === "grid" ? "on" : ""}">${t("Casier (grille)")}</button><button type="button" data-kind="shelves" class="${z.kind === "shelves" ? "on" : ""}">${t("Clayettes")}</button></div>
@@ -390,15 +390,14 @@ function renderSettings() {
         <label class="f">${t(z.kind === "shelves" ? "Bouteilles par clayette" : "Colonnes")}<input type="number" name="cols" min="1" max="30" value="${z.cols}"></label></div>
       <div class="grid2"><button class="btn primary" data-save>${t("Enregistrer")}</button><button class="btn danger" data-del>${t("Supprimer")}</button></div></div>`).join("")}
   </div>
-  <div class="actions"><button class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une zone")}</button></div></div>
-  <aside class="settings-side"><h2 class="section">${t("Données")}</h2>
-  <div class="actions"><a class="btn ghost wide" href="/api/state" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
+  <div class="actions"><button class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une zone")}</button>
+    <a class="btn ghost wide" href="/api/state" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
     <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
   <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
   <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
   <h2 class="section">${t("Langue")}</h2>
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
-  ${renderAccount()}</aside></div>`;
+  ${renderAccount()}</div>`;
 }
 
 /* ---------- Sign-in ---------- */
