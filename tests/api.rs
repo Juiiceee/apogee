@@ -507,6 +507,59 @@ async fn static_front_is_embedded() {
 }
 
 #[tokio::test]
+async fn static_files_revalidate_with_etag() {
+    let a = app();
+    let get = |inm: Option<String>| {
+        let mut req = Request::builder().uri("/app.js");
+        if let Some(v) = inm {
+            req = req.header(header::IF_NONE_MATCH, v);
+        }
+        a.router.clone().oneshot(req.body(Body::empty()).expect("request"))
+    };
+    let first = get(None).await.expect("response");
+    assert_eq!(first.status(), StatusCode::OK);
+    let etag = first
+        .headers()
+        .get(header::ETAG)
+        .expect("etag")
+        .to_str()
+        .expect("ascii")
+        .to_owned();
+    assert!(etag.starts_with('"') && etag.len() > 10, "{etag}");
+    // Same version: 304, empty body, the ETag and cache policy repeated.
+    let again = get(Some(etag.clone())).await.expect("response");
+    assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(
+        again.headers().get(header::ETAG).and_then(|v| v.to_str().ok()),
+        Some(etag.as_str())
+    );
+    assert_eq!(
+        again.headers().get(header::CACHE_CONTROL).and_then(|v| v.to_str().ok()),
+        Some("no-cache")
+    );
+    assert!(again.into_body().collect().await.expect("body").to_bytes().is_empty());
+    // Another version: the file again.
+    assert_eq!(
+        get(Some("\"stale\"".into())).await.expect("response").status(),
+        StatusCode::OK
+    );
+    // API responses carry no ETag and are never answered with 304.
+    let state = a
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/state")
+                .header(header::IF_NONE_MATCH, "*")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(state.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn ai_label_uses_photo_and_sanitizes_color() {
     let a = app();
     let r = a
