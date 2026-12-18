@@ -486,7 +486,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   /* The cellar setup panel sits beside the plan instead of over it, so changes show live. */
   .view { transition: margin .32s cubic-bezier(.2,.9,.25,1), width .32s cubic-bezier(.2,.9,.25,1); }
   body.side-open .view { width: calc(100% - 248px - 460px); margin-left: 248px; }
-  body.side-open .sheet-backdrop.on { background: transparent; }
+  /* Stays clear while it fades out too: only the next panel to open brings the dark veil back. */
+  .sheet-backdrop.clear { background: transparent; }
 
   .view { max-width: 1180px; margin-left: 248px; margin-right: auto; padding: 40px 48px 60px; width: calc(100% - 248px); }
   @media (min-width: 1500px) { .view { margin-left: calc(248px + (100% - 248px - 1180px) / 2); } }

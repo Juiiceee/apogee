@@ -1187,6 +1187,7 @@ function openCaveSetup() {
   ZPREVIEWED = false;
   openSheet(caveSetupHTML(), bindCaveSetup);
   document.body.classList.add("side-open");
+  $("#backdrop").classList.add("clear");
   SHEET_ONCLOSE = () => {
     ZDRAFT = {};
     document.body.classList.remove("side-open");
@@ -1256,6 +1257,7 @@ let SHEET_ONCLOSE = null;
 function openSheet(html, bind) {
   PASTE_TARGET = null;
   SHEET_ONCLOSE = null;
+  $("#backdrop").classList.remove("clear");
   if (!$("#sheet").classList.contains("on")) SHEET_OPENER = document.activeElement;
   $("#sheetBody").innerHTML = html;
   $("#sheet").scrollTop = 0;
