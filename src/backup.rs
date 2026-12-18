@@ -3,8 +3,8 @@
 //! The database is copied with `VACUUM INTO` (consistent snapshot, even while in use).
 //! To restore: stop Apogee, extract the archive into the data folder, start again.
 //!
-//! The same daily pass deletes label photos no wine refers to any more (wine deleted, photo
-//! replaced, form abandoned after a scan) once they are older than `KEEP` days: by then every
+//! The same daily pass deletes photos that no wine and no account refers to any more (wine
+//! deleted, photo replaced, form abandoned after a scan) once they are older than `KEEP` days: by then every
 //! kept archive still holds them, so a mistake can be undone from a backup.
 
 use std::fs::File;
@@ -57,10 +57,12 @@ pub fn run(conn: &Connection, data_dir: &Path, date: &str) -> Result<Option<Path
     Ok(Some(target))
 }
 
-/// Deletes the photos that no wine refers to and that were last written more than `KEEP` days
+/// Deletes the photos that no wine and no account photo refers to and that were last written more than `KEEP` days
 /// before `now`. Returns how many were deleted.
 fn prune_orphan_photos(conn: &Connection, photos_dir: &Path, now: std::time::SystemTime) -> Result<usize, BackupError> {
-    let mut stmt = conn.prepare("SELECT photo FROM wines WHERE photo IS NOT NULL")?;
+    let mut stmt = conn.prepare(
+        "SELECT photo FROM wines WHERE photo IS NOT NULL UNION SELECT avatar FROM users WHERE avatar IS NOT NULL",
+    )?;
     let used: std::collections::HashSet<String> = stmt
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<Result<_, _>>()?;
@@ -183,8 +185,8 @@ mod tests {
         std::fs::create_dir(&photos).unwrap();
         let conn = crate::db::open(&dir.path().join("cave.db")).unwrap();
         let name = |c: char| format!("{}.jpg", c.to_string().repeat(32));
-        let (kept, orphan, fresh) = (name('a'), name('b'), name('c'));
-        for n in [&kept, &orphan, &fresh] {
+        let (kept, orphan, fresh, avatar) = (name('a'), name('b'), name('c'), name('d'));
+        for n in [&kept, &orphan, &fresh, &avatar] {
             std::fs::write(photos.join(n), [0xFF, 0xD8]).unwrap();
         }
         std::fs::write(photos.join("notes.txt"), "x").unwrap();
@@ -193,9 +195,14 @@ mod tests {
             [&kept],
         )
         .unwrap();
+        conn.execute(
+            "INSERT INTO users (username, password_hash, created_at, avatar) VALUES ('lou', 'x', '2026-01-01', ?1)",
+            [&avatar],
+        )
+        .unwrap();
         let now = std::time::SystemTime::now();
         let old = now - std::time::Duration::from_secs(8 * 86_400);
-        for n in [&kept, &orphan, "notes.txt"] {
+        for n in [&kept, &orphan, &avatar, "notes.txt"] {
             File::options()
                 .write(true)
                 .open(photos.join(n))
@@ -209,7 +216,7 @@ mod tests {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         left.sort();
-        // Used, too recent, or not a photo name: all stay.
-        assert_eq!(left, vec![kept, fresh, "notes.txt".to_string()]);
+        // Used by a wine or an account, too recent, or not a photo name: all stay.
+        assert_eq!(left, vec![kept, fresh, avatar, "notes.txt".to_string()]);
     }
 }
