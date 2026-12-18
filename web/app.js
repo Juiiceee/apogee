@@ -357,7 +357,9 @@ function renderWine(id) {
   const bottles = S.bottles.filter((b) => b.wine_id === w.id);
   const tastings = S.tastings.filter((t) => t.wine_id === w.id);
   const zone = (id) => S.zones.find((z) => z.id === id);
-  const fact = (label, v, wide) => (v || v === 0 ? `<div class="${wide ? "wide" : ""}"><span>${t(label)}</span><b>${esc(v)}</b></div>` : "");
+  // Tap a fact to copy it (a long press to select text is clumsy on a phone).
+  const fact = (label, v, wide, copy) => (v || v === 0 ? `<div class="${wide ? "wide" : ""}"><span>${t(label)}</span>${copy
+    ? `<button type="button" class="copyable" data-copy="${esc(v)}" title="${t("Copier")}">${esc(v)}</button>` : `<b>${esc(v)}</b>`}</div>` : "");
   const m = maturity(w);
   const verdict = {
     wait: pl(w.drink_from - S.year, "Encore {n} an de patience.", "Encore {n} ans de patience."),
@@ -370,16 +372,17 @@ function renderWine(id) {
   <div class="hero">
     <div class="art">${w.photo ? `<img src="/photos/${w.photo}" alt="${t("Étiquette")}">` : bottleArt(w, 110)}</div>
     <div><div class="eyebrow"><i class="dot" style="--wc:${wc(w)}"></i>${COLORS[w.color]?.label} · ${w.vintage || t("Non millésimé")}</div>
-      <h1>${esc(wineTitle(w))}</h1><div class="prod">${esc([w.producer ? w.name : null, w.appellation].filter(Boolean).join(" — "))}</div>
-      <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">★ ${w.avg_rating}/20</span>` : ""}</div></div>
+      <h1><button type="button" class="copyable" data-copy="${esc([wineTitle(w), w.vintage].filter(Boolean).join(" "))}" title="${t("Copier")}">${esc(wineTitle(w))}</button></h1><div class="prod">${esc([w.producer ? w.name : null, w.appellation].filter(Boolean).join(" — "))}</div>
+      <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">★ ${w.avg_rating}/20</span>` : ""}</div>
+      <button type="button" class="link wine-share" id="shareWine">${t(navigator.share ? "Partager la fiche" : "Copier la fiche")}</button></div>
   </div>
 
   <section class="garde card mt"><div class="fieldset-title" style="margin:0 0 6px">${t("Fenêtre de garde")} <small class="muted" style="font:500 12px var(--sans)">${t(["ai", "claude"].includes(w.garde_source) ? "estimée par l'IA" : w.garde_source === "manual" ? "saisie" : "règle générale")}</small></div>
     ${gardeSVG(w)}<div class="garde-note">${verdict} ${w.drink_from ? t("Boire de <b>{a}</b> à <b>{b}</b>.", { a: w.drink_from, b: w.drink_until }) : ""}</div></section>
 
   <div class="facts">
-    ${fact("Domaine", w.producer)}${fact("Appellation", w.appellation)}${fact("Région", [w.region, w.country].filter(Boolean).join(", "))}
-    ${fact("Cépages", w.grapes)}${fact("Format", w.size_ml && w.size_ml !== 750 ? (w.size_ml >= 1000 ? w.size_ml / 1000 + " L" : w.size_ml / 10 + " cl") : "75 cl")}
+    ${fact("Domaine", w.producer, false, true)}${fact("Appellation", w.appellation, false, true)}${fact("Région", [w.region, w.country].filter(Boolean).join(", "), false, true)}
+    ${fact("Cépages", w.grapes, false, true)}${fact("Format", w.size_ml && w.size_ml !== 750 ? (w.size_ml >= 1000 ? w.size_ml / 1000 + " L" : w.size_ml / 10 + " cl") : "75 cl")}
     ${fact("Prix", w.price ? money(w.price) : null)}${fact("Acheté", [w.purchased_from, w.purchased_at && fmtDate(w.purchased_at)].filter(Boolean).join(" · "))}
     ${fact("Notes", w.notes, true)}
   </div>
@@ -612,20 +615,21 @@ function shopText(l) {
   return `${t("À acheter")} — ${t("Liste du {d}", { d: fmtDate(l.created_at) })}\n\n${lines.join("\n")}`;
 }
 
-// Share sheet when there is one (https only), else the clipboard. Over plain http on a phone
-// neither exists: the old copy command still works there, and if even that fails the text
-// is shown, selected, ready to copy by hand. Must run from the click, before any await.
+// Share sheet when there is one (https only), else a copy. Must run from the click, before any await.
 async function shareText(text, title, copied) {
-  if (navigator.share) {
-    try { await navigator.share({ title, text }); } catch (err) { if (err?.name !== "AbortError") shareText.fallback(text, copied); }
-    return;
-  }
+  if (!navigator.share) return copyText(text, copied);
+  try { await navigator.share({ title, text }); } catch (err) { if (err?.name !== "AbortError") copyFallback(text, copied); }
+}
+
+// Clipboard API where it exists. Over plain http on a phone it does not: the old copy command
+// still works there, and if even that fails the text is shown, selected, ready to copy by hand.
+async function copyText(text, copied) {
   if (navigator.clipboard?.writeText) {
     try { await navigator.clipboard.writeText(text); toast(copied); return; } catch { /* fall back below */ }
   }
-  shareText.fallback(text, copied);
+  copyFallback(text, copied);
 }
-shareText.fallback = (text, copied) => {
+function copyFallback(text, copied) {
   const ta = document.createElement("textarea");
   ta.value = text; ta.readOnly = true; ta.className = "copy-buffer";
   document.body.appendChild(ta);
@@ -636,7 +640,20 @@ shareText.fallback = (text, copied) => {
   if (ok) return toast(copied);
   openSheet(`<div class="eyebrow">${t("Copier")}</div><h2>${t("Sélectionne le texte et copie-le")}</h2>
     <textarea class="copy-box" readonly rows="12">${esc(text)}</textarea>`, (el) => { const box = $(".copy-box", el); box.focus(); box.select(); });
-};
+}
+
+// A wine as text, to send to a friend: what it is, when to drink it, what I thought of it.
+function wineText(w) {
+  const tastings = S.tastings.filter((x) => x.wine_id === w.id && x.rating != null);
+  const best = tastings.sort((a, b) => b.rating - a.rating)[0];
+  return [
+    [wineTitle(w), w.vintage].filter(Boolean).join(" "),
+    [w.producer ? w.name : null, w.appellation, [w.region, w.country].filter(Boolean).join(", ")].filter(Boolean).join(" — "),
+    w.grapes ? t("Cépages : {g}", { g: w.grapes }) : null,
+    w.drink_from && w.drink_until ? t("À boire de {a} à {b}", { a: w.drink_from, b: w.drink_until }) : null,
+    best ? `${t("Ma note : {n}/20", { n: best.rating })}${best.notes ? ` — ${best.notes}` : ""}` : null,
+  ].filter(Boolean).join("\n");
+}
 
 function openShopping() {
   let mode = "taste", distance = 2;
@@ -999,6 +1016,8 @@ function bindView(name, arg) {
     $("#drinkBtn")?.addEventListener("click", () => openDrink(w));
     $("#addBottles").onclick = () => openAddBottles(w);
     $("#editWine").onclick = () => openWineForm(w);
+    $$("[data-copy]").forEach((b) => b.onclick = () => copyText(b.dataset.copy, t("Copié")));
+    $("#shareWine").onclick = () => shareText(wineText(w), wineTitle(w), t("Fiche copiée"));
     $("#stockWine").onclick = () => openStockRule((S.stock || []).find((x) => x.wine_id === w.id) || { wine_id: w.id });
     $("#delWine").onclick = async () => {
       if (!confirm(t("Supprimer « {w} », ses bouteilles et ses dégustations ?", { w: wineTitle(w) }))) return;
