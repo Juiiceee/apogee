@@ -385,6 +385,12 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
         ("POST", ["ai", "label"]) => return ai_label(&st, &body).await,
         ("POST", ["ai", "pairing"]) => return ai_pairing(&st, &body).await,
         ("POST", ["shopping"]) => return shopping_list(&st, &body).await,
+        ("POST", ["shopping", i, "refill"]) => {
+            return match id(i) {
+                Some(i) => shopping_refill(&st, i, &body).await,
+                None => Err(ApiError::NotFound),
+            };
+        }
         _ => {}
     }
 
@@ -544,6 +550,7 @@ async fn shopping_list(st: &Shared, body: &Map<String, Value>) -> Result<Value, 
         mode,
         distance,
         novelties,
+        count: shopping::ITEMS,
     };
     let year = db::current_year();
     let ctx = with_tx(st, move |c| db::shopping_context(c, year)).await?;
@@ -557,13 +564,58 @@ async fn shopping_list(st: &Shared, body: &Map<String, Value>) -> Result<Value, 
         },
     )
     .await?;
-    let items = shopping::finish(&ai::extract_json(&text)?, mode)?;
+    let items = shopping::finish(&ai::extract_json(&text)?, mode, ask.count, &[])?;
     let model = ai.model();
     let id = with_tx(st, move |c| {
         db::insert_shopping_list(c, &ask, &ctx.profile, &model, &items)
     })
     .await?;
     Ok(json!({"ok": true, "id": id}))
+}
+
+/// `POST /api/shopping/:id/refill`: replaces the « not for me » proposals of a list, with the
+/// same request. The rejected ones stay (struck out) so the next lists keep avoiding them.
+async fn shopping_refill(st: &Shared, id: i64, body: &Map<String, Value>) -> Result<Value, ApiError> {
+    let ai = st
+        .ai
+        .clone()
+        .ok_or_else(|| ApiError::Unavailable("L'IA n'est pas configurée.".into()))?;
+    let year = db::current_year();
+    let (ask, ctx, taken) = with_tx(st, move |c| {
+        let Some(ask) = db::shopping_list_ask(c, id)? else {
+            return Ok(None);
+        };
+        Ok(Some((
+            ask,
+            db::shopping_context(c, year)?,
+            db::shopping_list_keys(c, id)?,
+        )))
+    })
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    if ask.count == 0 {
+        return Err(ApiError::bad("la liste est déjà complète"));
+    }
+    // Without web search now, a list made with novelties is completed without them.
+    let ask = shopping::Ask {
+        novelties: ask.novelties && ai.web_search(),
+        ..ask
+    };
+    let prompt = shopping::prompt(&ask, &ctx, year, lang(st, body));
+    let text = run_ai(
+        st,
+        AiRequest {
+            prompt,
+            image: None,
+            web_search: ask.novelties,
+        },
+    )
+    .await?;
+    // The model may propose again a wine of the list (even a rejected one): it is skipped.
+    let items = shopping::finish(&ai::extract_json(&text)?, ask.mode, ask.count, &taken)?;
+    let added = items.len();
+    with_tx(st, move |c| db::append_shopping_items(c, id, &items)).await?;
+    Ok(json!({"ok": true, "added": added}))
 }
 
 // ---------- Authentication ----------
