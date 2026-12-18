@@ -7,7 +7,7 @@ const LANGS = { fr: "Français", en: "English" };
 const EN = {
   // Navigation and headers
   "Accueil": "Home", "Cave": "Cellar", "Vins": "Wines", "Carnet": "Journal", "Ajouter un vin": "Add a wine",
-  "Réglages": "Settings", "Configurer les emplacements": "Configure storage",
+  "Réglages": "Settings", "Configurer la cave": "Set up the cellar",
   "Bonne nuit": "Good night", "Bonjour": "Hello", "Bonsoir": "Good evening", "Ma cave": "My cellar",
   "La cave": "The cellar", "Les vins": "The wines", "Le carnet": "The journal", "Carnet de dégustation": "Tasting journal",
 
@@ -40,6 +40,12 @@ const EN = {
 
   // List
   "Tous": "All", "Prêts": "Ready", "Domaine, appellation, cépage, millésime…": "Producer, appellation, grape, vintage…",
+  "Les casiers et les clayettes se règlent depuis la page de la cave, avec un aperçu en direct.": "Racks and shelves are set up from the cellar page, with a live preview.",
+  "Données": "Data", "{l} : moins": "{l}: fewer", "{l} : plus": "{l}: more", "Supprimer la zone": "Delete the zone",
+  "{n} bouteille(s) iront dans « À ranger ».": "{n} bottle(s) will go to “To place”.", "{p} places, {b} occupées": "{p} places, {b} taken",
+  "Aucune zone pour l'instant.": "No zone yet.",
+  "Membre du foyer": "Household member", "Ajouter une photo": "Add a photo", "Changer la photo": "Change the photo",
+  "Retirer": "Remove", "Photo enregistrée": "Photo saved", "Image illisible": "Unreadable image",
   "Inclure les vins terminés": "Include finished", "Par urgence": "By urgency", "Par millésime": "By vintage", "Ajout récent": "Recently added",
   // Taste profile
   "Ce que tu aimes": "What you like", "Ajuster": "Adjust", 
@@ -101,7 +107,6 @@ const EN = {
   "Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.": "When you open a bottle, note it here: date, rating, dish, impressions.",
 
   // Settings
-  "Emplacements": "Storage",
   "Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).": "A zone is a rack (grid) or a wine fridge (shelves). Slots are named A1, A2… (row, column).",
   "Nom": "Name", "Casier (grille)": "Rack (grid)", "Clayettes": "Shelves", "Lignes": "Rows", "Bouteilles par clayette": "Bottles per shelf",
   "Colonnes": "Columns", "Enregistrer": "Save", "Supprimer": "Delete", "Ajouter une zone": "Add a zone",
@@ -116,8 +121,8 @@ const EN = {
   "Bienvenue": "Welcome", "Connexion": "Sign in",
   "Crée le compte administrateur de ta cave. Tu pourras ensuite ajouter les autres membres du foyer dans les réglages.": "Create your cellar's admin account. You can add the rest of your household in the settings afterwards.",
   "Connecte-toi pour ouvrir ta cave.": "Sign in to open your cellar.", "Nom d'utilisateur": "Username", "Mot de passe": "Password",
-  "Créer le compte": "Create account", "Se connecter": "Sign in", "Compte": "Account", "Connecté en tant que": "Signed in as",
-  "(administrateur)": "(admin)", "Mot de passe actuel": "Current password", "Nouveau mot de passe": "New password",
+  "Créer le compte": "Create account", "Se connecter": "Sign in", "Compte": "Account",
+  "Mot de passe actuel": "Current password", "Nouveau mot de passe": "New password",
   "Changer le mot de passe": "Change password", "Se déconnecter": "Sign out", "Membres du foyer": "Household members",
   "Chargement…": "Loading…", "Administrateur": "Admin", "Ajouter un membre": "Add a member", "admin": "admin", "toi": "you",
   "Supprimer ce membre ? Il sera déconnecté.": "Delete this member? They will be signed out.", "Membre ajouté": "Member added",

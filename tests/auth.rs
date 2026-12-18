@@ -119,7 +119,10 @@ async fn first_launch_setup_then_login() {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(r.json["user"], json!({"id": 1, "username": "Lou", "is_admin": true}));
+    assert_eq!(
+        r.json["user"],
+        json!({"id": 1, "username": "Lou", "is_admin": true, "avatar": null})
+    );
     let cookie_header = r.cookie.clone().unwrap_or_default();
     assert!(cookie_header.contains("HttpOnly") && cookie_header.contains("SameSite=Lax"));
     let lou = session(&r);
@@ -266,7 +269,10 @@ async fn admin_manages_household_users() {
             Some(json!({"username": "Sam", "password": "secret123"})),
         )
         .await;
-    assert_eq!(r.json, json!({"id": 2, "username": "Sam", "is_admin": false}));
+    assert_eq!(
+        r.json,
+        json!({"id": 2, "username": "Sam", "is_admin": false, "avatar": null})
+    );
     let r = a
         .as_user(
             &admin,
@@ -349,7 +355,10 @@ async fn admin_manages_household_users() {
         StatusCode::UNAUTHORIZED
     );
     let users = a.as_user(&admin, "GET", "/api/users", None).await.json;
-    assert_eq!(users, json!([{"id": 1, "username": "lou", "is_admin": true}]));
+    assert_eq!(
+        users,
+        json!([{"id": 1, "username": "lou", "is_admin": true, "avatar": null}])
+    );
 }
 
 #[tokio::test]
@@ -416,6 +425,48 @@ async fn stats_token_for_widget() {
     // The token only opens /api/stats.
     let r = a
         .call("GET", "/api/state", None, &[("authorization", "Bearer jeton-secret")])
+        .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn account_photo_is_set_shown_and_removed() {
+    let a = app(AuthMode::Local);
+    let lou = session(
+        &a.call(
+            "POST",
+            "/api/auth/setup",
+            Some(json!({"username": "lou", "password": "motdepasse"})),
+            &[],
+        )
+        .await,
+    );
+    let put = |photo: Value| a.as_user(&lou, "PUT", "/api/auth/avatar", Some(json!({ "photo": photo })));
+
+    // Only a photo that was uploaded is accepted.
+    let r = put(json!("0123456789abcdef0123456789abcdef.jpg")).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(put(json!("../cave.db")).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(put(json!(3)).await.status, StatusCode::BAD_REQUEST);
+
+    let up = a
+        .as_user(&lou, "POST", "/api/photo", Some(json!({"data": "/9j/4AAQ"})))
+        .await;
+    let photo = up.json["photo"].as_str().expect("photo name").to_owned();
+    let r = put(json!(photo)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json["avatar"], json!(photo));
+    // The session and the members list carry it.
+    let me = a.as_user(&lou, "GET", "/api/auth", None).await;
+    assert_eq!(me.json["user"]["avatar"], json!(photo));
+    let users = a.as_user(&lou, "GET", "/api/users", None).await;
+    assert_eq!(users.json[0]["avatar"], json!(photo));
+
+    let r = put(Value::Null).await;
+    assert_eq!(r.json["avatar"], Value::Null);
+    // Signed out: refused.
+    let r = a
+        .call("PUT", "/api/auth/avatar", Some(json!({"photo": null})), &[])
         .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }

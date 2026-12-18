@@ -74,8 +74,13 @@ CREATE TABLE stock_rules (
   min_qty INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 0, last_alert_at TEXT, created_at TEXT NOT NULL);
 ";
 
+/// v7 = account photo: name of a file in `photos/`, like a wine's photo.
+const SCHEMA_V7: &str = "ALTER TABLE users ADD COLUMN avatar TEXT;";
+
 /// Migrations in order: migration at index i goes from version i to i + 1.
-const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6];
+const MIGRATIONS: &[&str] = &[
+    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
