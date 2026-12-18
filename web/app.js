@@ -299,7 +299,8 @@ function renderCave() {
 }
 function zoneHTML(z, placed) {
   const at = {};
-  placed.filter((b) => b.zone_id === z.id).forEach((b) => (at[`${b.row}-${b.col}`] = b));
+  // Only bottles inside the zone: in the setup preview, a smaller draft leaves some outside.
+  placed.filter((b) => b.zone_id === z.id && b.row < z.rows && b.col < z.cols).forEach((b) => (at[`${b.row}-${b.col}`] = b));
   const n = Object.keys(at).length;
   let cells = `<span></span>` + Array.from({ length: z.cols }, (_, c) => `<span class="lbl">${c + 1}</span>`).join("");
   for (let r = 0; r < z.rows; r++) {
