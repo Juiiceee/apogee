@@ -1047,3 +1047,56 @@ async fn native_import_restores_shopping_lists_and_prefs() {
     assert_eq!(s["taste"]["prefs"]["likes"], json!(["Jura"]));
     assert_eq!(s["taste"]["prefs"]["budget"], 50.0);
 }
+
+#[tokio::test]
+async fn shopping_list_refill_replaces_rejected() {
+    let a = app();
+    let six: Vec<Value> = (1..=6).map(|i| json!({"appellation": format!("A{i}")})).collect();
+    a.reply(&json!({"items": six}).to_string());
+    a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    let list = a.state().await["shopping"][0].clone();
+    // Complete list: nothing to replace.
+    let r = a
+        .send("POST", &format!("/api/shopping/{}/refill", list["id"]), Some(json!({})))
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+
+    for it in &list["items"].as_array().cloned().unwrap_or_default()[..2] {
+        a.ok(
+            "PUT",
+            &format!("/api/shopping/items/{}", it["id"]),
+            json!({"status": "no"}),
+        )
+        .await;
+    }
+    // The model proposes a rejected wine again and more than asked: two new ones are kept.
+    a.reply(
+        &json!({"items": [{"appellation": "a1"}, {"appellation": "B1"}, {"appellation": "B1 "}, {"appellation": "B2"}, {"appellation": "B3"}]})
+            .to_string(),
+    );
+    let r = a
+        .ok("POST", &format!("/api/shopping/{}/refill", list["id"]), json!({}))
+        .await;
+    assert_eq!(r["added"], 2);
+    let last = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    assert!(last.contains("Propose-moi 2 vins"));
+    let s = a.state().await;
+    assert_eq!(s["shopping"].as_array().map(Vec::len), Some(1));
+    let items = s["shopping"][0]["items"].as_array().cloned().unwrap_or_default();
+    assert_eq!(items.len(), 8);
+    assert_eq!(items[0]["status"], "no");
+    assert_eq!(
+        (items[6]["appellation"].clone(), items[7]["appellation"].clone()),
+        (json!("B1"), json!("B2"))
+    );
+
+    let r = a.send("POST", "/api/shopping/999/refill", Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
