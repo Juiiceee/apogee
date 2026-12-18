@@ -876,6 +876,34 @@ pub fn shopping_context(conn: &Connection, year: i64) -> Result<shopping::Contex
     })
 }
 
+/// `PUT /api/shopping/items/:id`: `todo`, `bought` (optionally with the wine added) or `no`.
+pub fn update_shopping_item(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let status = match get(body, "status").as_str() {
+        Some(s @ ("todo" | "bought" | "no")) => s,
+        _ => return Err(ApiError::bad("statut invalide")),
+    };
+    // The wine is kept only for a purchase; any other status unlinks it.
+    let wine_id = match (status, get(body, "wine_id")) {
+        (_, Value::Null) => None,
+        ("bought", v) => {
+            let w = py_int(v)?;
+            let exists = conn
+                .query_row("SELECT 1 FROM wines WHERE id = ?", [w], |_| Ok(()))
+                .optional()?;
+            if exists.is_none() {
+                return Err(ApiError::bad("vin introuvable"));
+            }
+            Some(w)
+        }
+        _ => None,
+    };
+    let n = conn.execute(
+        "UPDATE shopping_items SET status = ?, wine_id = ? WHERE id = ?",
+        params![status, wine_id, id],
+    )?;
+    Ok((n > 0).then(ok))
+}
+
 pub fn insert_shopping_list(
     conn: &Connection,
     ask: &shopping::Ask,

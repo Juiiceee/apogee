@@ -283,6 +283,13 @@ h2.section .btn { font-family: var(--sans); }
 @keyframes moon-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .shop-wait .moon-art { animation-duration: 8s; } }
 .shop-item .meta span { white-space: nowrap; }
+.shop-act { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 8px; font-size: 13px; }
+.shop-act button, .shop-act a { color: var(--brass-2); font-weight: 600; padding: 6px 0; text-decoration: none; }
+.shop-act button:hover, .shop-act a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.shop-act .state { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.shop-item.is-no > :not(.shop-act) { opacity: .45; }
+.shop-item.is-no .th b { text-decoration: line-through; text-decoration-thickness: 1px; }
+.shop-item.is-bought::before { content: "✓"; }
 .stack { display: grid; gap: 14px; }
 .stack[hidden] { display: none; }
 .hint { font-size: 13px; color: var(--muted); margin: -4px 0 0; }
