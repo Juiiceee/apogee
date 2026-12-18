@@ -55,6 +55,18 @@ const EN = {
   "Couleurs préférées": "Favourite colours", "Budget par bouteille (€)": "Budget per bottle (€)", "Sans limite": "No limit",
   "Plutôt…": "Rather…", "Classique": "Classic", "Aventureux": "Adventurous", "J'aime (appellations, cépages, régions)": "I like (appellations, grapes, regions)", "Syrah, Jura, Champagne": "Syrah, Jura, Champagne",
   "J'évite": "I avoid", "Sauvignon blanc, vins boisés": "Sauvignon blanc, oaky wines", "Profil enregistré": "Profile saved",
+  // Shopping list
+  "À acheter": "To buy", "Nouvelle liste": "New list", "Me proposer des vins": "Suggest wines",
+  "Six vins à acheter, choisis d'après ce que tu aimes. Un seul appel à l'IA, seulement quand tu le demandes.": "Six wines to buy, chosen from what you like. A single AI call, only when you ask.",
+  "Liste du {d}": "List of {d}", "Les prix et les fenêtres de garde sont des estimations de l'IA.": "Prices and drinking windows are the AI's estimates.",
+  "valeur sûre": "safe bet", "découverte": "discovery", "pour la garde": "for ageing", "env. {p}": "approx. {p}", "à boire {a}–{b}": "drink {a}–{b}",
+  "Selon mes goûts": "Matching my taste", "Découverte": "Discovery", "un peu": "a little", "franchement": "clearly", "totalement": "completely",
+  "Un peu": "A little", "Franchement": "Clearly", "Totalement": "Completely", "nouveautés": "new releases",
+  "L'IA part de ton profil et de ta cave, et propose six vins à acheter.": "The AI starts from your profile and your cellar, and suggests six wines to buy.",
+  "Jusqu'où sortir de mes habitudes": "How far from my habits", "Nouveautés (cuvées récentes, vérifiées sur le web)": "New releases (recent wines, checked on the web)",
+  "Proposer six vins": "Suggest six wines", "Je regarde ton carnet…": "Looking through your journal…",
+  "Des vins proches de ce que tu aimes déjà.": "Wines close to what you already like.",
+  "Des vins qui sortent de tes habitudes, choisis à partir de ce que tu aimes.": "Wines off your beaten track, chosen from what you like.",
   "Par nom": "By name", "Par note": "By rating", "Aucun vin ne correspond.": "No matching wine.", "Aucun vin pour l'instant.": "No wines yet.",
   "btl": "btl", "Vin sans nom": "Unnamed wine", "NM": "NV",
 

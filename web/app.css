@@ -267,6 +267,25 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 h2.section .btn { font-family: var(--sans); }
 .seg.two { grid-template-columns: repeat(2, 1fr); }
 @media (max-width: 380px) { .taste > div { grid-template-columns: 1fr; gap: 2px; } }
+/* Shopping list: numbered, ruled, the « why » in italic like a sommelier's note. */
+.shop { list-style: none; margin: 0; padding: 0; counter-reset: shop; border-top: 1px solid var(--line); }
+.shop-item { counter-increment: shop; position: relative; padding: 14px 0 14px 34px; border-bottom: 1px solid var(--line); }
+.shop-item::before { content: counter(shop); position: absolute; left: 0; top: 13px; font: 500 20px/1 var(--serif); color: var(--brass); font-variant-numeric: lining-nums; }
+.shop-item .th { display: flex; align-items: center; gap: 8px; }
+.shop-item .th .dot { width: 9px; height: 9px; }
+.shop-item .th b { font: 500 19px/1.2 var(--serif); }
+.shop-item .sub { font-size: 13px; color: var(--ink-2); margin-top: 3px; }
+.shop-item .why { font: italic 400 16.5px/1.4 var(--serif); color: var(--ink); margin: 6px 0 4px; }
+.shop-item .meta { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.shop-wait { display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font: italic 400 17px var(--serif); }
+.shop-wait[hidden] { display: none; }
+.shop-wait .moon-art { animation: moon-turn 2.4s linear infinite; }
+@keyframes moon-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .shop-wait .moon-art { animation-duration: 8s; } }
+.shop-item .meta span { white-space: nowrap; }
+.stack { display: grid; gap: 14px; }
+.stack[hidden] { display: none; }
+.hint { font-size: 13px; color: var(--muted); margin: -4px 0 0; }
 .month { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; font-weight: 600; }
 
 /* ---------- Buttons & fields ---------- */
