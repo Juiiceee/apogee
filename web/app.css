@@ -290,6 +290,16 @@ h2.section .btn { font-family: var(--sans); }
 .shop-item.is-no > :not(.shop-act) { opacity: .45; }
 .shop-item.is-no .th b { text-decoration: line-through; text-decoration-thickness: 1px; }
 .shop-item.is-bought::before { content: "✓"; }
+.shop-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.shop-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.shop-sheet { margin-top: 8px; }
+.copy-buffer { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; }
+.copy-box { width: 100%; margin-top: 16px; padding: 12px; font: 15px/1.5 var(--sans); color: var(--ink); background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r); resize: vertical; }
+.shop-past ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.shop-past button { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; width: 100%; text-align: left; padding: 11px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 13px; }
+.shop-past button span:first-child { font: 500 17px var(--serif); color: var(--ink); }
+.shop-past button span:nth-child(2) { grid-row: 2; color: var(--muted); }
+.shop-past button span:last-child { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-variant-numeric: tabular-nums; }
 .stack { display: grid; gap: 14px; }
 .stack[hidden] { display: none; }
 .hint { font-size: 13px; color: var(--muted); margin: -4px 0 0; }

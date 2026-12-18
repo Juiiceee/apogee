@@ -904,6 +904,91 @@ pub fn update_shopping_item(conn: &Connection, id: i64, body: &Map<String, Value
     Ok((n > 0).then(ok))
 }
 
+pub fn insert_shopping_item(conn: &Connection, list: i64, sort: i64, it: &shopping::Item) -> Result<(), ApiError> {
+    conn.execute(
+        "INSERT INTO shopping_items(list_id, sort, name, appellation, region, country, color, producers, vintages,
+                                    price, why, kind, drink_from, drink_until)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            list,
+            sort,
+            it.name,
+            it.appellation,
+            it.region,
+            it.country,
+            it.color,
+            it.producers,
+            it.vintages,
+            it.price,
+            it.why,
+            it.kind,
+            it.drink_from,
+            it.drink_until
+        ],
+    )?;
+    Ok(())
+}
+
+/// What a refill needs: the list's request, with `count` = the wines missing to reach `ITEMS`
+/// (proposals « not for me » do not count).
+pub fn shopping_list_ask(conn: &Connection, id: i64) -> Result<Option<shopping::Ask>, ApiError> {
+    let row = conn
+        .query_row(
+            "SELECT mode, distance, novelties,
+                    (SELECT COUNT(*) FROM shopping_items WHERE list_id = l.id AND status != 'no')
+             FROM shopping_lists l WHERE id = ?",
+            [id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<i64>>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((mode, distance, novelties, kept)) = row else {
+        return Ok(None);
+    };
+    let mode = shopping::Mode::parse(&mode).unwrap_or(shopping::Mode::Taste);
+    let kept = usize::try_from(kept).unwrap_or(0);
+    let ask = shopping::Ask {
+        mode,
+        distance: distance.unwrap_or(2),
+        novelties: novelties != 0,
+        count: shopping::ITEMS.saturating_sub(kept),
+    };
+    Ok(Some(ask))
+}
+
+/// Keys (`shopping::key`) of every proposal of a list, rejected ones included.
+pub fn shopping_list_keys(conn: &Connection, list: i64) -> Result<Vec<String>, ApiError> {
+    let mut stmt = conn.prepare("SELECT name, appellation FROM shopping_items WHERE list_id = ?")?;
+    let keys = stmt
+        .query_map([list], |r| {
+            Ok(shopping::key(
+                r.get::<_, Option<String>>(0)?.as_deref(),
+                r.get::<_, Option<String>>(1)?.as_deref(),
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(keys)
+}
+
+/// Adds proposals at the end of an existing list.
+pub fn append_shopping_items(conn: &Connection, list: i64, items: &[shopping::Item]) -> Result<(), ApiError> {
+    let next: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(sort) + 1, 0) FROM shopping_items WHERE list_id = ?",
+        [list],
+        |r| r.get(0),
+    )?;
+    for (i, it) in items.iter().enumerate() {
+        insert_shopping_item(conn, list, next + i as i64, it)?;
+    }
+    Ok(())
+}
+
 pub fn insert_shopping_list(
     conn: &Connection,
     ask: &shopping::Ask,
@@ -924,27 +1009,7 @@ pub fn insert_shopping_list(
     )?;
     let list = conn.last_insert_rowid();
     for (i, it) in items.iter().enumerate() {
-        conn.execute(
-            "INSERT INTO shopping_items(list_id, sort, name, appellation, region, country, color, producers, vintages,
-                                        price, why, kind, drink_from, drink_until)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            params![
-                list,
-                i as i64,
-                it.name,
-                it.appellation,
-                it.region,
-                it.country,
-                it.color,
-                it.producers,
-                it.vintages,
-                it.price,
-                it.why,
-                it.kind,
-                it.drink_from,
-                it.drink_until
-            ],
-        )?;
+        insert_shopping_item(conn, list, i as i64, it)?;
     }
     Ok(list)
 }

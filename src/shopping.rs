@@ -42,6 +42,8 @@ pub struct Ask {
     /// 1 = a little, 2 = clearly, 3 = completely (Discovery only).
     pub distance: i64,
     pub novelties: bool,
+    /// How many wines to propose: `ITEMS` for a new list, fewer to complete one.
+    pub count: usize,
 }
 
 /// What the cellar and the journal say, already summarised in lines for the prompt.
@@ -174,7 +176,7 @@ pub fn prompt(ask: &Ask, ctx: &Context, year: i64, lang: &str) -> String {
         String::new()
     };
     format!(
-        "Tu es mon sommelier. Nous sommes en {year}. Propose-moi {ITEMS} vins À ACHETER qui devraient me plaire.
+        "Tu es mon sommelier. Nous sommes en {year}. Propose-moi {count} vins À ACHETER qui devraient me plaire.
 Mode : {mode}{novelties}
 
 Ce que j'aime :
@@ -202,6 +204,7 @@ Règles :
 
 Réponds UNIQUEMENT par un JSON :
 {{\"items\": [{{\"name\": \"<cuvée, ou vide>\", \"appellation\": \"\", \"region\": \"\", \"country\": \"\", \"color\": \"red\", \"producers\": [\"\"], \"vintages\": \"<ex. 2019, 2020>\", \"price\": \"<ex. 25–35 €>\", \"why\": \"\", \"kind\": \"safe\", \"drink_from\": 2026, \"drink_until\": 2034}}]}}",
+        count = ask.count,
         profile = profile_lines(&ctx.profile),
         cellar = bullet(&ctx.cellar),
         gaps = bullet(&ctx.gaps),
@@ -245,8 +248,58 @@ fn year(v: &Value) -> Option<i64> {
     (1900..=2200).contains(&y).then_some(y)
 }
 
-/// Keeps at most `ITEMS` valid proposals. The model is not trusted with types or values.
-pub fn finish(out: &Map<String, Value>, mode: Mode) -> Result<Vec<Item>, ApiError> {
+/// One proposal from untrusted JSON (the model's answer, or an imported file).
+/// `None` without a name nor an appellation.
+pub fn clean_item(o: &Map<String, Value>, mode: Mode) -> Option<Item> {
+    let g = |k: &str| o.get(k).unwrap_or(&Value::Null);
+    let (name, appellation) = (text(g("name"), 120), text(g("appellation"), 120));
+    if name.is_none() && appellation.is_none() {
+        return None;
+    }
+    let producers = match g("producers") {
+        Value::Array(a) => {
+            let p: Vec<String> = a.iter().filter_map(|p| text(p, 80)).take(2).collect();
+            (!p.is_empty()).then(|| p.join(", "))
+        }
+        v => text(v, 160),
+    };
+    let color = text(g("color"), 20)
+        .map(|c| c.to_lowercase())
+        .filter(|c| domain::is_color(c));
+    let kind = text(g("kind"), 20)
+        .filter(|k| KINDS.contains(&k.as_str()))
+        .unwrap_or_else(|| (if mode == Mode::Taste { "safe" } else { "discovery" }).into());
+    let (from, until) = (year(g("drink_from")), year(g("drink_until")));
+    let (drink_from, drink_until) = match (from, until) {
+        (Some(f), Some(u)) if f > u => (None, None),
+        pair => pair,
+    };
+    Some(Item {
+        name,
+        appellation,
+        region: text(g("region"), 80),
+        country: text(g("country"), 60),
+        color,
+        producers,
+        vintages: text(g("vintages"), 60),
+        price: text(g("price"), 40),
+        why: text(g("why"), 300),
+        kind,
+        drink_from,
+        drink_until,
+    })
+}
+
+/// Identity of a proposal, to spot the same wine twice: cuvée and appellation, case and spaces aside.
+pub fn key(name: Option<&str>, appellation: Option<&str>) -> String {
+    let norm = |s: Option<&str>| s.unwrap_or_default().trim().to_lowercase();
+    format!("{}|{}", norm(name), norm(appellation))
+}
+
+/// Keeps at most `max` valid proposals, skipping the wines in `taken` and repeats.
+/// The model is not trusted with types or values.
+pub fn finish(out: &Map<String, Value>, mode: Mode, max: usize, taken: &[String]) -> Result<Vec<Item>, ApiError> {
+    let mut seen: Vec<String> = taken.to_vec();
     let items: Vec<Item> = out
         .get("items")
         .and_then(Value::as_array)
@@ -254,46 +307,14 @@ pub fn finish(out: &Map<String, Value>, mode: Mode) -> Result<Vec<Item>, ApiErro
         .unwrap_or_default()
         .iter()
         .filter_map(Value::as_object)
-        .filter_map(|o| {
-            let g = |k: &str| o.get(k).unwrap_or(&Value::Null);
-            let (name, appellation) = (text(g("name"), 120), text(g("appellation"), 120));
-            if name.is_none() && appellation.is_none() {
-                return None;
-            }
-            let producers = match g("producers") {
-                Value::Array(a) => {
-                    let p: Vec<String> = a.iter().filter_map(|p| text(p, 80)).take(2).collect();
-                    (!p.is_empty()).then(|| p.join(", "))
-                }
-                v => text(v, 160),
-            };
-            let color = text(g("color"), 20)
-                .map(|c| c.to_lowercase())
-                .filter(|c| domain::is_color(c));
-            let kind = text(g("kind"), 20)
-                .filter(|k| KINDS.contains(&k.as_str()))
-                .unwrap_or_else(|| (if mode == Mode::Taste { "safe" } else { "discovery" }).into());
-            let (from, until) = (year(g("drink_from")), year(g("drink_until")));
-            let (drink_from, drink_until) = match (from, until) {
-                (Some(f), Some(u)) if f > u => (None, None),
-                pair => pair,
-            };
-            Some(Item {
-                name,
-                appellation,
-                region: text(g("region"), 80),
-                country: text(g("country"), 60),
-                color,
-                producers,
-                vintages: text(g("vintages"), 60),
-                price: text(g("price"), 40),
-                why: text(g("why"), 300),
-                kind,
-                drink_from,
-                drink_until,
-            })
+        .filter_map(|o| clean_item(o, mode))
+        .filter(|it| {
+            let k = key(it.name.as_deref(), it.appellation.as_deref());
+            let new = !seen.contains(&k);
+            seen.push(k);
+            new
         })
-        .take(ITEMS)
+        .take(max)
         .collect();
     if items.is_empty() {
         return Err(ApiError::Unavailable("L'IA n'a proposé aucun vin exploitable.".into()));
@@ -344,7 +365,7 @@ mod tests {
             2,
             json!({"name": "Cuvée X", "color": "blue", "kind": "great", "drink_from": "2030", "drink_until": 2028, "price": 30}),
         );
-        let out = finish(&obj(json!({"items": items})), Mode::Discovery).unwrap();
+        let out = finish(&obj(json!({"items": items})), Mode::Discovery, ITEMS, &[]).unwrap();
         assert_eq!(out.len(), ITEMS);
         let x = &out[0];
         assert_eq!(x.name.as_deref(), Some("Cuvée X"));
@@ -358,8 +379,8 @@ mod tests {
 
     #[test]
     fn finish_without_items_is_an_error() {
-        assert!(finish(&obj(json!({"items": []})), Mode::Taste).is_err());
-        assert!(finish(&obj(json!({"oops": 1})), Mode::Taste).is_err());
+        assert!(finish(&obj(json!({"items": []})), Mode::Taste, ITEMS, &[]).is_err());
+        assert!(finish(&obj(json!({"oops": 1})), Mode::Taste, ITEMS, &[]).is_err());
     }
 
     #[test]
@@ -375,6 +396,7 @@ mod tests {
                 mode: Mode::Taste,
                 distance: 2,
                 novelties: false,
+                count: ITEMS,
             },
             &ctx,
             2026,
@@ -392,6 +414,7 @@ mod tests {
                 mode: Mode::Discovery,
                 distance: 3,
                 novelties: true,
+                count: ITEMS,
             },
             &ctx,
             2026,

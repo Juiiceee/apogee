@@ -997,3 +997,106 @@ async fn shopping_items_statuses() {
         assert_eq!(a.send("PUT", &path, Some(body)).await.status, code);
     }
 }
+
+#[tokio::test]
+async fn native_import_restores_shopping_lists_and_prefs() {
+    let src = app();
+    src.reply(&json!({"items": [{"appellation": "Bandol", "color": "red"}, {"appellation": "Muscadet"}, {"name": "Cuvée X"}]}).to_string());
+    src.ok("POST", "/api/shopping", json!({"mode": "discovery", "distance": 1}))
+        .await;
+    let items = src.state().await["shopping"][0]["items"].clone();
+    let w = src
+        .ok("POST", "/api/wines", json!({"appellation": "Bandol", "quantity": 1}))
+        .await;
+    src.ok(
+        "PUT",
+        &format!("/api/shopping/items/{}", items[0]["id"]),
+        json!({"status": "bought", "wine_id": w["id"]}),
+    )
+    .await;
+    src.ok(
+        "PUT",
+        &format!("/api/shopping/items/{}", items[1]["id"]),
+        json!({"status": "no"}),
+    )
+    .await;
+    src.ok("PUT", "/api/taste", json!({"likes": "Jura", "budget": 50}))
+        .await;
+    let export = src.state().await;
+
+    let dst = app();
+    // Something already there: the imported wine gets a new id.
+    dst.ok("POST", "/api/wines", json!({"producer": "Local", "quantity": 1}))
+        .await;
+    dst.ok("POST", "/api/import/apogee", export).await;
+    let s = dst.state().await;
+    let l = &s["shopping"][0];
+    assert_eq!(l["mode"], "discovery");
+    assert_eq!(l["distance"], 1);
+    let it = &l["items"];
+    assert_eq!(it.as_array().map(Vec::len), Some(3));
+    assert_eq!(it[0]["status"], "bought");
+    let bandol = s["wines"]
+        .as_array()
+        .and_then(|ws| ws.iter().find(|w| w["appellation"] == "Bandol"))
+        .cloned();
+    assert_eq!(it[0]["wine_id"], bandol.map_or(Value::Null, |b| b["id"].clone()));
+    assert_ne!(it[0]["wine_id"], w["id"]);
+    assert_eq!(it[1]["status"], "no");
+    assert_eq!(it[2]["name"], "Cuvée X");
+    assert_eq!(s["taste"]["prefs"]["likes"], json!(["Jura"]));
+    assert_eq!(s["taste"]["prefs"]["budget"], 50.0);
+}
+
+#[tokio::test]
+async fn shopping_list_refill_replaces_rejected() {
+    let a = app();
+    let six: Vec<Value> = (1..=6).map(|i| json!({"appellation": format!("A{i}")})).collect();
+    a.reply(&json!({"items": six}).to_string());
+    a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    let list = a.state().await["shopping"][0].clone();
+    // Complete list: nothing to replace.
+    let r = a
+        .send("POST", &format!("/api/shopping/{}/refill", list["id"]), Some(json!({})))
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+
+    for it in &list["items"].as_array().cloned().unwrap_or_default()[..2] {
+        a.ok(
+            "PUT",
+            &format!("/api/shopping/items/{}", it["id"]),
+            json!({"status": "no"}),
+        )
+        .await;
+    }
+    // The model proposes a rejected wine again and more than asked: two new ones are kept.
+    a.reply(
+        &json!({"items": [{"appellation": "a1"}, {"appellation": "B1"}, {"appellation": "B1 "}, {"appellation": "B2"}, {"appellation": "B3"}]})
+            .to_string(),
+    );
+    let r = a
+        .ok("POST", &format!("/api/shopping/{}/refill", list["id"]), json!({}))
+        .await;
+    assert_eq!(r["added"], 2);
+    let last = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    assert!(last.contains("Propose-moi 2 vins"));
+    let s = a.state().await;
+    assert_eq!(s["shopping"].as_array().map(Vec::len), Some(1));
+    let items = s["shopping"][0]["items"].as_array().cloned().unwrap_or_default();
+    assert_eq!(items.len(), 8);
+    assert_eq!(items[0]["status"], "no");
+    assert_eq!(
+        (items[6]["appellation"].clone(), items[7]["appellation"].clone()),
+        (json!("B1"), json!("B2"))
+    );
+
+    let r = a.send("POST", "/api/shopping/999/refill", Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
