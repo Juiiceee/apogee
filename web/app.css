@@ -210,7 +210,35 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 /* Settings: a form page, kept to a reading width on large screens. */
 .narrow { max-width: 640px; margin-inline: auto; }
 .narrow .hint { font-size: 12.5px; margin: 8px 0 0; }
-.zone-forms { display: grid; gap: 12px; margin-top: 14px; }
+/* Cellar setup panel: one block per zone, edited in place, with a small live map. */
+.zedits { display: grid; gap: 14px; margin-top: 18px; }
+.zedit { display: grid; gap: 12px; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.zedit-head { display: flex; gap: 10px; align-items: center; }
+.zedit-head input { font: 500 20px var(--serif); padding: 8px 11px; }
+.zedit-head .icon-btn { flex: none; }
+.zedit-head .icon-btn svg { stroke: #f19a94; }
+.steppers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.zstep { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.zstep .stepper { display: grid; grid-template-columns: 44px 1fr 44px; }
+.zstep .stepper output { color: var(--ink); font-variant-numeric: tabular-nums; }
+.zstep .stepper button:disabled { opacity: .3; }
+.zmini { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 20px)); gap: 4px; justify-content: center; padding: 12px 8px; background: var(--bg-2); border-radius: var(--r); }
+.zmini i { aspect-ratio: 1; border-radius: 50%; border: 1.5px solid #4a3c37; transition: background .2s, border-color .2s, opacity .2s; }
+.zmini.shelves i { border-radius: 4px; }
+.zmini i.full { background: var(--wc); border-color: var(--wc); }
+.zmini i.new { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 18%, transparent); }
+.zmini i.lost { background: var(--wc); border-color: #f19a94; opacity: .45; }
+.zmini i.gone { visibility: hidden; }
+.zedit-note { margin: -2px 0 0; font-size: 12.5px; color: var(--muted); text-align: center; }
+.zedit-note.warn { color: #f19a94; font-weight: 600; }
+.zedit-foot[hidden] { display: none; }
+
+/* Sidebar: the signed-in user, which leads to the settings. Phones reach them from the home page. */
+.tab-user { display: none !important; }
+.avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--wine); color: #fff4ef; font: 500 17px var(--serif); }
+.tab-user .who { display: grid; line-height: 1.25; min-width: 0; }
+.tab-user .who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-user .who small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 32px; margin-top: 14px; border-top: 1px solid var(--line); }
 .row-wine { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .row-wine .thumb { width: 44px; height: 58px; border-radius: 4px; flex: none; overflow: hidden; display: grid; place-items: center; background: var(--card-2); }
@@ -444,6 +472,13 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .tab-add svg { width: 20px; height: 20px; }
   .tab-add span { display: inline; }
   .tabbar .brand { order: -2; }
+  .tabbar .tab-user { display: flex !important; margin-top: auto; padding: 10px 11px; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); padding-top: 14px; }
+  .tabbar .tab-user.on { border-radius: var(--r); }
+  .home-settings { display: none; }
+  /* The cellar setup panel sits beside the plan instead of over it, so changes show live. */
+  .view { transition: margin .32s cubic-bezier(.2,.9,.25,1), width .32s cubic-bezier(.2,.9,.25,1); }
+  body.side-open .view { width: calc(100% - 248px - 460px); margin-left: 248px; }
+  body.side-open .sheet-backdrop.on { background: transparent; }
 
   .view { max-width: 1180px; margin-left: 248px; margin-right: auto; padding: 40px 48px 60px; width: calc(100% - 248px); }
   @media (min-width: 1500px) { .view { margin-left: calc(248px + (100% - 248px - 1180px) / 2); } }

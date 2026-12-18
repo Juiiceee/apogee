@@ -185,7 +185,8 @@ async function route() {
   hidePeek();
   const [name, arg] = location.hash.replace(/^#\/?/, "").split("/");
   const fn = routes[name] || renderHome;
-  $$(".tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (name || "home") || (name === "vin" && a.dataset.tab === "vins") || (name === "reglages" && a.dataset.tab === "cave")));
+  renderUserTab();
+  $$(".tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (name || "home") || (name === "vin" && a.dataset.tab === "vins")));
   if (name !== "cave") ui.moving = null;
   $("#view").innerHTML = fn(arg);
   $("#view").style.animation = "none"; void $("#view").offsetHeight; $("#view").style.animation = "";
@@ -218,7 +219,7 @@ function renderHome() {
 
   return `
   <div class="top"><div><div class="eyebrow">${hello}</div><h1 class="title">${t("Ma cave")}</h1></div>
-    <a class="icon-btn" href="#/reglages" aria-label="${t("Réglages")}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
+    <a class="icon-btn home-settings" href="#/reglages" aria-label="${t("Réglages")}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
 
   ${total === 0 ? "" : `<div class="stats">
     <div class="stat"><b>${total}</b><span>${pl(total, "bouteille", "bouteilles")}</span></div>
@@ -286,7 +287,7 @@ function renderCave() {
   const mv = ui.moving && S.bottles.find((b) => b.id === ui.moving);
   return `
   <div class="top"><div><div class="eyebrow">${S.bottles.length} ${pl(S.bottles.length, "bouteille", "bouteilles")} · ${S.zones.reduce((s, z) => s + z.rows * z.cols, 0)} ${t("places")}</div><h1 class="title">${t("La cave")}</h1></div>
-    <a class="icon-btn" href="#/reglages" aria-label="${t("Configurer les emplacements")}"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></a></div>
+    <button class="icon-btn" id="caveSetup" aria-label="${t("Configurer la cave")}"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button></div>
   ${mv ? `<div class="banner"><span>${t("Touche la nouvelle place de « {w} »", { w: esc(wineTitle(wineById(mv.wine_id))) })}</span><button id="cancelMove">${t("Annuler")}</button></div>` : ""}
   <div class="chips">${chips.map(([k, l]) => `<button class="chip ${ui.caveFilter === k ? "on" : ""}" data-filter="${k}">${COLORS[k] ? `<i class="dot" style="--wc:${COLORS[k].css}"></i>` : ""}${l}</button>`).join("")}</div>
   ${loose.length ? `<div class="tray"><div class="tray-head"><b>${t("À ranger ({n})", { n: loose.length })}</b><button class="btn small" id="autoPlace">${t("Ranger automatiquement")}</button></div>
@@ -312,7 +313,7 @@ function zoneHTML(z, placed) {
     if (z.kind === "shelves") cells += `<span></span><span class="shelf-line"></span>`;
   }
   const gap = z.cols > 10 ? 4 : z.cols > 7 ? 6 : 9;
-  return `<section class="zone"><div class="zone-head"><h3>${esc(z.name)}</h3><span>${n}/${z.rows * z.cols}</span></div>
+  return `<section class="zone" data-zone-id="${z.id}"><div class="zone-head"><h3>${esc(z.name)}</h3><span>${n}/${z.rows * z.cols}</span></div>
     <div class="rack ${z.kind === "shelves" ? "shelves" : ""}" style="--cols:${z.cols};--gap:${gap}px">${cells}</div></section>`;
 }
 
@@ -727,31 +728,38 @@ function openTaste() {
 
 /* ---------- Settings ---------- */
 function renderSettings() {
-  return `<div class="narrow"><a class="back" href="#/cave"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("La cave")}</a>
-  ${S.ai_error ? `<div class="card" style="border-color:var(--m-soon);margin-bottom:18px"><b>${t("IA désactivée")}</b>
+  return `<div class="narrow">
+  <div class="top"><div><div class="eyebrow">${AUTH.user ? esc(AUTH.user.username) : "Apogee"}</div><h1 class="title">${t("Réglages")}</h1></div></div>
+  ${S.ai_error ? `<div class="card mt" style="border-color:var(--m-soon)"><b>${t("IA désactivée")}</b>
     <p class="sub" style="margin:6px 0 0">${esc(S.ai_error)}</p>
     <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.")}</p></div>` : ""}
-  <h1 class="title">${t("Emplacements")}</h1><p class="sub">${t("Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).")}</p>
-  <div class="zone-forms">${S.zones.map((z) => `<div class="card form" data-zone="${z.id}">
-      <label class="f">${t("Nom")}<input type="text" name="name" value="${esc(z.name)}"></label>
-      <div class="seg" style="grid-template-columns:1fr 1fr"><button type="button" data-kind="grid" class="${z.kind === "grid" ? "on" : ""}">${t("Casier (grille)")}</button><button type="button" data-kind="shelves" class="${z.kind === "shelves" ? "on" : ""}">${t("Clayettes")}</button></div>
-      <div class="grid2"><label class="f">${t(z.kind === "shelves" ? "Clayettes" : "Lignes")}<input type="number" name="rows" min="1" max="30" value="${z.rows}"></label>
-        <label class="f">${t(z.kind === "shelves" ? "Bouteilles par clayette" : "Colonnes")}<input type="number" name="cols" min="1" max="30" value="${z.cols}"></label></div>
-      <div class="grid2"><button class="btn primary" data-save>${t("Enregistrer")}</button><button class="btn danger" data-del>${t("Supprimer")}</button></div></div>`).join("")}
-  </div>
-  <div class="actions"><button class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une zone")}</button>
-    <button class="btn ghost wide" id="exportCsv">${t("Exporter la cave (CSV, tableur)")}</button>
-    <a class="btn ghost wide" href="/api/state" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
-    <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
-  <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
-  <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
+  ${renderAccount()}
+  <h2 class="section">${t("La cave")}</h2>
+  <p class="sub">${t("Les casiers et les clayettes se règlent depuis la page de la cave, avec un aperçu en direct.")}</p>
+  <div class="actions"><a class="btn wide" href="#/cave/config"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>${t("Configurer la cave")}</a></div>
   <h2 class="section">${t("Stock minimum")}</h2>
   <p class="sub">${t("Ce que tu veux toujours avoir en cave. Quand il en manque, l'accueil te le dit.")}</p>
   ${(S.stock || []).length ? `<div class="stock-rules">${S.stock.map((r) => `<button type="button" class="stock-rule" data-rule="${r.id}"><span>${esc(stockLabel(r))}</span><span class="${r.have < r.min_qty ? "low" : ""}">${t("{a} sur {b}", { a: r.have, b: r.min_qty })}</span></button>`).join("")}</div>` : ""}
   <div class="actions"><button class="btn wide" id="addRule"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une règle")}</button></div>
   <h2 class="section">${t("Langue")}</h2>
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
-  ${renderAccount()}</div>`;
+  <h2 class="section">${t("Données")}</h2>
+  <div class="actions"><button class="btn ghost wide" id="exportCsv">${t("Exporter la cave (CSV, tableur)")}</button>
+    <a class="btn ghost wide" href="/api/state" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
+    <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
+  <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
+  <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden></div>`;
+}
+
+// Sidebar entry at the bottom: who is signed in, and the way to the settings from every page.
+function renderUserTab() {
+  const el = $("#tabUser");
+  if (!el) return;
+  const name = AUTH.user?.username;
+  el.setAttribute("aria-label", t("Réglages"));
+  el.innerHTML = name
+    ? `<span class="avatar" aria-hidden="true">${esc(name.slice(0, 1).toUpperCase())}</span><span class="who"><b>${esc(name)}</b><small>${t("Réglages")}</small></span>`
+    : `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>${t("Réglages")}</span>`;
 }
 
 /* ---------- Sign-in ---------- */
@@ -990,6 +998,9 @@ function bindView(name, arg) {
     });
   }
   if (name === "cave") {
+    $("#caveSetup").onclick = openCaveSetup;
+    // #/cave/config (from the settings page) opens the panel straight away.
+    if (arg === "config") { history.replaceState(null, "", "#/cave"); openCaveSetup(); }
     $$("[data-filter]").forEach((c) => c.onclick = () => { ui.caveFilter = c.dataset.filter; route(); });
     $("#cancelMove")?.addEventListener("click", () => { ui.moving = null; route(); });
     $("#autoPlace")?.addEventListener("click", async () => { await api("/api/bottles/autoplace", "POST", {}); await reload(); route(); toast(t("Bouteilles rangées")); });
@@ -1040,23 +1051,6 @@ function bindView(name, arg) {
     $("#importBtn").onclick = () => { const i = $("#importFile"); i.value = ""; i.click(); };
     $("#importFile").onchange = (e) => e.target.files[0] && startImport(e.target.files[0]);
     $$("[data-lang]").forEach((b) => b.onclick = () => { try { localStorage.setItem("apogee.lang", b.dataset.lang); } catch {} setLang(b.dataset.lang); route(); });
-    $$("[data-zone]").forEach((card) => {
-      const id = card.dataset.zone;
-      let kind = $(".seg .on", card).dataset.kind;
-      $$("[data-kind]", card).forEach((b) => b.onclick = () => { kind = b.dataset.kind; $$("[data-kind]", card).forEach((x) => x.classList.toggle("on", x === b)); });
-      $("[data-save]", card).onclick = async () => {
-        const body = { name: $("[name=name]", card).value, rows: $("[name=rows]", card).value, cols: $("[name=cols]", card).value, kind };
-        const z = S.zones.find((z) => String(z.id) === id);
-        const lost = S.bottles.filter((b) => String(b.zone_id) === id && (b.row >= body.rows || b.col >= body.cols)).length;
-        if (lost && !confirm(t("{n} bouteille(s) sortiront de la zone et iront dans « À ranger ». Continuer ?", { n: lost }))) return;
-        await api(`/api/zones/${id}`, "PUT", body); await reload(); route(); toast(t("« {z} » enregistrée", { z: z ? body.name : "" }));
-      };
-      $("[data-del]", card).onclick = async () => {
-        if (!confirm(t("Supprimer cette zone ? Ses bouteilles iront dans « À ranger »."))) return;
-        await api(`/api/zones/${id}`, "DELETE"); await reload(); route();
-      };
-    });
-    $("#addZone").onclick = async () => { await api("/api/zones", "POST", { name: t("Cave électrique"), kind: "shelves", rows: 8, cols: 12 }); await reload(); route(); toast(t("Zone ajoutée")); };
   }
 }
 
@@ -1076,11 +1070,134 @@ async function onSlot(el) {
   openWineForm(null, { zone_id: Number(el.dataset.zone), row: Number(el.dataset.r), col: Number(el.dataset.c) });
 }
 
+/* ---------- Cellar setup (side panel) ---------- */
+// Changes stay drafts until « Enregistrer »: the panel and the plan behind it show them live.
+const ZONE_MAX = 30;
+let ZDRAFT = {};
+const zoneNow = (z) => ({ ...z, ...ZDRAFT[z.id] });
+const zoneDirty = (z) => ["name", "kind", "rows", "cols"].some((k) => zoneNow(z)[k] !== z[k]);
+const zoneLost = (z) => { const n = zoneNow(z); return S.bottles.filter((b) => b.zone_id === z.id && (b.row >= n.rows || b.col >= n.cols)).length; };
+
+// Small map of the zone: places kept, places added, and bottles that would leave it.
+function zoneMiniHTML(z) {
+  const n = zoneNow(z);
+  const R = Math.max(z.rows, n.rows), C = Math.max(z.cols, n.cols);
+  const at = {};
+  S.bottles.filter((b) => b.zone_id === z.id).forEach((b) => (at[`${b.row}-${b.col}`] = b));
+  let cells = "";
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
+      const b = at[`${r}-${c}`], w = b && wineById(b.wine_id);
+      const inside = r < n.rows && c < n.cols;
+      const cls = !inside ? (b ? "lost" : "gone") : r >= z.rows || c >= z.cols ? "new" : b ? "full" : "";
+      cells += `<i class="${cls}"${w ? ` style="--wc:${wc(w)}"` : ""}></i>`;
+    }
+  }
+  return `<div class="zmini${n.kind === "shelves" ? " shelves" : ""}" style="--cols:${C}" aria-hidden="true">${cells}</div>`;
+}
+
+function zoneEditHTML(z) {
+  const n = zoneNow(z), lost = zoneLost(z), shelves = n.kind === "shelves";
+  const used = S.bottles.filter((b) => b.zone_id === z.id).length;
+  const step = (k, label) => `<div class="zstep"><span>${label}</span><div class="stepper">
+      <button type="button" data-step="${k}" data-d="-1" aria-label="${t("{l} : moins", { l: label })}" ${n[k] <= 1 ? "disabled" : ""}>−</button>
+      <output aria-live="polite">${n[k]}</output>
+      <button type="button" data-step="${k}" data-d="1" aria-label="${t("{l} : plus", { l: label })}" ${n[k] >= ZONE_MAX ? "disabled" : ""}>+</button></div></div>`;
+  return `<section class="zedit" data-zedit="${z.id}">
+    <div class="zedit-head"><input type="text" name="name" value="${esc(n.name)}" aria-label="${t("Nom")}" maxlength="60">
+      <button type="button" class="icon-btn" data-zdel aria-label="${t("Supprimer la zone")}"><svg viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></svg></button></div>
+    <div class="seg two"><button type="button" data-kind="grid" class="${shelves ? "" : "on"}">${t("Casier (grille)")}</button><button type="button" data-kind="shelves" class="${shelves ? "on" : ""}">${t("Clayettes")}</button></div>
+    <div class="steppers">${step("rows", t(shelves ? "Clayettes" : "Lignes"))}${step("cols", t(shelves ? "Bouteilles par clayette" : "Colonnes"))}</div>
+    ${zoneMiniHTML(z)}
+    <p class="zedit-note${lost ? " warn" : ""}">${lost ? t("{n} bouteille(s) iront dans « À ranger ».", { n: lost }) : t("{p} places, {b} occupées", { p: n.rows * n.cols, b: used })}</p>
+    <div class="grid2 zedit-foot" ${zoneDirty(z) ? "" : "hidden"}><button type="button" class="btn ghost" data-zreset>${t("Annuler")}</button><button type="button" class="btn primary" data-zsave>${t("Enregistrer")}</button></div>
+  </section>`;
+}
+
+function caveSetupHTML() {
+  return `<div class="eyebrow">${t("La cave")}</div><h2>${t("Configurer la cave")}</h2>
+  <p class="sub">${t("Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).")}</p>
+  <div class="zedits">${S.zones.length ? S.zones.map(zoneEditHTML).join("") : `<div class="empty">${t("Aucune zone pour l'instant.")}</div>`}</div>
+  <div class="sheet-actions"><button type="button" class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une zone")}</button></div>`;
+}
+
+// The plan behind the panel, with the drafts applied.
+function previewZone(z) {
+  const sec = $(`#view .zone[data-zone-id="${z.id}"]`);
+  if (sec) sec.outerHTML = zoneHTML(zoneNow(z), S.bottles.filter((b) => b.zone_id));
+}
+function renderBehind() {
+  if (!location.hash.startsWith("#/cave")) return;
+  route();
+  S.zones.forEach((z) => ZDRAFT[z.id] && previewZone(z));
+}
+
+function openCaveSetup() {
+  ZDRAFT = {};
+  openSheet(caveSetupHTML(), bindCaveSetup);
+  document.body.classList.add("side-open");
+  SHEET_ONCLOSE = () => { ZDRAFT = {}; document.body.classList.remove("side-open"); if (location.hash.startsWith("#/cave")) { route(); $("#caveSetup")?.focus({ preventScroll: true }); } };
+}
+function refreshCaveSetup() { $("#sheetBody").innerHTML = caveSetupHTML(); bindCaveSetup($("#sheetBody")); }
+function bindCaveSetup(el) {
+  $$("[data-zedit]", el).forEach(bindZoneEdit);
+  $("#addZone", el).onclick = async () => {
+    try { await api("/api/zones", "POST", { name: t("Cave électrique"), kind: "shelves", rows: 8, cols: 12 }); }
+    catch (e) { return toast(e.message, true); }
+    await reload(); refreshCaveSetup(); renderBehind();
+    $$("[data-zedit]").pop()?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    toast(t("Zone ajoutée"));
+  };
+}
+function bindZoneEdit(sec) {
+  const z = S.zones.find((x) => x.id === Number(sec.dataset.zedit));
+  const redraw = (focus) => {
+    const hadFocus = sec.contains(document.activeElement);
+    sec.outerHTML = zoneEditHTML(z);
+    const fresh = $(`[data-zedit="${z.id}"]`);
+    bindZoneEdit(fresh);
+    const f = focus && $(focus, fresh);
+    if (hadFocus) (f && !f.disabled ? f : $("[data-step]:not(:disabled)", fresh))?.focus();
+    previewZone(z);
+  };
+  const set = (patch, focus) => { ZDRAFT[z.id] = { ...ZDRAFT[z.id], ...patch }; redraw(focus); };
+  $("[name=name]", sec).oninput = (e) => {
+    ZDRAFT[z.id] = { ...ZDRAFT[z.id], name: e.target.value };
+    $(".zedit-foot", sec).hidden = !zoneDirty(z);
+    $("[data-zsave]", sec).disabled = !e.target.value.trim();
+    previewZone(z);
+  };
+  $$("[data-step]", sec).forEach((b) => b.onclick = () => {
+    const k = b.dataset.step, d = b.dataset.d;
+    set({ [k]: Math.min(ZONE_MAX, Math.max(1, zoneNow(z)[k] + Number(d))) }, `[data-step="${k}"][data-d="${d}"]`);
+  });
+  $$("[data-kind]", sec).forEach((b) => b.onclick = () => set({ kind: b.dataset.kind }, `[data-kind="${b.dataset.kind}"]`));
+  $("[data-zreset]", sec).onclick = () => { delete ZDRAFT[z.id]; redraw(); };
+  $("[data-zsave]", sec).onclick = async () => {
+    const n = zoneNow(z), lost = zoneLost(z);
+    if (lost && !confirm(t("{n} bouteille(s) sortiront de la zone et iront dans « À ranger ». Continuer ?", { n: lost }))) return;
+    try { await api(`/api/zones/${z.id}`, "PUT", { name: n.name.trim(), kind: n.kind, rows: n.rows, cols: n.cols }); }
+    catch (e) { return toast(e.message, true); }
+    delete ZDRAFT[z.id];
+    await reload(); refreshCaveSetup(); renderBehind();
+    toast(t("« {z} » enregistrée", { z: n.name.trim() }));
+  };
+  $("[data-zdel]", sec).onclick = async () => {
+    if (!confirm(t("Supprimer cette zone ? Ses bouteilles iront dans « À ranger »."))) return;
+    try { await api(`/api/zones/${z.id}`, "DELETE"); } catch (e) { return toast(e.message, true); }
+    delete ZDRAFT[z.id];
+    await reload(); refreshCaveSetup(); renderBehind();
+  };
+}
+
 /* ---------- Sheets ---------- */
 // Element focused before the sheet opened: it gets the focus back when the sheet closes.
 let SHEET_OPENER = null;
+// Run once when the open panel closes (then forgotten): a panel that changed the page behind it tidies up.
+let SHEET_ONCLOSE = null;
 function openSheet(html, bind) {
   PASTE_TARGET = null;
+  SHEET_ONCLOSE = null;
   if (!$("#sheet").classList.contains("on")) SHEET_OPENER = document.activeElement;
   $("#sheetBody").innerHTML = html;
   $("#sheet").scrollTop = 0;
@@ -1095,6 +1212,9 @@ function closeSheet() {
   $("#backdrop").classList.remove("on"); $("#sheet").classList.remove("on");
   if (open && SHEET_OPENER && document.contains(SHEET_OPENER)) SHEET_OPENER.focus({ preventScroll: true });
   SHEET_OPENER = null;
+  const done = SHEET_ONCLOSE;
+  SHEET_ONCLOSE = null;
+  if (open && done) done();
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#sheet").classList.contains("on")) closeSheet(); });
 

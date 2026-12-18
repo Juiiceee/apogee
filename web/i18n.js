@@ -7,7 +7,7 @@ const LANGS = { fr: "Français", en: "English" };
 const EN = {
   // Navigation and headers
   "Accueil": "Home", "Cave": "Cellar", "Vins": "Wines", "Carnet": "Journal", "Ajouter un vin": "Add a wine",
-  "Réglages": "Settings", "Configurer les emplacements": "Configure storage",
+  "Réglages": "Settings", "Configurer la cave": "Set up the cellar",
   "Bonne nuit": "Good night", "Bonjour": "Hello", "Bonsoir": "Good evening", "Ma cave": "My cellar",
   "La cave": "The cellar", "Les vins": "The wines", "Le carnet": "The journal", "Carnet de dégustation": "Tasting journal",
 
@@ -40,6 +40,10 @@ const EN = {
 
   // List
   "Tous": "All", "Prêts": "Ready", "Domaine, appellation, cépage, millésime…": "Producer, appellation, grape, vintage…",
+  "Les casiers et les clayettes se règlent depuis la page de la cave, avec un aperçu en direct.": "Racks and shelves are set up from the cellar page, with a live preview.",
+  "Données": "Data", "{l} : moins": "{l}: fewer", "{l} : plus": "{l}: more", "Supprimer la zone": "Delete the zone",
+  "{n} bouteille(s) iront dans « À ranger ».": "{n} bottle(s) will go to “To place”.", "{p} places, {b} occupées": "{p} places, {b} taken",
+  "Aucune zone pour l'instant.": "No zone yet.",
   "Inclure les vins terminés": "Include finished", "Par urgence": "By urgency", "Par millésime": "By vintage", "Ajout récent": "Recently added",
   // Taste profile
   "Ce que tu aimes": "What you like", "Ajuster": "Adjust", 
@@ -101,7 +105,6 @@ const EN = {
   "Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.": "When you open a bottle, note it here: date, rating, dish, impressions.",
 
   // Settings
-  "Emplacements": "Storage",
   "Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).": "A zone is a rack (grid) or a wine fridge (shelves). Slots are named A1, A2… (row, column).",
   "Nom": "Name", "Casier (grille)": "Rack (grid)", "Clayettes": "Shelves", "Lignes": "Rows", "Bouteilles par clayette": "Bottles per shelf",
   "Colonnes": "Columns", "Enregistrer": "Save", "Supprimer": "Delete", "Ajouter une zone": "Add a zone",
