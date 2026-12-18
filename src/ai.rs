@@ -22,6 +22,8 @@ pub struct AiRequest {
     pub prompt: String,
     /// Attached JPEG photo (label), for the scan.
     pub image: Option<PathBuf>,
+    /// Let the model search the web (recent releases), when the provider can.
+    pub web_search: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -46,6 +48,16 @@ pub type AiFuture = Pin<Box<dyn Future<Output = Result<String, AiError>> + Send>
 /// Runs a prompt (with an optional image) and returns the raw text answer.
 pub trait AiProvider: Send + Sync {
     fn complete(&self, req: AiRequest) -> AiFuture;
+
+    /// Whether `web_search` is honoured. Without it, the « Nouveautés » option stays hidden.
+    fn web_search(&self) -> bool {
+        false
+    }
+
+    /// Model name stored with what it produced (shopping lists).
+    fn model(&self) -> String {
+        String::new()
+    }
 }
 
 // ---------- Claude Code CLI ----------
@@ -69,6 +81,14 @@ impl ClaudeCli {
 }
 
 impl AiProvider for ClaudeCli {
+    fn web_search(&self) -> bool {
+        true
+    }
+
+    fn model(&self) -> String {
+        "claude-cli (sonnet)".into()
+    }
+
     fn complete(&self, req: AiRequest) -> AiFuture {
         let mut cmd = tokio::process::Command::new(&self.bin);
         match &req.image {
@@ -88,6 +108,9 @@ impl AiProvider for ClaudeCli {
             }
             None => {
                 cmd.args(["-p", &req.prompt, "--model", "sonnet", "--output-format", "text"]);
+                if req.web_search {
+                    cmd.args(["--allowedTools", "WebSearch"]);
+                }
                 cmd.current_dir(&self.workdir);
             }
         }
@@ -155,7 +178,7 @@ impl HttpProvider {
     }
 
     /// Request URL and JSON body.
-    fn build(&self, prompt: &str, image_b64: Option<&str>) -> (String, Value) {
+    fn build(&self, prompt: &str, image_b64: Option<&str>, web_search: bool) -> (String, Value) {
         match self.flavor {
             HttpFlavor::Anthropic => {
                 let mut content = Vec::new();
@@ -171,6 +194,9 @@ impl HttpProvider {
                 if self.model == ANTHROPIC_MODEL {
                     // If the model refuses, the API retries the same request on a fallback model.
                     body["fallbacks"] = json!("default");
+                }
+                if web_search {
+                    body["tools"] = json!([{"type": "web_search_20260318", "name": "web_search", "max_uses": 5}]);
                 }
                 (format!("{}/v1/messages", self.base_url), body)
             }
@@ -242,6 +268,15 @@ pub fn response_text(flavor: HttpFlavor, status: u16, body: &str) -> Result<Stri
 }
 
 impl AiProvider for HttpProvider {
+    /// Anthropic's server-side web search; OpenAI-compatible servers have no common equivalent.
+    fn web_search(&self) -> bool {
+        self.flavor == HttpFlavor::Anthropic
+    }
+
+    fn model(&self) -> String {
+        self.model.clone()
+    }
+
     fn complete(&self, req: AiRequest) -> AiFuture {
         let this = self.clone();
         Box::pin(async move {
@@ -254,7 +289,7 @@ impl AiProvider for HttpProvider {
                 }
                 None => None,
             };
-            let (url, body) = this.build(&req.prompt, image.as_deref());
+            let (url, body) = this.build(&req.prompt, image.as_deref(), req.web_search);
             let net = |e: reqwest::Error| {
                 if e.is_timeout() {
                     AiError::Timeout
@@ -535,6 +570,7 @@ mod tests {
             .complete(AiRequest {
                 prompt: "lis".into(),
                 image: Some(img),
+                web_search: false,
             })
             .await
             .expect("response");
@@ -544,11 +580,25 @@ mod tests {
         assert_eq!(h["anthropic-version"], "2026-10-21");
         assert_eq!(body["model"], ANTHROPIC_MODEL);
         assert_eq!(body["fallbacks"], "default");
+        assert_eq!(body["tools"], Value::Null);
         assert_eq!(body["messages"][0]["content"][0]["source"]["data"], "/9j/");
         assert_eq!(
             body["messages"][0]["content"][1],
             json!({"type": "text", "text": "lis"})
         );
+    }
+
+    #[test]
+    fn web_search_only_on_anthropic() {
+        let a = HttpProvider::new(HttpFlavor::Anthropic, "http://x".into(), None, "m".into()).expect("client");
+        let (_, body) = a.build("p", None, true);
+        assert_eq!(body["tools"][0]["type"], "web_search_20260318");
+        assert!(a.web_search());
+        let o = HttpProvider::new(HttpFlavor::OpenAiCompat, "http://x".into(), None, "m".into()).expect("client");
+        let (_, body) = o.build("p", None, true);
+        assert_eq!(body["tools"], Value::Null);
+        assert!(!o.web_search());
+        assert_eq!(o.model(), "m");
     }
 
     #[tokio::test]
@@ -586,6 +636,7 @@ mod tests {
             .complete(AiRequest {
                 prompt: "plat".into(),
                 image: None,
+                web_search: false,
             })
             .await
             .expect("response");
@@ -604,6 +655,7 @@ mod tests {
             .complete(AiRequest {
                 prompt: "plat".into(),
                 image: None,
+                web_search: false,
             })
             .await
             .expect("response");
@@ -621,6 +673,7 @@ mod tests {
             .complete(AiRequest {
                 prompt: "x".into(),
                 image: None,
+                web_search: false,
             })
             .await
             .err();
@@ -659,6 +712,7 @@ mod tests {
             .complete(AiRequest {
                 prompt: "Consigne".into(),
                 image: Some(photos.join("a.jpg")),
+                web_search: false,
             })
             .await
             .expect("output");
@@ -672,6 +726,7 @@ mod tests {
             .complete(AiRequest {
                 prompt: "Plat".into(),
                 image: None,
+                web_search: false,
             })
             .await
             .expect("output");

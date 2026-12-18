@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::compat::{self, from_sql, get, py_float, py_int, require, sql_f64, sql_or, to_sql, truthy};
 use crate::domain::{self, Slot, StockedWine, ZoneDims};
 use crate::error::ApiError;
+use crate::{shopping, stock, taste};
 
 /// v1 = the Python version's schema, unchanged (no indexes).
 const SCHEMA_V1: &str = "
@@ -45,8 +46,36 @@ CREATE INDEX sessions_user ON sessions(user_id);
 /// v3 = the AI-estimated drinking window is tagged `ai` (no longer `claude`, whatever the provider).
 const SCHEMA_V3: &str = "UPDATE wines SET garde_source = 'ai' WHERE garde_source = 'claude';";
 
+/// v4 = what the user says about their tastes (a single row), for the taste profile (#48).
+const SCHEMA_V4: &str = "
+CREATE TABLE taste_prefs (
+  id INTEGER PRIMARY KEY CHECK (id = 1), likes TEXT, avoids TEXT, colors TEXT, budget REAL, style TEXT);
+";
+
+/// v5 = shopping lists proposed by the AI (#48), kept with the profile they were made from.
+const SCHEMA_V5: &str = "
+CREATE TABLE shopping_lists (
+  id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, mode TEXT NOT NULL, distance INTEGER,
+  novelties INTEGER NOT NULL DEFAULT 0, profile TEXT, model TEXT);
+CREATE TABLE shopping_items (
+  id INTEGER PRIMARY KEY, list_id INTEGER NOT NULL REFERENCES shopping_lists(id) ON DELETE CASCADE,
+  sort INTEGER NOT NULL DEFAULT 0, name TEXT, appellation TEXT, region TEXT, country TEXT, color TEXT,
+  producers TEXT, vintages TEXT, price TEXT, why TEXT, kind TEXT NOT NULL DEFAULT 'safe',
+  drink_from INTEGER, drink_until INTEGER, status TEXT NOT NULL DEFAULT 'todo',
+  wine_id INTEGER REFERENCES wines(id) ON DELETE SET NULL);
+CREATE INDEX shopping_items_list ON shopping_items(list_id);
+";
+
+/// v6 = minimum stock rules (#49): one wine, or a style; `notify` / `last_alert_at` for the alerts.
+const SCHEMA_V6: &str = "
+CREATE TABLE stock_rules (
+  id INTEGER PRIMARY KEY, wine_id INTEGER REFERENCES wines(id) ON DELETE CASCADE,
+  appellation TEXT, region TEXT, color TEXT, ready_only INTEGER NOT NULL DEFAULT 0,
+  min_qty INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 0, last_alert_at TEXT, created_at TEXT NOT NULL);
+";
+
 /// Migrations in order: migration at index i goes from version i to i + 1.
-const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
+const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -145,7 +174,129 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
     )?;
     let bottles = query_json(conn, "SELECT * FROM bottles WHERE status = 'in' ORDER BY id", [])?;
     let tastings = query_json(conn, "SELECT * FROM tastings ORDER BY date DESC, id DESC", [])?;
-    Ok(json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year()}))
+    let taste = taste_profile(conn)?;
+    let shopping = shopping_lists(conn)?;
+    let stock = stock_rules(conn)?;
+    Ok(
+        json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year(),
+              "taste": taste, "shopping": shopping, "stock": stock}),
+    )
+}
+
+// ---------- Taste profile ----------
+
+pub fn taste_prefs(conn: &Connection) -> Result<taste::Prefs, ApiError> {
+    let row = conn
+        .query_row(
+            "SELECT likes, avoids, colors, budget, style FROM taste_prefs WHERE id = 1",
+            [],
+            |r| {
+                let list = |i: usize| -> rusqlite::Result<Vec<String>> {
+                    Ok(taste::split_list(&r.get::<_, Option<String>>(i)?.unwrap_or_default()))
+                };
+                Ok(taste::Prefs {
+                    likes: list(0)?,
+                    avoids: list(1)?,
+                    colors: list(2)?,
+                    budget: r.get(3)?,
+                    style: r.get(4)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(row.unwrap_or_default())
+}
+
+fn opt_str(v: &Sql) -> Option<String> {
+    compat::sql_truthy(v).then(|| compat::sql_str(v))
+}
+
+pub fn taste_profile(conn: &Connection) -> Result<Value, ApiError> {
+    let mut stmt = conn.prepare(
+        "SELECT w.id, COALESCE(NULLIF(w.producer, ''), NULLIF(w.name, ''), w.appellation, '') || COALESCE(' ' || w.vintage, ''), w.color,
+                w.appellation, w.region, w.grapes, t.rating
+         FROM tastings t JOIN wines w ON w.id = t.wine_id WHERE t.rating IS NOT NULL",
+    )?;
+    // Columns read loosely (any SQLite type): a database edited by hand must not break the state.
+    let tasted = stmt
+        .query_map([], |r| {
+            let v = |i: usize| r.get::<_, Sql>(i);
+            Ok((r.get::<_, i64>(0)?, v(1)?, v(2)?, v(3)?, v(4)?, v(5)?, v(6)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .into_iter()
+        .filter_map(|(wine_id, label, color, app, region, grapes, rating)| {
+            Some(taste::Tasted {
+                wine_id,
+                label: compat::sql_str(&label),
+                color: compat::sql_str(&color),
+                appellation: opt_str(&app),
+                region: opt_str(&region),
+                grapes: opt_str(&grapes),
+                rating: sql_f64(&rating)?,
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut stmt = conn.prepare(
+        "SELECT w.color, w.appellation, w.region, w.grapes, w.price,
+                (SELECT COUNT(*) FROM bottles b WHERE b.wine_id = w.id AND b.status = 'in')
+         FROM wines w",
+    )?;
+    let stocked = stmt
+        .query_map([], |r| {
+            let v = |i: usize| r.get::<_, Sql>(i);
+            Ok(taste::Stocked {
+                color: compat::sql_str(&v(0)?),
+                appellation: opt_str(&v(1)?),
+                region: opt_str(&v(2)?),
+                grapes: opt_str(&v(3)?),
+                price: sql_f64(&v(4)?),
+                in_cellar: r.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(taste::profile(&tasted, &stocked, &taste_prefs(conn)?))
+}
+
+/// `PUT /api/taste`: replaces what the user said about their tastes. Missing keys are cleared.
+pub fn save_taste_prefs(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
+    let text = |k: &str| -> Result<Option<String>, ApiError> {
+        let items: Vec<String> = match get(body, k) {
+            Value::Null => Vec::new(),
+            Value::String(s) => taste::split_list(s),
+            Value::Array(a) => a.iter().filter_map(Value::as_str).flat_map(taste::split_list).collect(),
+            _ => return Err(ApiError::bad(format!("« {k} » : liste attendue"))),
+        };
+        let joined = compat::strip_truncate(&items.join(", "), 300);
+        Ok((!joined.is_empty()).then_some(joined))
+    };
+    let colors = text("colors")?;
+    if let Some(c) = &colors
+        && !taste::split_list(c).iter().all(|c| domain::is_color(c))
+    {
+        return Err(ApiError::bad("couleur inconnue"));
+    }
+    let budget = match get(body, "budget") {
+        Value::Null => None,
+        Value::String(s) if s.trim().is_empty() => None,
+        v => Some(py_float(v)?),
+    };
+    if budget.is_some_and(|b| !(0.0..=100_000.0).contains(&b)) {
+        return Err(ApiError::bad("budget invalide"));
+    }
+    let style = match get(body, "style") {
+        Value::Null => None,
+        Value::String(s) if s.is_empty() => None,
+        Value::String(s) if s == "classic" || s == "adventurous" => Some(s.clone()),
+        _ => return Err(ApiError::bad("style invalide")),
+    };
+    conn.execute(
+        "INSERT INTO taste_prefs(id, likes, avoids, colors, budget, style) VALUES (1, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET likes = excluded.likes, avoids = excluded.avoids,
+           colors = excluded.colors, budget = excluded.budget, style = excluded.style",
+        params![text("likes")?, text("avoids")?, colors, budget, style],
+    )?;
+    Ok(ok())
 }
 
 pub fn stats(conn: &Connection) -> Result<Value, ApiError> {
@@ -598,6 +749,391 @@ pub fn delete_zone(conn: &Connection, id: i64) -> Result<Value, ApiError> {
     )?;
     conn.execute("DELETE FROM zones WHERE id = ?", [id])?;
     Ok(ok())
+}
+
+// ---------- Minimum stock ----------
+
+/// Every rule with the number of bottles that count for it (`have`), in creation order.
+pub fn stock_rules(conn: &Connection) -> Result<Value, ApiError> {
+    let mut stmt = conn.prepare(
+        "SELECT w.id, w.appellation, w.region, w.color, w.drink_from, w.drink_peak, w.drink_until, COUNT(b.id)
+         FROM wines w JOIN bottles b ON b.wine_id = w.id AND b.status = 'in' GROUP BY w.id",
+    )?;
+    let year_of = |v: &Sql| sql_f64(v).map(|f| f as i64);
+    let wines = stmt
+        .query_map([], |r| {
+            let v = |i: usize| r.get::<_, Sql>(i);
+            Ok(stock::Stocked {
+                id: r.get(0)?,
+                appellation: opt_str(&v(1)?),
+                region: opt_str(&v(2)?),
+                color: compat::sql_str(&v(3)?),
+                drink_from: year_of(&v(4)?),
+                drink_peak: year_of(&v(5)?),
+                drink_until: year_of(&v(6)?),
+                n: r.get(7)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut stmt = conn
+        .prepare("SELECT id, wine_id, appellation, region, color, ready_only, min_qty FROM stock_rules ORDER BY id")?;
+    let rules = stmt
+        .query_map([], |r| {
+            Ok(stock::Rule {
+                id: r.get(0)?,
+                wine_id: r.get(1)?,
+                appellation: r.get(2)?,
+                region: r.get(3)?,
+                color: r.get(4)?,
+                ready_only: r.get::<_, i64>(5)? != 0,
+                min_qty: r.get(6)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let year = current_year();
+    Ok(Value::Array(
+        rules.iter().map(|r| r.to_json(r.have(&wines, year))).collect(),
+    ))
+}
+
+fn check_stock_wine(conn: &Connection, rule: &stock::Rule) -> Result<(), ApiError> {
+    if let Some(w) = rule.wine_id {
+        let exists = conn
+            .query_row("SELECT 1 FROM wines WHERE id = ?", [w], |_| Ok(()))
+            .optional()?;
+        if exists.is_none() {
+            return Err(ApiError::bad("vin introuvable"));
+        }
+    }
+    Ok(())
+}
+
+/// `POST /api/stock`. One rule per wine: a second one on the same wine replaces its quantity.
+pub fn insert_stock_rule(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
+    let rule = stock::parse(body)?;
+    check_stock_wine(conn, &rule)?;
+    if let Some(w) = rule.wine_id {
+        let existing: Option<i64> = conn
+            .query_row("SELECT id FROM stock_rules WHERE wine_id = ?", [w], |r| r.get(0))
+            .optional()?;
+        if let Some(id) = existing {
+            conn.execute(
+                "UPDATE stock_rules SET min_qty = ?, ready_only = ? WHERE id = ?",
+                params![rule.min_qty, rule.ready_only, id],
+            )?;
+            return Ok(json!({"id": id}));
+        }
+    }
+    conn.execute(
+        "INSERT INTO stock_rules(wine_id, appellation, region, color, ready_only, min_qty, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        params![
+            rule.wine_id,
+            rule.appellation,
+            rule.region,
+            rule.color,
+            rule.ready_only,
+            rule.min_qty,
+            now()
+        ],
+    )?;
+    Ok(json!({"id": conn.last_insert_rowid()}))
+}
+
+pub fn update_stock_rule(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let rule = stock::parse(body)?;
+    check_stock_wine(conn, &rule)?;
+    let n = conn.execute(
+        "UPDATE stock_rules SET wine_id = ?, appellation = ?, region = ?, color = ?, ready_only = ?, min_qty = ?
+         WHERE id = ?",
+        params![
+            rule.wine_id,
+            rule.appellation,
+            rule.region,
+            rule.color,
+            rule.ready_only,
+            rule.min_qty,
+            id
+        ],
+    )?;
+    Ok((n > 0).then(ok))
+}
+
+pub fn delete_stock_rule(conn: &Connection, id: i64) -> Result<Value, ApiError> {
+    conn.execute("DELETE FROM stock_rules WHERE id = ?", [id])?;
+    Ok(ok())
+}
+
+// ---------- Shopping lists ----------
+
+/// The 20 most recent lists, newest first, each with its items in order.
+pub fn shopping_lists(conn: &Connection) -> Result<Value, ApiError> {
+    let mut lists = query_json(
+        conn,
+        "SELECT id, created_at, mode, distance, novelties, model FROM shopping_lists ORDER BY id DESC LIMIT 20",
+        [],
+    )?;
+    for l in &mut lists {
+        let id = l["id"].as_i64().unwrap_or_default();
+        let items = query_json(
+            conn,
+            "SELECT id, name, appellation, region, country, color, producers, vintages, price, why, kind,
+                    drink_from, drink_until, status, wine_id
+             FROM shopping_items WHERE list_id = ? ORDER BY sort, id",
+            [id],
+        )?;
+        l["novelties"] = Value::Bool(l["novelties"].as_i64().unwrap_or_default() != 0);
+        l["items"] = Value::Array(items);
+    }
+    Ok(Value::Array(lists))
+}
+
+type CellarRow = (Sql, Sql, Sql, Sql, Sql, Sql, Sql, Sql, i64);
+
+/// What the AI needs to know: profile, cellar, holes, and what was already proposed.
+pub fn shopping_context(conn: &Connection, year: i64) -> Result<shopping::Context, ApiError> {
+    let profile = taste_profile(conn)?;
+    let mut stmt = conn.prepare(
+        "SELECT w.producer, w.name, w.appellation, w.region, w.color, w.vintage, w.drink_from, w.drink_until,
+                COUNT(b.id) AS n
+         FROM wines w JOIN bottles b ON b.wine_id = w.id AND b.status = 'in' GROUP BY w.id ORDER BY n DESC",
+    )?;
+    let rows: Vec<CellarRow> = stmt
+        .query_map([], |r| {
+            let v = |i: usize| r.get::<_, Sql>(i);
+            Ok((
+                v(0)?,
+                v(1)?,
+                v(2)?,
+                v(3)?,
+                v(4)?,
+                v(5)?,
+                v(6)?,
+                v(7)?,
+                r.get::<_, i64>(8)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let year_of = |v: &Sql| sql_f64(v).map(|f| f as i64);
+    let mut cellar = Vec::new();
+    let mut colors = std::collections::HashSet::new();
+    let windows: Vec<_> = rows.iter().map(|r| (year_of(&r.6), year_of(&r.7), r.8)).collect();
+    for (producer, name, app, region, color, vintage, _, _, n) in &rows {
+        colors.insert(compat::sql_str(color));
+        // The prompt stays short: the most stocked wines are enough to know what is already there.
+        if cellar.len() >= 150 {
+            continue;
+        }
+        let place = if compat::sql_truthy(app) {
+            compat::sql_str(app)
+        } else {
+            sql_or(region, "")
+        };
+        let label = [sql_or(producer, ""), sql_or(name, ""), place, sql_or(vintage, "NM")]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        cellar.push(format!("{label} ({}, {n} btl)", compat::sql_str(color)));
+    }
+    let mut gaps = Vec::new();
+    if !rows.is_empty() {
+        for c in ["red", "white", "sparkling"] {
+            if !colors.contains(c) {
+                gaps.push(format!("aucun vin de couleur « {c} »"));
+            }
+        }
+        let empty = shopping::empty_years(&windows, year);
+        if !empty.is_empty() {
+            let years = empty.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+            gaps.push(format!("rien de prêt à boire en {years}"));
+        }
+    }
+    // Favourites (16/20 and up) with at most one bottle left.
+    let mut stmt = conn.prepare(
+        "SELECT COALESCE(NULLIF(w.producer, ''), w.name, w.appellation) || COALESCE(' ' || w.vintage, ''), MAX(t.rating),
+                (SELECT COUNT(*) FROM bottles b WHERE b.wine_id = w.id AND b.status = 'in') AS n
+         FROM tastings t JOIN wines w ON w.id = t.wine_id
+         GROUP BY w.id HAVING MAX(t.rating) >= 16 AND n <= 1",
+    )?;
+    let low = stmt
+        .query_map([], |r| {
+            Ok((r.get::<_, Sql>(0)?, r.get::<_, Sql>(1)?, r.get::<_, i64>(2)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (label, rating, n) in low {
+        let left = if n == 0 {
+            "plus aucune bouteille"
+        } else {
+            "plus qu'une bouteille"
+        };
+        gaps.push(format!(
+            "coup de cœur presque épuisé : {} ({}/20), {left}",
+            compat::sql_str(&label),
+            shopping::score(&sql_f64(&rating).map_or(Value::Null, Value::from))
+        ));
+    }
+    let item_lines = |status: &str| -> Result<Vec<String>, ApiError> {
+        let mut stmt = conn.prepare(
+            "SELECT name, appellation, producers FROM shopping_items WHERE status = ? ORDER BY id DESC LIMIT 60",
+        )?;
+        let v = stmt
+            .query_map([status], |r| {
+                let v = |i: usize| r.get::<_, Sql>(i);
+                Ok([sql_or(&v(0)?, ""), sql_or(&v(1)?, ""), sql_or(&v(2)?, "")]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · "))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v)
+    };
+    Ok(shopping::Context {
+        profile,
+        cellar,
+        gaps,
+        rejected: item_lines("no")?,
+        pending: item_lines("todo")?,
+    })
+}
+
+/// `PUT /api/shopping/items/:id`: `todo`, `bought` (optionally with the wine added) or `no`.
+pub fn update_shopping_item(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let status = match get(body, "status").as_str() {
+        Some(s @ ("todo" | "bought" | "no")) => s,
+        _ => return Err(ApiError::bad("statut invalide")),
+    };
+    // The wine is kept only for a purchase; any other status unlinks it.
+    let wine_id = match (status, get(body, "wine_id")) {
+        (_, Value::Null) => None,
+        ("bought", v) => {
+            let w = py_int(v)?;
+            let exists = conn
+                .query_row("SELECT 1 FROM wines WHERE id = ?", [w], |_| Ok(()))
+                .optional()?;
+            if exists.is_none() {
+                return Err(ApiError::bad("vin introuvable"));
+            }
+            Some(w)
+        }
+        _ => None,
+    };
+    let n = conn.execute(
+        "UPDATE shopping_items SET status = ?, wine_id = ? WHERE id = ?",
+        params![status, wine_id, id],
+    )?;
+    Ok((n > 0).then(ok))
+}
+
+pub fn insert_shopping_item(conn: &Connection, list: i64, sort: i64, it: &shopping::Item) -> Result<(), ApiError> {
+    conn.execute(
+        "INSERT INTO shopping_items(list_id, sort, name, appellation, region, country, color, producers, vintages,
+                                    price, why, kind, drink_from, drink_until)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            list,
+            sort,
+            it.name,
+            it.appellation,
+            it.region,
+            it.country,
+            it.color,
+            it.producers,
+            it.vintages,
+            it.price,
+            it.why,
+            it.kind,
+            it.drink_from,
+            it.drink_until
+        ],
+    )?;
+    Ok(())
+}
+
+/// What a refill needs: the list's request, with `count` = the wines missing to reach `ITEMS`
+/// (proposals « not for me » do not count).
+pub fn shopping_list_ask(conn: &Connection, id: i64) -> Result<Option<shopping::Ask>, ApiError> {
+    let row = conn
+        .query_row(
+            "SELECT mode, distance, novelties,
+                    (SELECT COUNT(*) FROM shopping_items WHERE list_id = l.id AND status != 'no')
+             FROM shopping_lists l WHERE id = ?",
+            [id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<i64>>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((mode, distance, novelties, kept)) = row else {
+        return Ok(None);
+    };
+    let mode = shopping::Mode::parse(&mode).unwrap_or(shopping::Mode::Taste);
+    let kept = usize::try_from(kept).unwrap_or(0);
+    let ask = shopping::Ask {
+        mode,
+        distance: distance.unwrap_or(2),
+        novelties: novelties != 0,
+        count: shopping::ITEMS.saturating_sub(kept),
+    };
+    Ok(Some(ask))
+}
+
+/// Keys (`shopping::key`) of every proposal of a list, rejected ones included.
+pub fn shopping_list_keys(conn: &Connection, list: i64) -> Result<Vec<String>, ApiError> {
+    let mut stmt = conn.prepare("SELECT name, appellation FROM shopping_items WHERE list_id = ?")?;
+    let keys = stmt
+        .query_map([list], |r| {
+            Ok(shopping::key(
+                r.get::<_, Option<String>>(0)?.as_deref(),
+                r.get::<_, Option<String>>(1)?.as_deref(),
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(keys)
+}
+
+/// Adds proposals at the end of an existing list.
+pub fn append_shopping_items(conn: &Connection, list: i64, items: &[shopping::Item]) -> Result<(), ApiError> {
+    let next: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(sort) + 1, 0) FROM shopping_items WHERE list_id = ?",
+        [list],
+        |r| r.get(0),
+    )?;
+    for (i, it) in items.iter().enumerate() {
+        insert_shopping_item(conn, list, next + i as i64, it)?;
+    }
+    Ok(())
+}
+
+pub fn insert_shopping_list(
+    conn: &Connection,
+    ask: &shopping::Ask,
+    profile: &Value,
+    model: &str,
+    items: &[shopping::Item],
+) -> Result<i64, ApiError> {
+    conn.execute(
+        "INSERT INTO shopping_lists(created_at, mode, distance, novelties, profile, model) VALUES (?, ?, ?, ?, ?, ?)",
+        params![
+            now(),
+            ask.mode.as_str(),
+            (ask.mode == shopping::Mode::Discovery).then_some(ask.distance),
+            ask.novelties,
+            profile.to_string(),
+            (!model.is_empty()).then_some(model),
+        ],
+    )?;
+    let list = conn.last_insert_rowid();
+    for (i, it) in items.iter().enumerate() {
+        insert_shopping_item(conn, list, i as i64, it)?;
+    }
+    Ok(list)
 }
 
 #[cfg(test)]

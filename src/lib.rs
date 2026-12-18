@@ -11,3 +11,6 @@ pub mod domain;
 pub mod error;
 pub mod import;
 pub mod photos;
+pub mod shopping;
+pub mod stock;
+pub mod taste;

@@ -12,6 +12,7 @@ use crate::compat::{get, py_int};
 use crate::db::{self, add_bottles, clean_wine, now};
 use crate::domain::Slot;
 use crate::error::ApiError;
+use crate::shopping;
 
 fn at_line(i: usize, e: ApiError) -> ApiError {
     match e {
@@ -59,7 +60,7 @@ fn int(v: &Value) -> Option<i64> {
 }
 
 /// Native export (`/api/state`) added to the existing cellar: zones (reused if same name),
-/// wines, bottles in the cellar (in their slot if it is free) and tastings.
+/// wines, bottles in the cellar (in their slot if it is free), tastings, taste preferences and shopping lists.
 /// Photos missing from the folder are ignored (`photo_exists`).
 pub fn import_native(
     conn: &Connection,
@@ -177,6 +178,66 @@ pub fn import_native(
             ],
         )?;
         tasting_count += 1;
+    }
+    // Taste preferences: taken from the export only if none are set here (never overwritten).
+    if let Some(prefs) = data
+        .get("taste")
+        .and_then(|t| t.get("prefs"))
+        .and_then(Value::as_object)
+    {
+        let empty: bool = conn.query_row("SELECT NOT EXISTS (SELECT 1 FROM taste_prefs)", [], |r| r.get(0))?;
+        if empty {
+            // A malformed block in the file is not worth failing the whole import: it is skipped.
+            let _skipped = crate::db::save_taste_prefs(conn, prefs);
+        }
+    }
+    // Shopping lists, oldest first so they keep their order; bought items stay linked to their wine.
+    let mut lists = list("shopping");
+    lists.reverse();
+    for l in lists.iter().filter_map(Value::as_object) {
+        let Some(mode) = get(l, "mode").as_str().and_then(shopping::Mode::parse) else {
+            continue;
+        };
+        let items: Vec<(shopping::Item, String, Option<i64>)> = get(l, "items")
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(Value::as_object)
+            .filter_map(|o| {
+                let item = shopping::clean_item(o, mode)?;
+                let status = match get(o, "status").as_str() {
+                    Some(s @ ("todo" | "bought" | "no")) => s.to_owned(),
+                    _ => "todo".to_owned(),
+                };
+                let wine = int(get(o, "wine_id")).and_then(|w| wine_map.get(&w).copied());
+                Some((item, status, wine))
+            })
+            .collect();
+        if items.is_empty() {
+            continue;
+        }
+        let created = get(l, "created_at").as_str().map_or_else(now, str::to_owned);
+        conn.execute(
+            "INSERT INTO shopping_lists(created_at, mode, distance, novelties, model) VALUES (?, ?, ?, ?, ?)",
+            params![
+                created,
+                mode.as_str(),
+                int(get(l, "distance")).map(|d| d.clamp(1, 3)),
+                crate::compat::truthy(get(l, "novelties")),
+                get(l, "model").as_str()
+            ],
+        )?;
+        let list_id = conn.last_insert_rowid();
+        for (i, (it, status, wine)) in items.iter().enumerate() {
+            crate::db::insert_shopping_item(conn, list_id, i as i64, it)?;
+            let item_id = conn.last_insert_rowid();
+            let wine = wine.filter(|_| status == "bought");
+            conn.execute(
+                "UPDATE shopping_items SET status = ?, wine_id = ? WHERE id = ?",
+                params![status, wine, item_id],
+            )?;
+        }
     }
     Ok(json!({"wines": wines.len(), "bottles": placed_bottles, "tastings": tasting_count}))
 }

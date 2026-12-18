@@ -778,3 +778,399 @@ async fn import_native_export_roundtrip() {
     let r = dst.send("POST", "/api/import/apogee", Some(json!({"foo": 1}))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn taste_profile_in_state_and_prefs_roundtrip() {
+    let a = app();
+    let s = a.state().await;
+    assert_eq!(s["taste"]["source"], "empty");
+
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "A", "appellation": "Pauillac", "region": "Bordeaux", "price": 40, "quantity": 4}),
+    )
+    .await;
+    for b in 1..=3 {
+        a.ok(
+            "POST",
+            &format!("/api/bottles/{b}/drink"),
+            json!({"rating": 17, "date": "2026-01-02"}),
+        )
+        .await;
+    }
+    let s = a.state().await;
+    assert_eq!(s["taste"]["source"], "journal");
+    assert_eq!(s["taste"]["appellations"], json!(["Pauillac"]));
+    assert_eq!(s["taste"]["favorites"][0]["label"], "A");
+
+    a.ok(
+        "PUT",
+        "/api/taste",
+        json!({"likes": "Syrah, Jura", "avoids": ["Muscadet"], "colors": ["red", "white"], "budget": "60", "style": "adventurous"}),
+    )
+    .await;
+    let p = &a.state().await["taste"]["prefs"];
+    assert_eq!(p["likes"], json!(["Syrah", "Jura"]));
+    assert_eq!(p["avoids"], json!(["Muscadet"]));
+    assert_eq!(p["colors"], json!(["red", "white"]));
+    assert_eq!(p["budget"], 60.0);
+    assert_eq!(p["style"], "adventurous");
+
+    // A missing key clears it.
+    a.ok("PUT", "/api/taste", json!({"budget": 30})).await;
+    let p = &a.state().await["taste"]["prefs"];
+    assert_eq!(p["likes"], json!([]));
+    assert_eq!(p["style"], Value::Null);
+
+    for bad in [
+        json!({"colors": ["blue"]}),
+        json!({"style": "wild"}),
+        json!({"budget": -1}),
+        json!({"likes": 3}),
+    ] {
+        let r = a.send("PUT", "/api/taste", Some(bad)).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
+async fn shopping_list_is_generated_and_kept() {
+    let a = app();
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "Château Batailley", "appellation": "Pauillac", "color": "red", "vintage": 2011, "quantity": 2}),
+    )
+    .await;
+    let s = a.state().await;
+    assert_eq!(s["shopping"], json!([]));
+    assert_eq!(s["ai_web"], false);
+
+    let items: Vec<Value> = (0..8)
+        .map(|i| json!({"appellation": format!("Saint-Julien {i}"), "producers": ["Léoville"], "color": "red", "kind": "safe",
+                        "price": "40–60 €", "why": "Proche de ton Batailley.", "drink_from": 2027, "drink_until": 2040}))
+        .collect();
+    *a.claude.reply.lock().expect("lock") = Ok(format!("Voici : {}", json!({"items": items})));
+    let r = a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    assert_eq!(r["ok"], true);
+    let prompt = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    assert!(prompt.contains("SELON MES GOÛTS"));
+    assert!(prompt.contains("Château Batailley · Pauillac · 2011 (red, 2 btl)"));
+    assert!(prompt.contains("aucun vin de couleur « white »"));
+
+    let lists = a.state().await["shopping"].clone();
+    assert_eq!(lists.as_array().map(Vec::len), Some(1));
+    assert_eq!(lists[0]["mode"], "taste");
+    assert_eq!(lists[0]["novelties"], false);
+    assert_eq!(lists[0]["items"].as_array().map(Vec::len), Some(6));
+    assert_eq!(lists[0]["items"][0]["status"], "todo");
+    assert_eq!(lists[0]["items"][0]["producers"], "Léoville");
+
+    // The next prompt does not propose the same wines again.
+    a.ok("POST", "/api/shopping", json!({"mode": "discovery", "distance": 3}))
+        .await;
+    let prompt = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    assert!(prompt.contains("DÉCOUVERTE") && prompt.contains("totalement"));
+    assert!(prompt.contains("- Saint-Julien 0 · Léoville"));
+    assert_eq!(a.state().await["shopping"][0]["distance"], 3);
+
+    // Bad mode, novelties without web search, unusable answer.
+    let r = a.send("POST", "/api/shopping", Some(json!({"mode": "random"}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = a
+        .send(
+            "POST",
+            "/api/shopping",
+            Some(json!({"mode": "taste", "novelties": true})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    *a.claude.reply.lock().expect("lock") = Ok("{\"items\": []}".into());
+    let r = a.send("POST", "/api/shopping", Some(json!({"mode": "taste"}))).await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(a.state().await["shopping"].as_array().map(Vec::len), Some(2));
+}
+
+#[tokio::test]
+async fn shopping_items_statuses() {
+    let a = app();
+    a.reply(
+        &json!({"items": [{"appellation": "Bandol", "color": "red"}, {"appellation": "Muscadet", "color": "white"}]})
+            .to_string(),
+    );
+    a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    let items = a.state().await["shopping"][0]["items"].clone();
+    let (bandol, muscadet) = (
+        items[0]["id"].as_i64().unwrap_or(0),
+        items[1]["id"].as_i64().unwrap_or(0),
+    );
+
+    // « Not for me »: kept, and the next prompt avoids it.
+    a.ok(
+        "PUT",
+        &format!("/api/shopping/items/{muscadet}"),
+        json!({"status": "no"}),
+    )
+    .await;
+    a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    let prompt = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    let rejected = prompt
+        .split("Écartés")
+        .nth(1)
+        .and_then(|r| r.split("Règles").next())
+        .unwrap_or_default();
+    assert!(rejected.contains("- Muscadet"));
+    assert!(!rejected.contains("Bandol"));
+
+    // Bought: linked to the wine added to the cellar.
+    let w = a
+        .ok("POST", "/api/wines", json!({"appellation": "Bandol", "quantity": 1}))
+        .await;
+    a.ok(
+        "PUT",
+        &format!("/api/shopping/items/{bandol}"),
+        json!({"status": "bought", "wine_id": w["id"]}),
+    )
+    .await;
+    let lists = a.state().await["shopping"].clone();
+    let first = &lists[1]["items"];
+    assert_eq!(first[0]["status"], "bought");
+    assert_eq!(first[0]["wine_id"], w["id"]);
+    assert_eq!(first[1]["status"], "no");
+
+    // Back to « to buy » unlinks the wine; deleting the wine unlinks it too.
+    a.ok(
+        "PUT",
+        &format!("/api/shopping/items/{bandol}"),
+        json!({"status": "todo", "wine_id": w["id"]}),
+    )
+    .await;
+    assert_eq!(a.state().await["shopping"][1]["items"][0]["wine_id"], Value::Null);
+    a.ok(
+        "PUT",
+        &format!("/api/shopping/items/{bandol}"),
+        json!({"status": "bought", "wine_id": w["id"]}),
+    )
+    .await;
+    a.ok("DELETE", &format!("/api/wines/{}", w["id"]), json!({})).await;
+    assert_eq!(a.state().await["shopping"][1]["items"][0]["wine_id"], Value::Null);
+
+    for (path, body, code) in [
+        (
+            format!("/api/shopping/items/{bandol}"),
+            json!({"status": "maybe"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("/api/shopping/items/{bandol}"),
+            json!({"status": "bought", "wine_id": 999}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/api/shopping/items/999".to_string(),
+            json!({"status": "no"}),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        assert_eq!(a.send("PUT", &path, Some(body)).await.status, code);
+    }
+}
+
+#[tokio::test]
+async fn native_import_restores_shopping_lists_and_prefs() {
+    let src = app();
+    src.reply(&json!({"items": [{"appellation": "Bandol", "color": "red"}, {"appellation": "Muscadet"}, {"name": "Cuvée X"}]}).to_string());
+    src.ok("POST", "/api/shopping", json!({"mode": "discovery", "distance": 1}))
+        .await;
+    let items = src.state().await["shopping"][0]["items"].clone();
+    let w = src
+        .ok("POST", "/api/wines", json!({"appellation": "Bandol", "quantity": 1}))
+        .await;
+    src.ok(
+        "PUT",
+        &format!("/api/shopping/items/{}", items[0]["id"]),
+        json!({"status": "bought", "wine_id": w["id"]}),
+    )
+    .await;
+    src.ok(
+        "PUT",
+        &format!("/api/shopping/items/{}", items[1]["id"]),
+        json!({"status": "no"}),
+    )
+    .await;
+    src.ok("PUT", "/api/taste", json!({"likes": "Jura", "budget": 50}))
+        .await;
+    let export = src.state().await;
+
+    let dst = app();
+    // Something already there: the imported wine gets a new id.
+    dst.ok("POST", "/api/wines", json!({"producer": "Local", "quantity": 1}))
+        .await;
+    dst.ok("POST", "/api/import/apogee", export).await;
+    let s = dst.state().await;
+    let l = &s["shopping"][0];
+    assert_eq!(l["mode"], "discovery");
+    assert_eq!(l["distance"], 1);
+    let it = &l["items"];
+    assert_eq!(it.as_array().map(Vec::len), Some(3));
+    assert_eq!(it[0]["status"], "bought");
+    let bandol = s["wines"]
+        .as_array()
+        .and_then(|ws| ws.iter().find(|w| w["appellation"] == "Bandol"))
+        .cloned();
+    assert_eq!(it[0]["wine_id"], bandol.map_or(Value::Null, |b| b["id"].clone()));
+    assert_ne!(it[0]["wine_id"], w["id"]);
+    assert_eq!(it[1]["status"], "no");
+    assert_eq!(it[2]["name"], "Cuvée X");
+    assert_eq!(s["taste"]["prefs"]["likes"], json!(["Jura"]));
+    assert_eq!(s["taste"]["prefs"]["budget"], 50.0);
+}
+
+#[tokio::test]
+async fn stock_rules_count_and_crud() {
+    let a = app();
+    let y = year();
+    let chablis = a
+        .ok(
+            "POST",
+            "/api/wines",
+            json!({"appellation": "Chablis", "color": "white", "quantity": 1, "drink_from": y - 1, "drink_until": y + 4}),
+        )
+        .await;
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"appellation": "Gigondas", "color": "red", "quantity": 3, "drink_from": y + 3, "drink_until": y + 12}),
+    )
+    .await;
+
+    let r1 = a
+        .ok("POST", "/api/stock", json!({"appellation": "chablis", "min_qty": 2}))
+        .await;
+    a.ok(
+        "POST",
+        "/api/stock",
+        json!({"color": "red", "ready_only": true, "min_qty": 2}),
+    )
+    .await;
+    a.ok("POST", "/api/stock", json!({"wine_id": chablis["id"], "min_qty": 1}))
+        .await;
+    // Same wine again: the quantity is updated, no second rule.
+    a.ok("POST", "/api/stock", json!({"wine_id": chablis["id"], "min_qty": 3}))
+        .await;
+
+    let s = a.state().await["stock"].clone();
+    assert_eq!(s.as_array().map(Vec::len), Some(3));
+    assert_eq!((s[0]["have"].clone(), s[0]["min_qty"].clone()), (json!(1), json!(2)));
+    // The Gigondas is not ready yet.
+    assert_eq!(s[1]["have"], 0);
+    assert_eq!((s[2]["have"].clone(), s[2]["min_qty"].clone()), (json!(1), json!(3)));
+
+    a.ok(
+        "PUT",
+        &format!("/api/stock/{}", r1["id"]),
+        json!({"appellation": "Chablis", "min_qty": 1}),
+    )
+    .await;
+    assert_eq!(a.state().await["stock"][0]["min_qty"], 1);
+    a.ok("DELETE", &format!("/api/stock/{}", r1["id"]), json!({})).await;
+    assert_eq!(a.state().await["stock"].as_array().map(Vec::len), Some(2));
+
+    // Deleting the wine deletes its rule.
+    a.ok("DELETE", &format!("/api/wines/{}", chablis["id"]), json!({}))
+        .await;
+    assert_eq!(a.state().await["stock"].as_array().map(Vec::len), Some(1));
+
+    for (m, path, body, code) in [
+        ("POST", "/api/stock", json!({"min_qty": 2}), StatusCode::BAD_REQUEST),
+        (
+            "POST",
+            "/api/stock",
+            json!({"wine_id": 999, "min_qty": 2}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "PUT",
+            "/api/stock/999",
+            json!({"color": "red", "min_qty": 2}),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        assert_eq!(a.send(m, path, Some(body)).await.status, code);
+    }
+}
+
+#[tokio::test]
+async fn shopping_list_refill_replaces_rejected() {
+    let a = app();
+    let six: Vec<Value> = (1..=6).map(|i| json!({"appellation": format!("A{i}")})).collect();
+    a.reply(&json!({"items": six}).to_string());
+    a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    let list = a.state().await["shopping"][0].clone();
+    // Complete list: nothing to replace.
+    let r = a
+        .send("POST", &format!("/api/shopping/{}/refill", list["id"]), Some(json!({})))
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+
+    for it in &list["items"].as_array().cloned().unwrap_or_default()[..2] {
+        a.ok(
+            "PUT",
+            &format!("/api/shopping/items/{}", it["id"]),
+            json!({"status": "no"}),
+        )
+        .await;
+    }
+    // The model proposes a rejected wine again and more than asked: two new ones are kept.
+    a.reply(
+        &json!({"items": [{"appellation": "a1"}, {"appellation": "B1"}, {"appellation": "B1 "}, {"appellation": "B2"}, {"appellation": "B3"}]})
+            .to_string(),
+    );
+    let r = a
+        .ok("POST", &format!("/api/shopping/{}/refill", list["id"]), json!({}))
+        .await;
+    assert_eq!(r["added"], 2);
+    let last = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    assert!(last.contains("Propose-moi 2 vins"));
+    let s = a.state().await;
+    assert_eq!(s["shopping"].as_array().map(Vec::len), Some(1));
+    let items = s["shopping"][0]["items"].as_array().cloned().unwrap_or_default();
+    assert_eq!(items.len(), 8);
+    assert_eq!(items[0]["status"], "no");
+    assert_eq!(
+        (items[6]["appellation"].clone(), items[7]["appellation"].clone()),
+        (json!("B1"), json!("B2"))
+    );
+
+    let r = a.send("POST", "/api/shopping/999/refill", Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
