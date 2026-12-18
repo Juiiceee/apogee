@@ -30,7 +30,7 @@
   <a href="#faq">FAQ</a>
 </p>
 
-Apogee maps your racks and wine fridges slot by slot, tracks each wine's drinking window, and shows at a glance what is ready, at its peak, or about to fade. An optional AI reads a photo of the label to fill in the form, and suggests a bottle from *your* cellar for tonight's dish.
+Apogee maps your racks and wine fridges slot by slot, tracks each wine's drinking window, and shows at a glance what is ready, at its peak, or about to fade. An optional AI reads a photo of the label to fill in the form, suggests a bottle from *your* cellar for tonight's dish, and draws up a shopping list from what you like.
 
 One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data stays on your machine.
 
@@ -53,11 +53,14 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 
 ## Features
 
-- **Cellar map**: racks (grid) or wine fridges (shelves), slots named A1, A2…; tap to move or swap bottles, or place them automatically.
+- **Cellar map**: racks (grid) or wine fridges (shelves), slots named A1, A2…; tap to move or swap bottles, or place them automatically. Racks are set up in a side panel with a live preview.
 - **Drinking windows**: entered by hand, estimated by the AI, or guessed from built-in rules (region × colour × vintage). Every bottle is tagged *wait*, *ready*, *peak*, *drink soon* or *past*.
-- **Tasting journal**: rating, dish, occasion and notes each time you open a bottle.
+- **Tasting journal**: rating, dish, occasion and notes each time you open a bottle. *What you like* sums up your ratings, and you can add your own preferences (likes, dislikes, budget).
+- **Sommelier** (with the AI): a list of six wines to buy, matching your taste or for discovery, built from your cellar and your journal. Mark each one *Bought* or *Not for me*, replace the rejected ones, and share the list. With the Anthropic API or Claude Code it can also look up new releases on the web.
+- **Minimum stock**: keep at least N bottles of a wine or a style (say, two Champagnes ready to drink); the home page lists what to restock.
+- **Share a wine**: share or copy a wine's details as text, or tap the producer, appellation or grapes to copy them.
 - **Optional AI**: label scan (take a photo on your phone, or paste or drop an image on desktop) and food pairing, with Anthropic, Ollama or any OpenAI-compatible API. Without it, everything else works.
-- **Household accounts**: one shared cellar, several users. Or plug it behind your existing auth proxy.
+- **Household accounts**: one shared cellar, several users, each with an optional photo. Or plug it behind your existing auth proxy.
 - **Import**: CellarTracker and Vivino CSV exports, any spreadsheet saved as CSV (you map the columns), or an Apogee JSON export.
 - **Daily backups** of the database and photos, 7 days kept.
 - **Mobile first**: installable on your phone's home screen; full desktop layout too.
@@ -108,7 +111,7 @@ If something is wrong, Apogee still starts, without AI, and **Settings** shows w
 
 On Linux, Ollama listens only on `127.0.0.1` by default: start it with `OLLAMA_HOST=0.0.0.0` so the container can reach it.
 
-The label photo and the list of your wines are sent to the provider only when you press *Read the label* or *Pair*. The label scan needs a model that accepts images.
+Data is sent to the provider only when you press a button: the label photo for *Read the label*; the dish and your wine list for *Pair*; for the *Sommelier*, your wine list, a taste summary (favourite regions and grapes, your three best-rated wines, your preferences and usual prices) and its earlier suggestions. Your tasting notes are never sent. The label scan needs a model that accepts images.
 
 ## Using Claude Code instead of an API key
 
@@ -190,7 +193,7 @@ See [`docs/REVERSE_PROXY.md`](docs/REVERSE_PROXY.md) for Caddy, Traefik and ngin
 
 ## Security and privacy
 
-- **Nothing leaves your machine** unless you enable the AI: no analytics, no third-party fonts or scripts. With the AI on, only the label photo or the dish and your wine list are sent, and only when you press the button.
+- **Nothing leaves your machine** unless you enable the AI: no analytics, no third-party fonts or scripts. With the AI on, data is sent only when you press a button (see [Enabling the AI](#enabling-the-ai-optional) for what each one sends).
 - **Passwords** are hashed with Argon2id. Five wrong attempts lock the user name for a minute.
 - **Sessions** use an HttpOnly, SameSite cookie (Secure when `APOGEE_BASE_URL` is HTTPS). The database stores only a SHA-256 hash of each session token, so a copy of the database cannot be used to sign in.
 - **Your API key** stays in your environment. It is never written to the database, the logs or the backups.
@@ -220,10 +223,10 @@ Found a security issue? Please open a [private security advisory](https://github
 ## FAQ
 
 **Do I need an AI provider?**
-No. Without one, the scan and pairing buttons are hidden, and drinking windows come from your input or the built-in rules.
+No. Without one, the scan, pairing and sommelier are hidden, and drinking windows come from your input or the built-in rules.
 
 **Where is my data, and who sees it?**
-In the `/data` volume on your machine: a SQLite database and the label photos. Nothing leaves it, except the label photo and your wine list sent to the AI provider you configured, at the moment you use an AI feature.
+In the `/data` volume on your machine: a SQLite database and the photos. Nothing leaves it, except what an AI feature sends to the provider you configured, at the moment you use it (see [Enabling the AI](#enabling-the-ai-optional)).
 
 **Can I use my Claude subscription instead of an API key?**
 Yes, with the [apogee-claude](https://github.com/Juiiceee/apogee-claude) image (see [Using Claude Code](#using-claude-code-instead-of-an-api-key)). You sign in yourself, inside the container; Apogee never asks for, stores or handles Claude credentials. With the bare binary, the `claude_cli` provider in `docs/CONFIG.md` uses the Claude Code already installed on the machine. Ollama is the free alternative.
