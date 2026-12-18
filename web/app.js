@@ -181,7 +181,8 @@ function gardeSVG(w) {
 const routes = {
   "": renderHome, cave: renderCave, vins: renderList, vin: renderWine, carnet: renderJournal, reglages: renderSettings,
 };
-async function route() {
+// `quiet`: redraw the same page in place (no entrance fade, which would flash the page blank).
+async function route(quiet = false) {
   hidePeek();
   const [name, arg] = location.hash.replace(/^#\/?/, "").split("/");
   const fn = routes[name] || renderHome;
@@ -189,7 +190,7 @@ async function route() {
   $$(".tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (name || "home") || (name === "vin" && a.dataset.tab === "vins")));
   if (name !== "cave") ui.moving = null;
   $("#view").innerHTML = fn(arg);
-  $("#view").style.animation = "none"; void $("#view").offsetHeight; $("#view").style.animation = "";
+  if (!quiet) { $("#view").style.animation = "none"; void $("#view").offsetHeight; $("#view").style.animation = ""; }
   bindView(name, arg);
 }
 window.addEventListener("hashchange", () => { closeSheet(); route(); window.scrollTo(0, 0); });
@@ -1119,6 +1120,8 @@ async function onSlot(el) {
 // Changes stay drafts until « Enregistrer »: the panel and the plan behind it show them live.
 const ZONE_MAX = 30;
 let ZDRAFT = {};
+// The plan behind shows unsaved drafts: it must be redrawn when the panel closes.
+let ZPREVIEWED = false;
 const zoneNow = (z) => ({ ...z, ...ZDRAFT[z.id] });
 const zoneDirty = (z) => ["name", "kind", "rows", "cols"].some((k) => zoneNow(z)[k] !== z[k]);
 const zoneLost = (z) => { const n = zoneNow(z); return S.bottles.filter((b) => b.zone_id === z.id && (b.row >= n.rows || b.col >= n.cols)).length; };
@@ -1169,19 +1172,29 @@ function caveSetupHTML() {
 // The plan behind the panel, with the drafts applied.
 function previewZone(z) {
   const sec = $(`#view .zone[data-zone-id="${z.id}"]`);
+  ZPREVIEWED = true;
   if (sec) sec.outerHTML = zoneHTML(zoneNow(z), S.bottles.filter((b) => b.zone_id));
 }
 function renderBehind() {
   if (!location.hash.startsWith("#/cave")) return;
-  route();
+  route(true);
+  ZPREVIEWED = false;
   S.zones.forEach((z) => ZDRAFT[z.id] && previewZone(z));
 }
 
 function openCaveSetup() {
   ZDRAFT = {};
+  ZPREVIEWED = false;
   openSheet(caveSetupHTML(), bindCaveSetup);
   document.body.classList.add("side-open");
-  SHEET_ONCLOSE = () => { ZDRAFT = {}; document.body.classList.remove("side-open"); if (location.hash.startsWith("#/cave")) { route(); $("#caveSetup")?.focus({ preventScroll: true }); } };
+  SHEET_ONCLOSE = () => {
+    ZDRAFT = {};
+    document.body.classList.remove("side-open");
+    if (!ZPREVIEWED || !location.hash.startsWith("#/cave")) return;
+    ZPREVIEWED = false;
+    route(true);
+    $("#caveSetup")?.focus({ preventScroll: true });
+  };
 }
 function refreshCaveSetup() { $("#sheetBody").innerHTML = caveSetupHTML(); bindCaveSetup($("#sheetBody")); }
 function bindCaveSetup(el) {
