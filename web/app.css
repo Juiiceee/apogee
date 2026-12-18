@@ -77,6 +77,13 @@ h2.section { font: 500 24px/1.2 var(--serif); margin: 30px 0 12px; display: flex
 h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 .sub { color: var(--muted); font-size: 14px; }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.top h1.title { white-space: nowrap; }
+/* On phones, the second header button keeps only its icon so the title stays on one line. */
+@media (max-width: 559px) {
+  .btn.compact { width: 36px; padding: 0; justify-content: center; }
+  .btn.compact svg { flex: none; }
+  .btn.compact .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .icon-btn { width: 44px; height: 44px; border-radius: var(--r); display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); }
 .icon-btn svg { width: 20px; height: 20px; stroke: var(--ink-2); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 

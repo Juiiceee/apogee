@@ -40,7 +40,7 @@ const EN = {
 
   // List
   "Tous": "All", "Prêts": "Ready", "Domaine, appellation, cépage, millésime…": "Producer, appellation, grape, vintage…",
-  "Inclure les bus": "Include finished", "Par urgence": "By urgency", "Par millésime": "By vintage", "Ajout récent": "Recently added",
+  "Inclure les vins terminés": "Include finished", "Par urgence": "By urgency", "Par millésime": "By vintage", "Ajout récent": "Recently added",
   // Taste profile
   "Ce que tu aimes": "What you like", "Ajuster": "Adjust", 
   "Pas encore de profil. Note tes prochaines bouteilles, ou réponds à trois questions pour commencer.": "No profile yet. Rate your next bottles, or answer three questions to get started.",
