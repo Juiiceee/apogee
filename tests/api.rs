@@ -778,3 +778,58 @@ async fn import_native_export_roundtrip() {
     let r = dst.send("POST", "/api/import/apogee", Some(json!({"foo": 1}))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn taste_profile_in_state_and_prefs_roundtrip() {
+    let a = app();
+    let s = a.state().await;
+    assert_eq!(s["taste"]["source"], "empty");
+
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "A", "appellation": "Pauillac", "region": "Bordeaux", "price": 40, "quantity": 4}),
+    )
+    .await;
+    for b in 1..=3 {
+        a.ok(
+            "POST",
+            &format!("/api/bottles/{b}/drink"),
+            json!({"rating": 17, "date": "2026-01-02"}),
+        )
+        .await;
+    }
+    let s = a.state().await;
+    assert_eq!(s["taste"]["source"], "journal");
+    assert_eq!(s["taste"]["appellations"], json!(["Pauillac"]));
+    assert_eq!(s["taste"]["favorites"][0]["label"], "A");
+
+    a.ok(
+        "PUT",
+        "/api/taste",
+        json!({"likes": "Syrah, Jura", "avoids": ["Muscadet"], "colors": ["red", "white"], "budget": "60", "style": "adventurous"}),
+    )
+    .await;
+    let p = &a.state().await["taste"]["prefs"];
+    assert_eq!(p["likes"], json!(["Syrah", "Jura"]));
+    assert_eq!(p["avoids"], json!(["Muscadet"]));
+    assert_eq!(p["colors"], json!(["red", "white"]));
+    assert_eq!(p["budget"], 60.0);
+    assert_eq!(p["style"], "adventurous");
+
+    // A missing key clears it.
+    a.ok("PUT", "/api/taste", json!({"budget": 30})).await;
+    let p = &a.state().await["taste"]["prefs"];
+    assert_eq!(p["likes"], json!([]));
+    assert_eq!(p["style"], Value::Null);
+
+    for bad in [
+        json!({"colors": ["blue"]}),
+        json!({"style": "wild"}),
+        json!({"budget": -1}),
+        json!({"likes": 3}),
+    ] {
+        let r = a.send("PUT", "/api/taste", Some(bad)).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
+}

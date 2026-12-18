@@ -59,7 +59,7 @@ fn int(v: &Value) -> Option<i64> {
 }
 
 /// Native export (`/api/state`) added to the existing cellar: zones (reused if same name),
-/// wines, bottles in the cellar (in their slot if it is free) and tastings.
+/// wines, bottles in the cellar (in their slot if it is free), tastings and taste preferences.
 /// Photos missing from the folder are ignored (`photo_exists`).
 pub fn import_native(
     conn: &Connection,
@@ -177,6 +177,18 @@ pub fn import_native(
             ],
         )?;
         tasting_count += 1;
+    }
+    // Taste preferences: taken from the export only if none are set here (never overwritten).
+    if let Some(prefs) = data
+        .get("taste")
+        .and_then(|t| t.get("prefs"))
+        .and_then(Value::as_object)
+    {
+        let empty: bool = conn.query_row("SELECT NOT EXISTS (SELECT 1 FROM taste_prefs)", [], |r| r.get(0))?;
+        if empty {
+            // A malformed block in the file is not worth failing the whole import: it is skipped.
+            let _skipped = crate::db::save_taste_prefs(conn, prefs);
+        }
     }
     Ok(json!({"wines": wines.len(), "bottles": placed_bottles, "tastings": tasting_count}))
 }
