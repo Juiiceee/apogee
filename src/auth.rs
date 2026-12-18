@@ -46,11 +46,13 @@ pub struct User {
     pub id: Option<i64>,
     pub username: String,
     pub is_admin: bool,
+    /// Account photo (file name in `photos/`), local mode only.
+    pub avatar: Option<String>,
 }
 
 impl User {
     pub fn json(&self) -> Value {
-        json!({"id": self.id, "username": self.username, "is_admin": self.is_admin})
+        json!({"id": self.id, "username": self.username, "is_admin": self.is_admin, "avatar": self.avatar})
     }
 }
 
@@ -202,6 +204,7 @@ fn user_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
         id: Some(r.get(0)?),
         username: r.get(1)?,
         is_admin: r.get(2)?,
+        avatar: r.get(3)?,
     })
 }
 
@@ -226,15 +229,16 @@ pub fn create_user(c: &Connection, username: &str, password_hash: &str, is_admin
         id: Some(c.last_insert_rowid()),
         username: username.to_owned(),
         is_admin,
+        avatar: None,
     })
 }
 
 /// User and their password hash.
 pub fn find_for_login(c: &Connection, username: &str) -> Result<Option<(User, String)>, ApiError> {
     Ok(c.query_row(
-        "SELECT id, username, is_admin, password_hash FROM users WHERE username = ?1 COLLATE NOCASE",
+        "SELECT id, username, is_admin, avatar, password_hash FROM users WHERE username = ?1 COLLATE NOCASE",
         [username],
-        |r| Ok((user_row(r)?, r.get(3)?)),
+        |r| Ok((user_row(r)?, r.get(4)?)),
     )
     .optional()?)
 }
@@ -254,8 +258,14 @@ pub fn set_password(c: &Connection, id: i64, password_hash: &str) -> Result<(), 
     Ok(())
 }
 
+/// Sets or clears (`None`) a user's account photo.
+pub fn set_avatar(c: &Connection, id: i64, avatar: Option<&str>) -> Result<(), ApiError> {
+    c.execute("UPDATE users SET avatar = ?1 WHERE id = ?2", params![avatar, id])?;
+    Ok(())
+}
+
 pub fn list_users(c: &Connection) -> Result<Value, ApiError> {
-    let mut stmt = c.prepare("SELECT id, username, is_admin FROM users ORDER BY id")?;
+    let mut stmt = c.prepare("SELECT id, username, is_admin, avatar FROM users ORDER BY id")?;
     let users = stmt
         .query_map([], user_row)?
         .map(|u| u.map(|u| u.json()))
@@ -280,7 +290,7 @@ pub fn create_session(c: &Connection, user_id: i64, token: &str) -> Result<(), A
 pub fn session_user(c: &Connection, token: &str) -> Result<Option<User>, ApiError> {
     c.execute("DELETE FROM sessions WHERE expires_at <= datetime('now')", [])?;
     Ok(c.query_row(
-        "SELECT u.id, u.username, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
+        "SELECT u.id, u.username, u.is_admin, u.avatar FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ?1",
         [token_hash(token)],
         user_row,

@@ -219,7 +219,7 @@ function renderHome() {
 
   return `
   <div class="top"><div><div class="eyebrow">${hello}</div><h1 class="title">${t("Ma cave")}</h1></div>
-    <a class="icon-btn home-settings" href="#/reglages" aria-label="${t("Réglages")}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
+    <a class="icon-btn home-settings${AUTH.user?.username ? " has-avatar" : ""}" href="#/reglages" aria-label="${t("Réglages")}">${AUTH.user?.username ? avatarHTML(AUTH.user) : `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`}</a></div>
 
   ${total === 0 ? "" : `<div class="stats">
     <div class="stat"><b>${total}</b><span>${pl(total, "bouteille", "bouteilles")}</span></div>
@@ -751,6 +751,32 @@ function renderSettings() {
   <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden></div>`;
 }
 
+// Account photo, or the initial on the wine colour.
+function avatarHTML(u, cls = "") {
+  return u.avatar
+    ? `<img class="avatar ${cls}" src="/photos/${esc(u.avatar)}" alt="" aria-hidden="true">`
+    : `<span class="avatar ${cls}" aria-hidden="true">${esc((u.username || "?").slice(0, 1).toUpperCase())}</span>`;
+}
+
+// Square JPEG cut from the centre of the picture (account photo).
+function squareJpeg(file, size) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const c = document.createElement("canvas");
+      c.width = c.height = Math.min(size, side);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL("image/jpeg", 0.88));
+    };
+    img.onerror = () => reject(new Error(t("Image illisible")));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
 // Sidebar entry at the bottom: who is signed in, and the way to the settings from every page.
 function renderUserTab() {
   const el = $("#tabUser");
@@ -758,7 +784,7 @@ function renderUserTab() {
   const name = AUTH.user?.username;
   el.setAttribute("aria-label", t("Réglages"));
   el.innerHTML = name
-    ? `<span class="avatar" aria-hidden="true">${esc(name.slice(0, 1).toUpperCase())}</span><span class="who"><b>${esc(name)}</b><small>${t("Réglages")}</small></span>`
+    ? `${avatarHTML(AUTH.user)}<span class="who"><b>${esc(name)}</b><small>${t("Réglages")}</small></span>`
     : `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>${t("Réglages")}</span>`;
 }
 
@@ -790,7 +816,11 @@ function showAuth() {
 function renderAccount() {
   if (AUTH.mode !== "local" || !AUTH.user) return "";
   return `<h2 class="section">${t("Compte")}</h2>
-  <div class="card form" id="account"><p class="sub" style="margin:0">${t("Connecté en tant que")} <b>${esc(AUTH.user.username)}</b>${AUTH.user.is_admin ? " " + t("(administrateur)") : ""}.</p>
+  <div class="card form" id="account"><div class="account-head">${avatarHTML(AUTH.user, "big")}
+      <div><b>${esc(AUTH.user.username)}</b><small>${t(AUTH.user.is_admin ? "Administrateur" : "Membre du foyer")}</small>
+        <div class="account-photo"><button type="button" class="btn small" data-avatar>${t(AUTH.user.avatar ? "Changer la photo" : "Ajouter une photo")}</button>
+          ${AUTH.user.avatar ? `<button type="button" class="btn small ghost" data-noavatar>${t("Retirer")}</button>` : ""}</div></div>
+      <input type="file" id="avatarFile" accept="image/*" hidden></div>
     <div class="grid2"><label class="f">${t("Mot de passe actuel")}<input type="password" name="current" autocomplete="current-password"></label>
       <label class="f">${t("Nouveau mot de passe")}<input type="password" name="new" autocomplete="new-password" minlength="8"></label></div>
     <div class="grid2"><button class="btn" data-pw>${t("Changer le mot de passe")}</button><button class="btn danger" data-logout>${t("Se déconnecter")}</button></div></div>
@@ -804,6 +834,21 @@ function renderAccount() {
 async function bindAccount() {
   const acc = $("#account");
   if (!acc) return;
+  const setAvatar = async (photo) => {
+    AUTH.user = await api("/api/auth/avatar", "PUT", { photo });
+    route();
+  };
+  $("[data-avatar]", acc).onclick = () => { const i = $("#avatarFile"); i.value = ""; i.click(); };
+  $("#avatarFile").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const { photo } = await api("/api/photo", "POST", { data: await squareJpeg(file, 320) });
+      await setAvatar(photo);
+      toast(t("Photo enregistrée"));
+    } catch (err) { toast(err.message, true); }
+  };
+  $("[data-noavatar]", acc)?.addEventListener("click", () => setAvatar(null).catch((err) => toast(err.message, true)));
   $("[data-logout]", acc).onclick = async () => { await api("/api/auth/logout", "POST").catch(() => {}); AUTH.user = null; showAuth(); };
   $("[data-pw]", acc).onclick = async () => {
     try {

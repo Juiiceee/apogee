@@ -636,6 +636,7 @@ async fn current_user(st: &Shared, headers: &HeaderMap) -> Result<Option<User>, 
             id: None,
             username: String::new(),
             is_admin: false,
+            avatar: None,
         })),
         AuthMode::Proxy { header } => Ok(headers
             .get(header.as_str())
@@ -646,6 +647,7 @@ async fn current_user(st: &Shared, headers: &HeaderMap) -> Result<Option<User>, 
                 id: None,
                 username: name.to_owned(),
                 is_admin: false,
+                avatar: None,
             })),
         AuthMode::Local => match session_token(headers) {
             Some(token) => with_tx(st, move |c| auth::session_user(c, &token)).await,
@@ -799,6 +801,27 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
             })
             .await?;
             ok(json!({"ok": true}))
+        }
+        ("PUT", "/api/auth/avatar") if local => {
+            let mut user = me.ok_or(ApiError::Unauthorized)?;
+            let user_id = user.id.ok_or(ApiError::Unauthorized)?;
+            // A photo already uploaded through POST /api/photo, or null to remove it.
+            let avatar = match get(&body, "photo") {
+                Value::Null => None,
+                Value::String(name) => {
+                    let path =
+                        photos::photo_path(&st.photos_dir(), name).ok_or_else(|| ApiError::bad("photo inconnue"))?;
+                    if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
+                        return Err(ApiError::bad("photo inconnue"));
+                    }
+                    Some(name.clone())
+                }
+                _ => return Err(ApiError::bad("photo inconnue")),
+            };
+            let name = avatar.clone();
+            with_tx(st, move |c| auth::set_avatar(c, user_id, name.as_deref())).await?;
+            user.avatar = avatar;
+            ok(user.json())
         }
         (m, p) if local && (p == "/api/users" || p.starts_with("/api/users/")) => {
             let admin = me.ok_or(ApiError::Unauthorized)?;

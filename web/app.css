@@ -85,6 +85,8 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
   .btn.compact .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 .icon-btn { width: 44px; height: 44px; border-radius: var(--r); display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); }
+.icon-btn.has-avatar { border-radius: 50%; background: none; border: 0; }
+.icon-btn.has-avatar .avatar { width: 44px; height: 44px; font-size: 21px; }
 .icon-btn svg { width: 20px; height: 20px; stroke: var(--ink-2); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- Stat tiles ---------- */
@@ -235,7 +237,13 @@ h2.section small { font: 500 13px var(--sans); color: var(--muted); }
 
 /* Sidebar: the signed-in user, which leads to the settings. Phones reach them from the home page. */
 .tab-user { display: none !important; }
-.avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--wine); color: #fff4ef; font: 500 17px var(--serif); }
+.avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--wine); color: #fff4ef; font: 500 17px var(--serif); object-fit: cover; }
+.avatar.big { width: 72px; height: 72px; font-size: 34px; }
+.account-head { display: flex; gap: 16px; align-items: center; }
+.account-head > div { display: grid; gap: 2px; min-width: 0; }
+.account-head b { font: 500 22px var(--serif); }
+.account-head small { font-size: 13px; color: var(--muted); }
+.account-photo { display: flex; gap: 8px; margin-top: 8px; }
 .tab-user .who { display: grid; line-height: 1.25; min-width: 0; }
 .tab-user .who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-user .who small { font-size: 12px; color: var(--muted); font-weight: 500; }
@@ -472,8 +480,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
   .tab-add svg { width: 20px; height: 20px; }
   .tab-add span { display: inline; }
   .tabbar .brand { order: -2; }
-  .tabbar .tab-user { display: flex !important; margin-top: auto; padding: 10px 11px; border-top: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); padding-top: 14px; }
-  .tabbar .tab-user.on { border-radius: var(--r); }
+  .tabbar .tab-user { display: flex !important; margin: auto -16px -26px; padding: 16px 27px 18px; border-top: 1px solid var(--line); border-radius: 0; }
+  .tabbar .tab-user.on { background: var(--card); }
   .home-settings { display: none; }
   /* The cellar setup panel sits beside the plan instead of over it, so changes show live. */
   .view { transition: margin .32s cubic-bezier(.2,.9,.25,1), width .32s cubic-bezier(.2,.9,.25,1); }
