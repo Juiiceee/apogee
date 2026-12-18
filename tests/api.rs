@@ -1049,6 +1049,80 @@ async fn native_import_restores_shopping_lists_and_prefs() {
 }
 
 #[tokio::test]
+async fn stock_rules_count_and_crud() {
+    let a = app();
+    let y = year();
+    let chablis = a
+        .ok(
+            "POST",
+            "/api/wines",
+            json!({"appellation": "Chablis", "color": "white", "quantity": 1, "drink_from": y - 1, "drink_until": y + 4}),
+        )
+        .await;
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"appellation": "Gigondas", "color": "red", "quantity": 3, "drink_from": y + 3, "drink_until": y + 12}),
+    )
+    .await;
+
+    let r1 = a
+        .ok("POST", "/api/stock", json!({"appellation": "chablis", "min_qty": 2}))
+        .await;
+    a.ok(
+        "POST",
+        "/api/stock",
+        json!({"color": "red", "ready_only": true, "min_qty": 2}),
+    )
+    .await;
+    a.ok("POST", "/api/stock", json!({"wine_id": chablis["id"], "min_qty": 1}))
+        .await;
+    // Same wine again: the quantity is updated, no second rule.
+    a.ok("POST", "/api/stock", json!({"wine_id": chablis["id"], "min_qty": 3}))
+        .await;
+
+    let s = a.state().await["stock"].clone();
+    assert_eq!(s.as_array().map(Vec::len), Some(3));
+    assert_eq!((s[0]["have"].clone(), s[0]["min_qty"].clone()), (json!(1), json!(2)));
+    // The Gigondas is not ready yet.
+    assert_eq!(s[1]["have"], 0);
+    assert_eq!((s[2]["have"].clone(), s[2]["min_qty"].clone()), (json!(1), json!(3)));
+
+    a.ok(
+        "PUT",
+        &format!("/api/stock/{}", r1["id"]),
+        json!({"appellation": "Chablis", "min_qty": 1}),
+    )
+    .await;
+    assert_eq!(a.state().await["stock"][0]["min_qty"], 1);
+    a.ok("DELETE", &format!("/api/stock/{}", r1["id"]), json!({})).await;
+    assert_eq!(a.state().await["stock"].as_array().map(Vec::len), Some(2));
+
+    // Deleting the wine deletes its rule.
+    a.ok("DELETE", &format!("/api/wines/{}", chablis["id"]), json!({}))
+        .await;
+    assert_eq!(a.state().await["stock"].as_array().map(Vec::len), Some(1));
+
+    for (m, path, body, code) in [
+        ("POST", "/api/stock", json!({"min_qty": 2}), StatusCode::BAD_REQUEST),
+        (
+            "POST",
+            "/api/stock",
+            json!({"wine_id": 999, "min_qty": 2}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "PUT",
+            "/api/stock/999",
+            json!({"color": "red", "min_qty": 2}),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        assert_eq!(a.send(m, path, Some(body)).await.status, code);
+    }
+}
+
+#[tokio::test]
 async fn shopping_list_refill_replaces_rejected() {
     let a = app();
     let six: Vec<Value> = (1..=6).map(|i| json!({"appellation": format!("A{i}")})).collect();

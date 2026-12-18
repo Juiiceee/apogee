@@ -403,6 +403,15 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
             Ok(match (method.as_str(), seg.as_slice()) {
                 ("POST", ["wines"]) => Some(db::insert_wine(c, &body)?),
                 ("PUT", ["taste"]) => Some(db::save_taste_prefs(c, &body)?),
+                ("POST", ["stock"]) => Some(db::insert_stock_rule(c, &body)?),
+                ("PUT", ["stock", i]) => match id(i) {
+                    Some(i) => db::update_stock_rule(c, i, &body)?,
+                    None => None,
+                },
+                ("DELETE", ["stock", i]) => match id(i) {
+                    Some(i) => Some(db::delete_stock_rule(c, i)?),
+                    None => None,
+                },
                 ("PUT", ["shopping", "items", i]) => match id(i) {
                     Some(i) => db::update_shopping_item(c, i, &body)?,
                     None => None,
