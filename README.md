@@ -43,7 +43,7 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 
 ![Adding a wine, the wine list and the tasting journal on a phone](docs/screenshots/phone-2.png)
 
-![The home page on a computer: figures, tonight's pairing and what to drink first](docs/screenshots/desktop-home.png)
+![The home page on a computer: how many bottles are ready to drink, year after year, and tonight's pairing](docs/screenshots/desktop-home.png)
 
 ![The cellar map on a computer: hovering a bottle shows what it is](docs/screenshots/desktop-cave.png)
 
