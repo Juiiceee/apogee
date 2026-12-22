@@ -222,7 +222,8 @@ function apexData(wines) {
 function apexHTML(wines, total, stats) {
   const d = apexData(wines), n = readyIn(wines, S.year);
   const head = `<div><div class="apex-n"><b id="apexN">${n}</b><span>/ ${total}</span></div>
-    <p class="apex-when"><span id="apexWord"></span> <b id="apexY">${S.year}</b></p><p class="apex-who" id="apexWho"></p></div>`;
+    <p class="apex-when"><span id="apexWord"></span> <b id="apexY">${S.year}</b></p><p class="apex-who" id="apexWho"></p>
+    <button type="button" class="link" id="apexSee">${t("Voir ces vins")}</button></div>`;
   if (!d) return `<section class="apex">${head}${stats}</section>`;
   const span = d.end - S.year, step = span > 12 ? 5 : span > 7 ? 2 : 1;
   const ticks = Array.from({ length: span + 1 }, (_, i) => S.year + i)
@@ -235,6 +236,22 @@ function apexHTML(wines, total, stats) {
       <i class="apex-cur"></i>
       <input type="range" id="apexRange" min="${S.year}" max="${d.end}" value="${S.year}" aria-label="${t("Année")}"></div>
     <div class="apex-x" aria-hidden="true">${ticks.map((y) => `<span style="--x:${((y - S.year) / span) * 100}%">${y}</span>`).join("")}</div></div>${stats}</section>`;
+}
+// One line per wine: colour dot, producer and details, then status and deadline.
+const wineLine = (w, status, when) => `<a class="wrow" href="#/vin/${w.id}"><i class="dot" style="--wc:${wc(w)}"></i>
+    <span class="wmain"><b>${esc(wineTitle(w))}</b><small>${esc(wineSub(w))} · ${w.in_cellar} ${pl(w.in_cellar, "bouteille", "bouteilles")}</small></span>
+    <span class="wside">${status}<small>${when}</small></span></a>`;
+
+// The wines behind a year of the curve: those ready that year, then those whose window closes before it.
+function openYear(year) {
+  const wines = S.wines.filter((w) => w.in_cellar > 0).sort((a, b) => (a.drink_until || 9999) - (b.drink_until || 9999));
+  const ready = wines.filter((w) => isReady(w, year)), before = wines.filter((w) => maturity(w, year) === "past");
+  const n = readyIn(wines, year), nb = before.reduce((s, w) => s + w.in_cellar, 0);
+  const list = (ws, y) => `<div class="wlist">${ws.map((w) => wineLine(w, `<span class="badge m-${maturity(w, y)}">${MATURITY[maturity(w, y)].label}</span>`, t("jusqu'à {y}", { y: w.drink_until }))).join("")}</div>`;
+  openSheet(`<div class="eyebrow">${t("Ma cave")}</div><h2>${n} ${pl(n, "prête à boire en", "prêtes à boire en")} ${year}</h2>
+    ${ready.length ? list(ready, year) : `<p class="sub">${t("Aucune bouteille prête cette année-là.")}</p>`}
+    ${before.length ? `<h2 class="section">${t("À boire avant {y}", { y: year })} <small>${nb} ${pl(nb, "bouteille", "bouteilles")}</small></h2>
+      <p class="sub">${t("Leur fenêtre de garde se ferme avant.")}</p>${list(before, S.year)}` : ""}`);
 }
 function bindApex() {
   if (!$("#apexN")) return;
@@ -251,15 +268,24 @@ function bindApex() {
     range.setAttribute("aria-valuetext", `${year} : ${n} ${pl(n, "bouteille", "bouteilles")}`);
   };
   show(S.year);
+  $("#apexSee").onclick = () => openYear(Number($("#apexY").textContent));
   if (!range) return;
   range.oninput = () => show(Number(range.value));
+  // A click or a tap opens the year; dragging along the curve only moves it.
+  let x0 = 0;
+  range.onpointerdown = (e) => { x0 = e.clientX; };
+  const tap = (e) => { if (Math.abs(e.clientX - x0) < 8) openYear(Number(range.value)); };
+  range.onclick = (e) => { if (e.pointerType !== "touch") tap(e); };
+  // Browsers send no click for a tap on a slider. The delay keeps the tap itself from reaching the backdrop.
+  range.onpointerup = (e) => { if (e.pointerType === "touch") setTimeout(tap, 60, e); };
+  range.onkeydown = (e) => { if (e.key === "Enter") openYear(Number(range.value)); };
   // With a mouse, the curve follows the pointer and comes back to this year when it leaves.
   plot.onpointermove = (e) => {
     if (e.pointerType !== "mouse") return;
     const r = plot.getBoundingClientRect();
     show(S.year + Math.round(Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * (d.end - S.year)));
   };
-  plot.onpointerleave = (e) => { if (e.pointerType === "mouse") show(S.year); };
+  plot.onpointerleave = (e) => { if (e.pointerType === "mouse" && !$("#sheet").classList.contains("on")) show(S.year); };
 }
 
 /* ---------- Home ---------- */
@@ -278,11 +304,7 @@ function renderHome() {
   const regions = Object.entries(byRegion).sort((a, b) => b[1] - a[1]).slice(0, 6);
   const maxR = Math.max(1, ...regions.map((r) => r[1]));
 
-  // One ruled line per wine: colour dot, producer and details, then status and deadline.
-  const line = (w, status, when) => `<a class="wrow" href="#/vin/${w.id}"><i class="dot" style="--wc:${wc(w)}"></i>
-      <span class="wmain"><b>${esc(wineTitle(w))}</b><small>${esc(wineSub(w))} · ${w.in_cellar} ${pl(w.in_cellar, "bouteille", "bouteilles")}</small></span>
-      <span class="wside">${status}<small>${when}</small></span></a>`;
-  const card = (w) => line(w, badge(w), t("jusqu'à {y}", { y: w.drink_until ?? "?" }));
+  const card = (w) => wineLine(w, badge(w), t("jusqu'à {y}", { y: w.drink_until ?? "?" }));
 
   return `
   <div class="top home-top"><div><div class="eyebrow">${hello}</div><h1 class="title">${t("Ma cave")}</h1></div>
@@ -317,7 +339,7 @@ function renderHome() {
   <h2 class="section">${t("À boire en priorité")} <small>${prio.length ? prio.length + " " + pl(prio.length, "vin", "vins") : ""}</small></h2>
   ${prio.length ? `<div class="wlist">${prio.map(card).join("")}</div>` : `<div class="empty">${t("Rien d'urgent : aucune bouteille à son apogée ou en fin de garde.")}</div>`}
 
-  ${next.length ? `<h2 class="section">${t("Bientôt prêtes")}</h2><div class="wlist">${next.map((w) => line(w,
+  ${next.length ? `<h2 class="section">${t("Bientôt prêtes")}</h2><div class="wlist">${next.map((w) => wineLine(w,
       `<span class="badge m-wait">${t("dès {y}", { y: w.drink_from })}</span>`, pl(w.drink_from - S.year, "encore {n} an", "encore {n} ans"))).join("")}</div>` : ""}
 
   </div><aside class="home-side">
