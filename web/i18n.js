@@ -17,7 +17,7 @@ const EN = {
   "Garde inconnue": "Unknown window", "À attendre": "Wait", "Passée": "Past", "?": "?",
 
   // Home
-  "bouteille": "bottle", "bouteilles": "bottles", "prêtes à boire": "ready to drink", "référence": "wine", "références": "wines",
+  "bouteille": "bottle", "bouteilles": "bottles", "Année": "Year", "prête à boire en": "ready to drink in", "prêtes à boire en": "ready to drink in", "À leur apogée : {l}": "At their peak: {l}", "Aucun vin à son apogée cette année-là.": "No wine at its peak that year.", "référence": "wine", "références": "wines",
   "valeur estimée": "estimated value", "Ta cave est vide": "Your cellar is empty",
   "Scanne l'étiquette de ta première bouteille": "Scan the label of your first bottle",
   "Ajoute ta première bouteille": "Add your first bottle", "avec le bouton": "with the button",

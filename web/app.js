@@ -152,28 +152,38 @@ function showPeek(el) {
 const hidePeek = () => $("#peek")?.classList.remove("on");
 addEventListener("scroll", hidePeek, { passive: true });
 
+// A smooth path through the points that never overshoots them (monotone cubic).
+function smoothPath(pts) {
+  const d = pts.slice(1).map((p, i) => (p[1] - pts[i][1]) / (p[0] - pts[i][0]));
+  const m = pts.map((_, i) => (i === 0 || i === pts.length - 1 || d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])));
+  return `M${pts[0].join(" ")}` + pts.slice(1).map(([x, y], i) => {
+    const [x0, y0] = pts[i], h = (x - x0) / 3;
+    return `C${x0 + h} ${y0 + m[i] * h} ${x - h} ${y - m[i + 1] * h} ${x} ${y}`;
+  }).join("");
+}
+
 function gardeSVG(w) {
   const { drink_from: f, drink_peak: p, drink_until: u } = w;
   if (!f || !u) return `<p class="muted">${t("Pas de fenêtre de garde renseignée.")}</p>`;
   const start = Math.min(Number(w.vintage) || f - 2, f - 1, S.year), end = Math.max(u + 2, S.year + 1);
   const W = 340, x = (y) => 10 + ((y - start) / (end - start)) * (W - 20);
-  const pk = p || Math.round((f + u) / 2);
+  const pk = Math.min(Math.max(p || Math.round((f + u) / 2), f), u);
   const today = S.year + (new Date().getMonth() / 12);
   const ticks = [];
   const step = end - start > 30 ? 10 : end - start > 14 ? 5 : end - start > 7 ? 2 : 1;
   for (let y = Math.ceil(start / step) * step; y <= end; y += step) ticks.push(y);
-  return `<svg viewBox="0 0 ${W} 70" role="img" aria-label="${t("Fenêtre de garde {a} à {b}", { a: f, b: u })}">
-    <defs><linearGradient id="g${w.id || 0}" x1="0" x2="1">
-      <stop offset="0" stop-color="var(--m-ready)"/><stop offset="${(pk - f) / Math.max(u - f, 1)}" stop-color="var(--m-peak)"/>
-      <stop offset="0.85" stop-color="var(--m-ready)"/><stop offset="1" stop-color="var(--m-soon)"/></linearGradient></defs>
-    <rect x="10" y="24" width="${W - 20}" height="10" rx="5" fill="var(--card-2)"/>
-    <rect x="${x(start)}" y="24" width="${Math.max(x(f) - x(start), 0)}" height="10" rx="5" fill="var(--m-wait)" opacity=".45"/>
-    <rect x="${x(f)}" y="24" width="${Math.max(x(u + 1) - x(f), 4)}" height="10" rx="5" fill="url(#g${w.id || 0})"/>
-    <circle cx="${x(pk + 0.5)}" cy="29" r="7" fill="var(--m-peak)" stroke="var(--bg)" stroke-width="2.5"/>
-    <text x="${x(pk + 0.5)}" y="14" text-anchor="middle" font-size="10.5" fill="var(--m-peak)" font-weight="700">${t("apogée {y}", { y: pk })}</text>
-    <line x1="${x(today)}" x2="${x(today)}" y1="18" y2="42" stroke="var(--ink)" stroke-width="2"/>
-    <text x="${x(today)}" y="54" text-anchor="middle" font-size="10" fill="var(--ink)" font-weight="700">${t("aujourd'hui")}</text>
-    ${ticks.map((y) => `<text x="${x(y + 0.5)}" y="68" text-anchor="middle" font-size="9.5" fill="var(--muted)">${y}</text>`).join("")}
+  const id = `g${w.id || 0}`, top = 26, base = 100, edge = 76;
+  const curve = u >= f ? smoothPath([[x(start), base], [x(f), edge], [x(pk + 0.5), top], [x(u + 1), edge], [x(end), base]].filter((q, i, a) => !i || q[0] > a[i - 1][0])) : "";
+  return `<svg viewBox="0 0 ${W} 134" role="img" aria-label="${t("Fenêtre de garde {a} à {b}", { a: f, b: u })}">
+    <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--brass)" stop-opacity=".28"/><stop offset="1" stop-color="var(--brass)" stop-opacity="0"/></linearGradient>
+      <clipPath id="${id}c"><rect x="${x(f)}" y="0" width="${Math.max(x(u + 1) - x(f), 4)}" height="${base}"/></clipPath></defs>
+    <path d="${curve}" fill="none" stroke="var(--muted)" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>
+    <g clip-path="url(#${id}c)"><path d="${curve}V${base}H${x(start)}Z" fill="url(#${id})"/><path d="${curve}" fill="none" stroke="var(--brass)" stroke-width="3"/></g>
+    <line x1="${x(today)}" x2="${x(today)}" y1="${top}" y2="${base}" stroke="var(--ink)" stroke-width="1.5"/>
+    <circle cx="${x(pk + 0.5)}" cy="${top}" r="6" fill="var(--brass)" stroke="var(--card)" stroke-width="3"/>
+    <text x="${x(pk + 0.5)}" y="12" text-anchor="middle" font-size="11.5" fill="var(--ink)" font-weight="600">${t("apogée {y}", { y: pk })}</text>
+    <text x="${x(today)}" y="114" text-anchor="middle" font-size="10.5" fill="var(--ink)" font-weight="600">${t("aujourd'hui")}</text>
+    ${ticks.map((y) => `<text x="${x(y + 0.5)}" y="130" text-anchor="middle" font-size="10" fill="var(--muted)">${y}</text>`).join("")}
   </svg>`;
 }
 
@@ -189,18 +199,74 @@ async function route(quiet = false) {
   renderUserTab();
   $$(".tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (name || "home") || (name === "vin" && a.dataset.tab === "vins")));
   if (name !== "cave") ui.moving = null;
+  $("#view").classList.toggle("still", quiet);
   $("#view").innerHTML = fn(arg);
   if (!quiet) { $("#view").style.animation = "none"; void $("#view").offsetHeight; $("#view").style.animation = ""; }
   bindView(name, arg);
 }
 window.addEventListener("hashchange", () => { closeSheet(); route(); window.scrollTo(0, 0); });
 
+/* ---------- Peak curve of the cellar (home page) ---------- */
+const isReady = (w, year) => ["ready", "peak", "soon"].includes(maturity(w, year));
+const readyIn = (wines, year) => wines.filter((w) => isReady(w, year)).reduce((s, w) => s + w.in_cellar, 0);
+
+// One point per year, from this year to the last drinking window (30 years at most).
+function apexData(wines) {
+  const last = Math.max(0, ...wines.map((w) => (w.drink_from && w.drink_until) || 0));
+  if (last < S.year) return null;
+  const end = Math.min(Math.max(last + 1, S.year + 5), S.year + 30);
+  const counts = Array.from({ length: end - S.year + 1 }, (_, i) => readyIn(wines, S.year + i));
+  const max = Math.max(1, ...counts);
+  return { end, counts, pts: counts.map((n, i) => [(i / (end - S.year)) * 100, 96 - (n / max) * 88]) };
+}
+function apexHTML(wines, total, stats) {
+  const d = apexData(wines), n = readyIn(wines, S.year);
+  const head = `<div><div class="apex-n"><b id="apexN">${n}</b><span>/ ${total}</span></div>
+    <p class="apex-when"><span id="apexWord"></span> <b id="apexY">${S.year}</b></p><p class="apex-who" id="apexWho"></p></div>`;
+  if (!d) return `<section class="apex">${head}${stats}</section>`;
+  const span = d.end - S.year, step = span > 12 ? 5 : span > 7 ? 2 : 1;
+  const ticks = Array.from({ length: span + 1 }, (_, i) => S.year + i)
+    .filter((y) => y === S.year || y === d.end || (y % step === 0 && y - S.year > span * 0.15 && d.end - y > span * 0.15));
+  const path = smoothPath(d.pts);
+  return `<section class="apex">${head}
+    <div class="apex-chart"><div class="apex-plot" id="apexPlot" style="--x:0%;--y:${d.pts[0][1]}%">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="apexFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--brass)" stop-opacity=".26"/><stop offset="1" stop-color="var(--brass)" stop-opacity="0"/></linearGradient></defs>
+        <path d="${path}V100H0Z" fill="url(#apexFill)"/><path class="line" d="${path}"/></svg>
+      <i class="apex-cur"></i>
+      <input type="range" id="apexRange" min="${S.year}" max="${d.end}" value="${S.year}" aria-label="${t("Année")}"></div>
+    <div class="apex-x" aria-hidden="true">${ticks.map((y) => `<span style="--x:${((y - S.year) / span) * 100}%">${y}</span>`).join("")}</div></div>${stats}</section>`;
+}
+function bindApex() {
+  if (!$("#apexN")) return;
+  const wines = S.wines.filter((w) => w.in_cellar > 0), d = apexData(wines), plot = $("#apexPlot"), range = $("#apexRange");
+  const show = (year) => {
+    const n = readyIn(wines, year), word = pl(n, "prête à boire en", "prêtes à boire en");
+    const peak = wines.filter((w) => maturity(w, year) === "peak").map(wineTitle);
+    const who = peak.length ? t("À leur apogée : {l}", { l: peak.slice(0, 3).join(", ") + (peak.length > 3 ? ` +${peak.length - 3}` : "") }) : t("Aucun vin à son apogée cette année-là.");
+    $("#apexN").textContent = n; $("#apexWord").textContent = word; $("#apexY").textContent = year; $("#apexWho").textContent = who;
+    if (!range) return;
+    const [x, y] = d.pts[year - S.year];
+    plot.style.setProperty("--x", `${x}%`); plot.style.setProperty("--y", `${y}%`);
+    range.value = year;
+    range.setAttribute("aria-valuetext", `${year} : ${n} ${pl(n, "bouteille", "bouteilles")}`);
+  };
+  show(S.year);
+  if (!range) return;
+  range.oninput = () => show(Number(range.value));
+  // With a mouse, the curve follows the pointer and comes back to this year when it leaves.
+  plot.onpointermove = (e) => {
+    if (e.pointerType !== "mouse") return;
+    const r = plot.getBoundingClientRect();
+    show(S.year + Math.round(Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * (d.end - S.year)));
+  };
+  plot.onpointerleave = (e) => { if (e.pointerType === "mouse") show(S.year); };
+}
+
 /* ---------- Home ---------- */
 function renderHome() {
   const inCellar = S.wines.filter((w) => w.in_cellar > 0);
   const total = inCellar.reduce((s, w) => s + w.in_cellar, 0);
   const value = inCellar.reduce((s, w) => s + (w.price || 0) * w.in_cellar, 0);
-  const ready = inCellar.filter((w) => ["ready", "peak", "soon"].includes(maturity(w))).reduce((s, w) => s + w.in_cellar, 0);
   const prio = inCellar.filter((w) => ["past", "soon", "peak"].includes(maturity(w))).sort((a, b) => PRIORITY[maturity(a)] - PRIORITY[maturity(b)] || (a.drink_until || 9999) - (b.drink_until || 9999));
   const next = inCellar.filter((w) => maturity(w) === "wait").sort((a, b) => a.drink_from - b.drink_from).slice(0, 6);
   const h = new Date().getHours();
@@ -219,15 +285,14 @@ function renderHome() {
   const card = (w) => line(w, badge(w), t("jusqu'à {y}", { y: w.drink_until ?? "?" }));
 
   return `
-  <div class="top"><div><div class="eyebrow">${hello}</div><h1 class="title">${t("Ma cave")}</h1></div>
+  <div class="top home-top"><div><div class="eyebrow">${hello}</div><h1 class="title">${t("Ma cave")}</h1></div>
     <a class="icon-btn home-settings${AUTH.user?.username ? " has-avatar" : ""}" href="#/reglages" aria-label="${t("Réglages")}">${AUTH.user?.username ? avatarHTML(AUTH.user) : `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`}</a></div>
 
-  ${total === 0 ? "" : `<div class="stats">
+  ${total === 0 ? "" : apexHTML(inCellar, total, `<div class="stats">
     <div class="stat"><b>${total}</b><span>${pl(total, "bouteille", "bouteilles")}</span></div>
-    <div class="stat accent"><b>${ready}</b><span>${t("prêtes à boire")}</span></div>
     <div class="stat"><b>${inCellar.length}</b><span>${pl(inCellar.length, "référence", "références")}</span></div>
     <div class="stat"><b>${money(value)}</b><span>${t("valeur estimée")}</span></div>
-  </div>`}
+  </div>`)}
 
   ${total === 0 ? `<div class="empty mt">${bottleArt(null, 64)}<b>${t("Ta cave est vide")}</b>${t(S.ai ? "Scanne l'étiquette de ta première bouteille" : "Ajoute ta première bouteille")} ${t("avec le bouton")} <b style="display:inline;font:inherit;color:var(--brass)">+</b>.
     <div class="actions" style="max-width:360px;margin:16px auto 0">${S.ai ? `<button class="btn primary" id="emptyScan">${t("Scanner une étiquette")}</button>` : ""}<button class="btn${S.ai ? "" : " primary"}" id="emptyManual">${t("Saisir à la main")}</button></div></div>` : `
@@ -373,7 +438,7 @@ function renderWine(id) {
   <a class="back" href="#/vins"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("Les vins")}</a>
   <div class="wine-layout"><div class="wine-main">
   <div class="hero">
-    <div class="art">${w.photo ? `<img src="/photos/${w.photo}" alt="${t("Étiquette")}">` : bottleArt(w, 110)}</div>
+    <div class="art" style="--wc:${wc(w)}">${w.photo ? `<img src="/photos/${w.photo}" alt="${t("Étiquette")}">` : bottleArt(w, 110)}</div>
     <div><div class="eyebrow"><i class="dot" style="--wc:${wc(w)}"></i>${COLORS[w.color]?.label} · ${w.vintage || t("Non millésimé")}</div>
       <h1><button type="button" class="copyable" data-copy="${esc([wineTitle(w), w.vintage].filter(Boolean).join(" "))}" title="${t("Copier")}">${esc(wineTitle(w))}</button></h1><div class="prod">${esc([w.producer ? w.name : null, w.appellation].filter(Boolean).join(" — "))}</div>
       <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">★ ${w.avg_rating}/20</span>` : ""}</div>
@@ -426,10 +491,10 @@ function renderJournal() {
     out += tastingHTML(t);
   }
   return `<div class="eyebrow">${t("Carnet de dégustation")}</div><h1 class="title">${t("Le carnet")}</h1>
-  <div class="stats" style="grid-template-columns:repeat(3,1fr)">
+  <div class="stats">
     <div class="stat"><b>${ts.length}</b><span>${pl(ts.length, "bouteille", "bouteilles")} ${pl(ts.length, "ouverte", "ouvertes")}</span></div>
     <div class="stat accent"><b>${avg}</b><span>${t("note moyenne")}</span></div>
-    <div class="stat"><b style="font-size:18px;line-height:1.25">${best ? esc(wineTitle(wineById(best.wine_id) || {})) : "–"}</b><span>${t("coup de cœur")}</span></div></div>
+    <div class="stat"><b>${best ? esc(wineTitle(wineById(best.wine_id) || {})) : "–"}</b><span>${t("coup de cœur")}</span></div></div>
   ${renderTaste()}
   ${renderShopping()}
   ${ts.length ? `<h2 class="section">${t("Dégustations")}</h2><div class="journal">${out}</div>` : `<div class="empty mt">${moonArt()}<b>${t("Rien encore")}</b>${t("Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.")}</div>`}`;
@@ -1030,6 +1095,7 @@ async function startImport(file) {
 function bindView(name, arg) {
   const v = $("#view");
   if (name === "" || name === undefined) {
+    bindApex();
     $("#emptyScan")?.addEventListener("click", startScan);
     $("#emptyManual")?.addEventListener("click", () => openWineForm(null));
     $("#pairForm")?.addEventListener("submit", async (e) => {

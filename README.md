@@ -245,4 +245,4 @@ If Apogee is useful to you, a star on GitHub helps other wine lovers find it. Bu
 
 [AGPL-3.0](LICENSE). You can self-host, modify and share it; if you offer a modified version to others over a network, you must publish your changes.
 
-The title font, [EB Garamond](https://github.com/octaviopardo/EBGaramond12), is embedded under the [SIL Open Font License](licenses/EB-Garamond-OFL.txt). Apogee loads nothing from third-party servers.
+The font, [Geist](https://github.com/vercel/geist-font), is embedded under the [SIL Open Font License](licenses/Geist-OFL.txt). Apogee loads nothing from third-party servers.
