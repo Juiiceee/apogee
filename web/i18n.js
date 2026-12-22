@@ -9,7 +9,7 @@ const EN = {
   "Accueil": "Home", "Cave": "Cellar", "Vins": "Wines", "Carnet": "Journal", "Ajouter un vin": "Add a wine",
   "Réglages": "Settings", "Configurer la cave": "Set up the cellar",
   "Bonne nuit": "Good night", "Bonjour": "Hello", "Bonsoir": "Good evening", "Ma cave": "My cellar",
-  "La cave": "The cellar", "Les vins": "The wines", "Le carnet": "The journal", "Carnet de dégustation": "Tasting journal",
+  "La cave": "The cellar", "Les vins": "The wines", "Le carnet": "The journal",
 
   // Colours and maturity
   "Rouge": "Red", "Blanc": "White", "Rosé": "Rosé", "Effervescent": "Sparkling", "Liquoreux": "Sweet", "Muté": "Fortified",
@@ -22,7 +22,7 @@ const EN = {
   "Scanne l'étiquette de ta première bouteille": "Scan the label of your first bottle",
   "Ajoute ta première bouteille": "Add your first bottle", "avec le bouton": "with the button",
   "Scanner une étiquette": "Scan a label", "Saisir à la main": "Enter manually",
-  "Ce soir": "Tonight", "Qu'est-ce qu'on mange ?": "What's for dinner?",
+  "Qu'est-ce qu'on mange ?": "What's for dinner?",
   "L'IA choisit dans <i>ta</i> cave, de préférence ce qui est à son apogée.": "The AI picks from <i>your</i> cellar, preferably what's at its peak.",
   "Magret, raclette, sushis…": "Duck breast, raclette, sushi…", "Accorder": "Pair",
   "À boire en priorité": "Drink first", "vin": "wine", "vins": "wines",
@@ -148,7 +148,7 @@ const EN = {
   "Ajouter": "Add", "{n} bouteille ajoutée": "{n} bottle added", "{n} bouteilles ajoutées": "{n} bottles added",
 
   // Wine form
-  "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "✨ Lire l'étiquette": "✨ Read the label",
+  "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "Lire l'étiquette": "Read the label",
   "Touche la photo pour la changer.": "Tap the photo to change it.", "Lecture en cours…": "Reading…",
   "Photographie l'étiquette (facultatif).": "Take a photo of the label (optional).", "Domaine / Château": "Producer / Château",
   "Garde": "Drinking window", "Suggestion": "Suggest", "Dès": "From", "Jusqu'à": "Until", "Achat": "Purchase", "Prix (€ / btl)": "Price (€ / btl)",
@@ -156,7 +156,7 @@ const EN = {
   "Nombre de bouteilles": "Number of bottles", "La 1re bouteille ira en {s}.": "The 1st bottle will go in {s}.",
   "L'IA peut pré-remplir la fiche (1 appel).": "The AI can pre-fill the form (1 call).", "Lecture…": "Reading…",
   "L'IA lit l'étiquette et estime la garde… (~20 s)": "The AI is reading the label and estimating the window… (~20 s)",
-  "✓ Fiche pré-remplie, vérifie avant d'enregistrer.": "✓ Form pre-filled, check it before saving.", "✨ Relire l'étiquette": "✨ Read the label again",
+  "Fiche pré-remplie, vérifie avant d'enregistrer.": "Form pre-filled, check it before saving.", "Relire l'étiquette": "Read the label again",
   "Ce vin est déjà dans ta cave ({n} {b}).": "This wine is already in your cellar ({n} {b}).", "Ajouter des bouteilles à ce vin": "Add bottles to this wine",
   "Envoi de la photo…": "Uploading photo…", "Donne au moins un domaine, une cuvée ou une appellation": "Give at least a producer, wine name or appellation",
   "Fiche mise à jour": "Wine updated", "Importer une photo d'étiquette": "Upload a label photo", "Scanner l'étiquette": "Scan the label",

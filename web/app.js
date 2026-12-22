@@ -86,6 +86,7 @@ function guessGarde(w) {
 }
 
 /* ---------- Small renderers ---------- */
+const STAR = `<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.9 6.4.9-4.7 4.5 1.2 6.4L12 17.4l-5.7 3.1 1.2-6.4L2.8 9.6l6.4-.9z"/></svg>`;
 const wc = (w) => COLORS[w.color]?.css || COLORS.red.css;
 // The producer leads, as on a wine list; the cuvée follows in the subtitle (« Les Pucelles » alone says little).
 const wineTitle = (w) => w.producer || w.name || w.appellation || t("Vin sans nom");
@@ -248,7 +249,7 @@ function openYear(year) {
   const ready = wines.filter((w) => isReady(w, year)), before = wines.filter((w) => maturity(w, year) === "past");
   const n = readyIn(wines, year), nb = before.reduce((s, w) => s + w.in_cellar, 0);
   const list = (ws, y) => `<div class="wlist">${ws.map((w) => wineLine(w, `<span class="badge m-${maturity(w, y)}">${MATURITY[maturity(w, y)].label}</span>`, t("jusqu'à {y}", { y: w.drink_until }))).join("")}</div>`;
-  openSheet(`<div class="eyebrow">${t("Ma cave")}</div><h2>${n} ${pl(n, "prête à boire en", "prêtes à boire en")} ${year}</h2>
+  openSheet(`<h2>${n} ${pl(n, "prête à boire en", "prêtes à boire en")} ${year}</h2>
     ${ready.length ? list(ready, year) : `<p class="sub">${t("Aucune bouteille prête cette année-là.")}</p>`}
     ${before.length ? `<h2 class="section">${t("À boire avant {y}", { y: year })} <small>${nb} ${pl(nb, "bouteille", "bouteilles")}</small></h2>
       <p class="sub">${t("Leur fenêtre de garde se ferme avant.")}</p>${list(before, S.year)}` : ""}`);
@@ -320,8 +321,7 @@ function renderHome() {
     <div class="actions" style="max-width:360px;margin:16px auto 0">${S.ai ? `<button class="btn primary" id="emptyScan">${t("Scanner une étiquette")}</button>` : ""}<button class="btn${S.ai ? "" : " primary"}" id="emptyManual">${t("Saisir à la main")}</button></div></div>` : `
   <div class="home-grid"><div class="home-main">
   ${S.ai ? `<section class="tonight">
-    <div class="eyebrow">${t("Ce soir")}</div>
-    <h3>${t("Qu'est-ce qu'on mange ?")}</h3>
+    <h2>${t("Qu'est-ce qu'on mange ?")}</h2>
     <div class="sub">${t("L'IA choisit dans <i>ta</i> cave, de préférence ce qui est à son apogée.")}</div>
     <form id="pairForm"><input type="text" id="dish" placeholder="${t("Magret, raclette, sushis…")}" autocomplete="off" value="${esc(ui.pairing?.dish || "")}">
       <button class="btn ai" id="pairBtn" type="submit">${t("Accorder")}</button></form>
@@ -355,7 +355,7 @@ function pairingHTML() {
   const p = ui.pairing;
   if (!p || !p.result) return "";
   const picks = p.result.picks.map((x) => { const w = wineById(x.wine_id); return w ? `<a class="pick" href="#/vin/${w.id}"><i class="dot" style="--wc:${wc(w)}"></i><div><b>${esc(wineTitle(w))} ${w.vintage || ""}</b><p>${esc(x.why)}</p></div></a>` : ""; }).join("");
-  return `<div class="picks">${picks || `<p class="sub">${t("Aucun vin de la cave ne convient vraiment.")}</p>`}</div>${p.result.tip ? `<div class="tip">💡 ${esc(p.result.tip)}</div>` : ""}`;
+  return `<div class="picks">${picks || `<p class="sub">${t("Aucun vin de la cave ne convient vraiment.")}</p>`}</div>${p.result.tip ? `<div class="tip">${esc(p.result.tip)}</div>` : ""}`;
 }
 
 /* ---------- Cellar (map) ---------- */
@@ -374,7 +374,7 @@ function renderCave() {
   const chips = [["all", t("Toutes")], ["ready", t("Prêtes")], ["soon", t("À boire vite")], ["wait", t("À attendre")], ...presentColors.map((c) => [c, COLORS[c].label])];
   const mv = ui.moving && S.bottles.find((b) => b.id === ui.moving);
   return `
-  <div class="top"><div><div class="eyebrow">${S.bottles.length} ${pl(S.bottles.length, "bouteille", "bouteilles")} · ${S.zones.reduce((s, z) => s + z.rows * z.cols, 0)} ${t("places")}</div><h1 class="title">${t("La cave")}</h1></div>
+  <div class="top"><div><h1 class="title">${t("La cave")}</h1><div class="count-line">${S.bottles.length} ${pl(S.bottles.length, "bouteille", "bouteilles")} · ${S.zones.reduce((s, z) => s + z.rows * z.cols, 0)} ${t("places")}</div></div>
     <button class="icon-btn" id="caveSetup" aria-label="${t("Configurer la cave")}"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button></div>
   ${mv ? `<div class="banner"><span>${t("Touche la nouvelle place de « {w} »", { w: esc(wineTitle(wineById(mv.wine_id))) })}</span><button id="cancelMove">${t("Annuler")}</button></div>` : ""}
   <div class="chips">${chips.map(([k, l]) => `<button class="chip ${ui.caveFilter === k ? "on" : ""}" data-filter="${k}">${COLORS[k] ? `<i class="dot" style="--wc:${COLORS[k].css}"></i>` : ""}${l}</button>`).join("")}</div>
@@ -402,7 +402,7 @@ function zoneHTML(z, placed) {
     if (z.kind === "shelves") cells += `<span></span><span class="shelf-line"></span>`;
   }
   const gap = z.cols > 10 ? 4 : z.cols > 7 ? 6 : 9;
-  return `<section class="zone" data-zone-id="${z.id}"><div class="zone-head"><h3>${esc(z.name)}</h3><span>${n}/${z.rows * z.cols}</span></div>
+  return `<section class="zone" data-zone-id="${z.id}"><div class="zone-head"><h2>${esc(z.name)}</h2><span>${n}/${z.rows * z.cols}</span></div>
     <div class="rack ${z.kind === "shelves" ? "shelves" : ""}" style="--cols:${z.cols};--gap:${gap}px">${cells}</div></section>`;
 }
 
@@ -422,7 +422,7 @@ function renderList() {
   ws.sort(sorts[ui.listSort]);
   const chips = [["all", t("Tous")], ["ready", t("Prêts")], ["soon", t("À boire vite")], ["wait", t("À attendre")], ...Object.entries(COLORS).map(([k, v]) => [k, v.label])];
   return `
-  <div class="top"><div><div class="eyebrow">${S.wines.filter((w) => w.in_cellar > 0).length} ${t("références")}</div><h1 class="title">${t("Les vins")}</h1></div>
+  <div class="top"><div><h1 class="title">${t("Les vins")}</h1><div class="count-line">${S.wines.filter((w) => w.in_cellar > 0).length} ${t("références")}</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${S.ai ? `<button class="btn small primary" id="scanAdd"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${t(isDesktop() ? "Importer une photo" : "Scanner")}</button>` : ""}
     <button class="btn small${S.ai ? " compact" : ""}" id="manualAdd" title="${t("Saisir à la main")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span class="lbl">${t("Saisir à la main")}</span></button></div></div>
   <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -436,7 +436,7 @@ function rowWine(w) {
   return `<a class="row-wine ${w.in_cellar ? "" : "gone"}" href="#/vin/${w.id}">
     <div class="thumb">${w.photo ? `<img src="/photos/${w.photo}" alt="" loading="lazy">` : bottleArt(w, 44)}</div>
     <div class="main"><b>${esc(wineTitle(w))}</b><small>${esc(wineSub(w))}</small>
-      <small>${w.grapes ? esc(w.grapes) : COLORS[w.color]?.label || ""}${w.avg_rating ? ` · ★ ${w.avg_rating}/20` : ""}</small></div>
+      <small>${w.grapes ? esc(w.grapes) : COLORS[w.color]?.label || ""}${w.avg_rating ? ` · ${STAR}${w.avg_rating}/20` : ""}</small></div>
     <div class="side"><div class="count">${w.in_cellar}<small> ${t("btl")}</small></div>${badge(w)}</div></a>`;
 }
 
@@ -463,7 +463,7 @@ function renderWine(id) {
     <div class="art" style="--wc:${wc(w)}">${w.photo ? `<img src="/photos/${w.photo}" alt="${t("Étiquette")}">` : bottleArt(w, 110)}</div>
     <div><div class="eyebrow"><i class="dot" style="--wc:${wc(w)}"></i>${COLORS[w.color]?.label} · ${w.vintage || t("Non millésimé")}</div>
       <h1><button type="button" class="copyable" data-copy="${esc([wineTitle(w), w.vintage].filter(Boolean).join(" "))}" title="${t("Copier")}">${esc(wineTitle(w))}</button></h1><div class="prod">${esc([w.producer ? w.name : null, w.appellation].filter(Boolean).join(" — "))}</div>
-      <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">★ ${w.avg_rating}/20</span>` : ""}</div>
+      <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">${STAR}${w.avg_rating}/20</span>` : ""}</div>
       <button type="button" class="link wine-share" id="shareWine">${t(navigator.share ? "Partager la fiche" : "Copier la fiche")}</button></div>
   </div>
 
@@ -512,7 +512,7 @@ function renderJournal() {
     if (mth !== last) { out += `<div class="month">${mth}</div>`; last = mth; }
     out += tastingHTML(t);
   }
-  return `<div class="eyebrow">${t("Carnet de dégustation")}</div><h1 class="title">${t("Le carnet")}</h1>
+  return `<h1 class="title">${t("Le carnet")}</h1>
   <div class="stats">
     <div class="stat"><b>${ts.length}</b><span>${pl(ts.length, "bouteille", "bouteilles")} ${pl(ts.length, "ouverte", "ouvertes")}</span></div>
     <div class="stat accent"><b>${avg}</b><span>${t("note moyenne")}</span></div>
@@ -728,7 +728,7 @@ function copyFallback(text, copied) {
   try { ok = document.execCommand("copy"); } catch { ok = false; }
   ta.remove();
   if (ok) return toast(copied);
-  openSheet(`<div class="eyebrow">${t("Copier")}</div><h2>${t("Sélectionne le texte et copie-le")}</h2>
+  openSheet(`<h2>${t("Sélectionne le texte et copie-le")}</h2>
     <textarea class="copy-box" readonly rows="12">${esc(text)}</textarea>`, (el) => { const box = $(".copy-box", el); box.focus(); box.select(); });
 }
 
@@ -748,7 +748,7 @@ function wineText(w) {
 function openShopping() {
   let mode = "taste", distance = 2;
   const seg = (attr, opts, cur) => Object.entries(opts).map(([k, l]) => `<button type="button" data-${attr}="${k}" aria-pressed="${String(k) === String(cur)}" class="${String(k) === String(cur) ? "on" : ""}">${t(l)}</button>`).join("");
-  openSheet(`<div class="eyebrow">${t("À acheter")}</div><h2>${t("Me proposer des vins")}</h2>
+  openSheet(`<h2>${t("Me proposer des vins")}</h2>
     <div class="sub">${t("L'IA part de ton profil et de ta cave, et propose six vins à acheter.")}</div>
     <form class="form mt" id="shopForm">
       <div class="seg two">${seg("m", SHOP_MODES, mode)}</div>
@@ -785,7 +785,7 @@ function openShopping() {
 function openTaste() {
   const pr = S.taste?.prefs || {};
   let colors = new Set(pr.colors || []), style = pr.style || "";
-  openSheet(`<div class="eyebrow">${t("Ce que tu aimes")}</div><h2>${t("Ajuster mon profil")}</h2>
+  openSheet(`<h2>${t("Ajuster mon profil")}</h2>
     <div class="sub">${t("Le carnet fait le reste : chaque bouteille notée affine le profil.")}</div>
     <form class="form mt" id="tasteForm">
       <div class="fieldset-title">${t("Couleurs préférées")}</div>
@@ -818,7 +818,7 @@ function openTaste() {
 /* ---------- Settings ---------- */
 function renderSettings() {
   return `<div class="narrow">
-  <div class="top"><div><div class="eyebrow">${AUTH.user ? esc(AUTH.user.username) : "Apogee"}</div><h1 class="title">${t("Réglages")}</h1></div></div>
+  <div class="top"><div><h1 class="title">${t("Réglages")}</h1></div></div>
   ${S.ai_error ? `<div class="card mt" style="border-color:var(--m-soon)"><b>${t("IA désactivée")}</b>
     <p class="sub" style="margin:6px 0 0">${esc(S.ai_error)}</p>
     <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.")}</p></div>` : ""}
@@ -1252,7 +1252,7 @@ function zoneEditHTML(z) {
 }
 
 function caveSetupHTML() {
-  return `<div class="eyebrow">${t("La cave")}</div><h2>${t("Configurer la cave")}</h2>
+  return `<h2>${t("Configurer la cave")}</h2>
   <p class="sub">${t("Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).")}</p>
   <div class="zedits">${S.zones.length ? S.zones.map(zoneEditHTML).join("") : `<div class="empty">${t("Aucune zone pour l'instant.")}</div>`}</div>
   <div class="sheet-actions"><button type="button" class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une zone")}</button></div>`;
@@ -1457,10 +1457,10 @@ function openWineForm(w, place, scanFile, from) {
   if (!w && from?.prefill?.drink_from) d.garde_source = "ai";
   let qty = 1, gardeTouched = (editing && d.garde_source !== "auto") || d.garde_source === "ai";
   const field = (name, label, type = "text", attrs = "") => `<label class="f">${t(label)}<input type="${type}" name="${name}" value="${esc(d[name] ?? "")}" ${attrs}></label>`;
-  openSheet(`<div class="eyebrow">${t(editing ? "Modifier" : "Nouveau vin")}</div><h2>${editing ? esc(wineTitle(w)) : t("Ajouter à la cave")}</h2>
+  openSheet(`${editing ? `<div class="eyebrow">${t("Modifier")}</div>` : ""}<h2>${editing ? esc(wineTitle(w)) : t("Ajouter à la cave")}</h2>
   <form class="form mt" id="wf" autocomplete="off">
     <div class="photo-pick"><button type="button" class="ph" id="ph">${d.photo ? `<img src="/photos/${d.photo}" alt="">` : `<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>`}</button>
-      <div><button type="button" class="btn ai hide" id="aiBtn">${t("✨ Lire l'étiquette")}</button>
+      <div><button type="button" class="btn ai hide" id="aiBtn">${t("Lire l'étiquette")}</button>
         <p id="phHint">${t(d.photo ? "Touche la photo pour la changer." : scanFile ? "Lecture en cours…" : isDesktop() ? "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image." : "Photographie l'étiquette (facultatif).")}</p></div></div>
     <div id="aiNote"></div>
 
@@ -1528,10 +1528,10 @@ function openWineForm(w, place, scanFile, from) {
         if (r.color) { d.color = r.color; $$("#colors button", el).forEach((x) => x.classList.toggle("on", x.dataset.c === r.color)); }
         if (r.drink_from) { d.garde_source = "ai"; gardeTouched = true; }
         preview();
-        $("#aiNote", el).innerHTML = `<div class="ai-note">${t("✓ Fiche pré-remplie, vérifie avant d'enregistrer.")}${r.garde_note ? "<br>🍷 " + esc(r.garde_note) : ""}</div>`;
+        $("#aiNote", el).innerHTML = `<div class="ai-note">${t("Fiche pré-remplie, vérifie avant d'enregistrer.")}${r.garde_note ? "<br>" + esc(r.garde_note) : ""}</div>`;
         if (!editing) suggestExisting(r);
       } catch (e) { $("#aiNote", el).innerHTML = ""; toast(e.message, true); }
-      btn.disabled = false; btn.textContent = t("✨ Relire l'étiquette");
+      btn.disabled = false; btn.textContent = t("Relire l'étiquette");
     };
     $("#aiBtn", el).onclick = runAI;
 
@@ -1603,7 +1603,7 @@ function pickPhoto(cb) {
 }
 function startScan() { pickPhoto((file) => openWineForm(null, null, file)); }
 function openAddChooser() {
-  openSheet(`<div class="eyebrow">${t("Nouveau vin")}</div><h2>${t("Ajouter à la cave")}</h2>
+  openSheet(`<h2>${t("Ajouter à la cave")}</h2>
     <div class="sheet-actions">
       ${S.ai ? `<button class="btn primary" id="chScan"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${t(isDesktop() ? "Importer une photo d'étiquette" : "Scanner l'étiquette")}</button>` : ""}
       <button class="btn${S.ai ? "" : " primary"}" id="chManual">${t("Saisir à la main")}</button></div>

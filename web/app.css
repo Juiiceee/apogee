@@ -91,6 +91,13 @@ a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 input, select, textarea { font: inherit; color: inherit; }
 svg { display: block; }
+h1, h2, .empty { text-wrap: balance; }
+p { text-wrap: pretty; }
+::selection { background: color-mix(in srgb, var(--brass) 26%, transparent); }
+::placeholder { color: var(--muted); opacity: 1; }
+input, textarea { caret-color: var(--brass); }
+.star { display: inline-block; width: .95em; height: .95em; margin-right: .3em; vertical-align: -.1em; fill: currentColor; }
+.count-line { margin-top: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .view {
   max-width: 760px;
@@ -102,7 +109,7 @@ svg { display: block; }
 
 /* ---------- Titles ---------- */
 .eyebrow { font-size: 14px; line-height: 1.4; font-weight: 500; color: var(--muted); }
-h1.title { font: 600 40px/1.02 var(--sans); margin: 4px 0 2px; letter-spacing: -.045em; }
+h1.title { font: 600 40px/1.02 var(--sans); margin: 4px 0 2px; letter-spacing: -.04em; }
 h2.section { font: 600 22px/1.2 var(--sans); letter-spacing: -.03em; margin: 44px 0 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--muted); }
 .sub { color: var(--muted); font-size: 14px; }
@@ -132,7 +139,7 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 /* How many bottles are ready, year after year. A range input lies over the plot: finger, mouse and keyboard all move it. */
 .apex { margin-top: 22px; }
 .apex > div { min-width: 0; }
-.apex-n { display: flex; align-items: baseline; gap: 10px; font-weight: 600; letter-spacing: -.07em; line-height: .84; }
+.apex-n { display: flex; align-items: baseline; gap: 10px; font-weight: 600; letter-spacing: -.04em; line-height: .84; }
 .apex-n b { font-size: 132px; font-weight: 600; margin-left: -.04em; }
 .apex-n span { font-size: 34px; letter-spacing: -.04em; color: var(--muted); }
 .apex-when { margin: 18px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -.03em; }
@@ -187,7 +194,7 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 
 /* ---------- Tonight ---------- */
 .tonight { margin-top: 36px; background: var(--card); border-radius: var(--radius); padding: 24px 20px 20px; }
-.tonight h3 { font: 600 28px/1.08 var(--sans); letter-spacing: -.04em; margin: 4px 0 6px; }
+.tonight h2 { font: 600 28px/1.08 var(--sans); letter-spacing: -.04em; margin: 4px 0 6px; }
 .tonight form { display: flex; gap: 8px; margin-top: 12px; }
 .tonight input { flex: 1; min-width: 0; }
 .picks { display: grid; gap: 8px; margin-top: 12px; }
@@ -219,7 +226,7 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 
 .zone { margin-top: 18px; background: var(--card); border-radius: var(--radius); padding: 20px 14px 22px; }
 .zone-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 14px; }
-.zone-head h3 { margin: 0; font: 600 22px var(--sans); letter-spacing: -.03em; }
+.zone-head h2 { margin: 0; font: 600 22px var(--sans); letter-spacing: -.03em; }
 .zone-head span { font-size: 14px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rack { display: grid; gap: var(--gap, 8px); grid-template-columns: 14px repeat(var(--cols), minmax(0, 1fr)); align-items: center; }
 .rack .lbl { font-size: 11px; font-weight: 500; color: var(--muted); text-align: center; }
@@ -313,7 +320,7 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .row-wine.gone { opacity: .55; }
 .sortline { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 13px; color: var(--muted); }
 .sortline .toggle { white-space: nowrap; }
-.sortline select { background: transparent; border: 0; color: var(--ink-2); padding: 4px; }
+.sortline select { background-color: transparent; border: 0; color: var(--ink); font-weight: 500; padding: 10px 26px 10px 4px; background-position: right 2px center; }
 
 /* ---------- Wine page ---------- */
 /* Padding gives the link a 44px touch height; the negative margin keeps it where it was. */
@@ -324,7 +331,7 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .hero .art { height: 300px; border-radius: 28px; overflow: hidden; background: color-mix(in srgb, var(--wc) 20%, var(--card)); display: grid; place-items: center; }
 .hero .art img { width: 178px; height: 244px; object-fit: cover; border-radius: 16px; box-shadow: 0 18px 40px rgba(0,0,0,.28); }
 .hero .art .bottle-art { width: 88px; height: 256px; }
-.hero h1 { font: 600 44px/.98 var(--sans); letter-spacing: -.05em; margin: 6px 0 8px; }
+.hero h1 { font: 600 44px/.98 var(--sans); letter-spacing: -.04em; margin: 6px 0 8px; }
 .hero .prod { color: var(--ink-2); font-size: 16px; }
 .hero .badges { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 
@@ -366,7 +373,7 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .taste .fav + .fav { margin-top: 4px; }
 .taste .fav small { font: 500 12.5px var(--sans); color: var(--brass-2); margin-left: 8px; }
 .taste-note { font: 400 16px/1.4 var(--sans); color: var(--muted); margin: 10px 0 0; }
-h2.section .btn { font-family: var(--sans); }
+h2.section .btn { letter-spacing: -.01em; background: var(--card); }
 .seg.two { grid-template-columns: repeat(2, 1fr); }
 @media (max-width: 380px) { .taste > div { grid-template-columns: 1fr; gap: 2px; } }
 /* Shopping list: numbered. */
@@ -391,7 +398,7 @@ h2.section .btn { font-family: var(--sans); }
 .shop-act .state { font-size: 13px; color: var(--muted); }
 .shop-item.is-no > :not(.shop-act) { opacity: .45; }
 .shop-item.is-no .th b { text-decoration: line-through; text-decoration-thickness: 1px; }
-.shop-item.is-bought::before { content: "✓"; }
+.shop-item.is-bought::before { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--check); mask: var(--check); --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7'/%3E%3C/svg%3E"); }
 .shop-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
 .shop-btns { display: flex; gap: 10px; flex-wrap: wrap; }
 .shop-sheet { margin-top: 8px; }
@@ -420,6 +427,7 @@ button.link:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* ---------- Buttons & fields ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 50px; padding: 0 22px; border-radius: 999px; font-weight: 600; font-size: 15px; letter-spacing: -.01em; background: var(--card-2); transition: transform .15s ease, background .15s ease; }
 .btn:active { transform: scale(.97); }
+.actions .btn, .form .btn { padding: 0 12px; line-height: 1.15; }
 .btn.primary, .btn.ai { background: var(--primary); color: var(--on-primary); }
 .btn.wine { background: var(--wine); color: #fff; }
 .btn.ghost { background: transparent; }
@@ -432,6 +440,8 @@ input[type=text], input[type=password], input[type=number], input[type=date], in
   width: 100%; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: var(--r); padding: 13px 15px; font-size: 16px; outline: none; -webkit-appearance: none; appearance: none;
 }
 :is(.card, .tonight, .zedit) :is(input:not([type=range], [type=checkbox]), select, textarea) { background-color: var(--bg); }
+/* The native arrow is gone with appearance: none; without one, a menu reads as plain text. */
+select { padding-right: 36px; text-overflow: ellipsis; background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a90' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E"); }
 input:focus, select:focus, textarea:focus { border-color: var(--ink); }
 /* Keyboard focus: always visible (mouse and touch clicks do not show it). Text fields show it with their border. */
 :focus-visible { outline: 2px solid var(--brass-2); outline-offset: 2px; }
@@ -460,7 +470,7 @@ label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-
 .photo-pick p { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
 
 .range { display: grid; gap: 6px; }
-.range .val { font: 600 64px/1 var(--sans); letter-spacing: -.055em; text-align: center; }
+.range .val { font: 600 64px/1 var(--sans); letter-spacing: -.04em; text-align: center; }
 .range .val small { font-size: 20px; color: var(--muted); }
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 0; background: var(--card-2); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--brass); border: 3px solid var(--bg); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
@@ -493,7 +503,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 .sheet { visibility: hidden; position: fixed; left: 50%; bottom: 0; z-index: 41; width: min(620px, 100%); max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; transform: translate(-50%, 105%); transition: transform .32s cubic-bezier(.2,.9,.25,1); background: var(--bg-2); border-radius: 28px 28px 0 0; padding: 8px 20px calc(24px + var(--safe-b)); }
 .sheet.on { visibility: visible; transform: translate(-50%, 0); }
 .sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 4px auto 14px; }
-.sheet h2:not(.section) { font: 600 32px/1.05 var(--sans); letter-spacing: -.045em; margin: 6px 0 6px; }
+.sheet h2:not(.section) { font: 600 32px/1.05 var(--sans); letter-spacing: -.04em; margin: 6px 0 6px; }
 .sheet .sheet-actions { display: grid; gap: 10px; margin-top: 18px; }
 .sheet .bottle-head { display: flex; gap: 14px; align-items: center; }
 .sheet .bottle-head .slot { width: 54px; flex: none; }
@@ -525,7 +535,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
     display: flex; flex-direction: column; align-items: stretch; gap: 4px;
     padding: 26px 16px; background: var(--bg); border-right: 1px solid var(--line);
   }
-  .brand { display: flex; align-items: center; gap: 11px; padding: 0 12px 26px; font: 600 27px var(--sans); letter-spacing: -.05em; }
+  .brand { display: flex; align-items: center; gap: 11px; padding: 0 12px 26px; font: 600 27px var(--sans); letter-spacing: -.04em; }
   /* The moon stands in for the "o", at Geist's x-height. */
   .brand-o { display: inline-block; width: .55em; height: .55em; margin: 0 .05em 0 .06em; vertical-align: -.012em; }
   .tabbar a { display: flex; align-items: center; gap: 13px; justify-items: start; padding: 12px 14px; font-size: 15px; color: var(--ink-2); border-radius: var(--r); }
