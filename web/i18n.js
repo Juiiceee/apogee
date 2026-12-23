@@ -34,7 +34,8 @@ const EN = {
 
   // Cellar map
   "Toutes": "All", "Prêtes": "Ready", "places": "slots", "Touche la nouvelle place de « {w} »": "Tap the new slot for “{w}”",
-  "Annuler": "Cancel", "À ranger ({n})": "To place ({n})", "Ranger automatiquement": "Place automatically",
+  "Annuler": "Cancel", "Fermer": "Close", "Fermer sans enregistrer ? Ce que tu as saisi sera perdu.": "Close without saving? What you typed will be lost.",
+  "Quelle bouteille ?": "Which bottle?", "Sans note": "Not rated", "À ranger ({n})": "To place ({n})", "Ranger automatiquement": "Place automatically",
   "Touche une bouteille puis sa place.": "Tap a bottle, then its slot.", "Place {s} vide": "Empty slot {s}",
   "Bouteilles rangées": "Bottles placed", "Bouteilles échangées": "Bottles swapped", "Bouteille déplacée": "Bottle moved",
 

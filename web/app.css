@@ -182,6 +182,8 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .wmain { min-width: 0; display: grid; gap: 2px; }
 .wmain b { font: 600 18px/1.2 var(--sans); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wmain small, .wside small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.where { font-variant-numeric: tabular-nums; }
+.wmain .where b, .row-wine .main .where b { display: inline; font: inherit; font-weight: 600; letter-spacing: 0; color: var(--ink); }
 .wside { display: grid; justify-items: end; gap: 3px; text-align: right; }
 
 /* ---------- Maturity badges ---------- */
@@ -228,7 +230,10 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .zone-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 14px; }
 .zone-head h2 { margin: 0; font: 600 22px var(--sans); letter-spacing: -.03em; }
 .zone-head span { font-size: 14px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
-.rack { display: grid; gap: var(--gap, 8px); grid-template-columns: 14px repeat(var(--cols), minmax(0, 1fr)); align-items: center; }
+/* Past 8 columns, slots keep a size a finger can hit and the rack scrolls sideways. The padding leaves room for focus rings. */
+.rack { display: grid; gap: var(--gap, 8px); grid-template-columns: 14px repeat(var(--cols), minmax(var(--min, 0px), 1fr)); align-items: center; overflow-x: auto; scrollbar-width: none; margin: -6px; padding: 6px; }
+.rack::-webkit-scrollbar { display: none; }
+.rack .lbl.row { position: sticky; left: 0; z-index: 1; align-self: stretch; display: grid; place-items: center; background: var(--card); box-shadow: -6px 0 0 var(--card); }
 .rack .lbl { font-size: 11px; font-weight: 500; color: var(--muted); text-align: center; }
 .rack.shelves .shelf-line { grid-column: 2 / -1; height: 4px; border-radius: 2px; background: var(--line); margin: -2px 0 6px; }
 
@@ -328,9 +333,9 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .back svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
 /* The bottle on a ground of its own colour, like a product shot. */
 .hero { display: grid; gap: 22px; }
-.hero .art { height: 300px; border-radius: 28px; overflow: hidden; background: color-mix(in srgb, var(--wc) 20%, var(--card)); display: grid; place-items: center; }
-.hero .art img { width: 178px; height: 244px; object-fit: cover; border-radius: 16px; box-shadow: 0 18px 40px rgba(0,0,0,.28); }
-.hero .art .bottle-art { width: 88px; height: 256px; }
+.hero .art { height: 240px; border-radius: 28px; overflow: hidden; background: color-mix(in srgb, var(--wc) 20%, var(--card)); display: grid; place-items: center; }
+.hero .art img { width: 146px; height: 200px; object-fit: cover; border-radius: 16px; box-shadow: 0 18px 40px rgba(0,0,0,.28); }
+.hero .art .bottle-art { width: 72px; height: 210px; }
 .hero h1 { font: 600 44px/.98 var(--sans); letter-spacing: -.04em; margin: 6px 0 8px; }
 .hero .prod { color: var(--ink-2); font-size: 16px; }
 .hero .badges { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
@@ -350,6 +355,13 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .copyable:active { color: var(--brass-2); }
 .wine-share { display: block; margin-top: 12px; }
 
+.open-one { width: 100%; margin: 4px 0 14px; }
+.which { border: 0; margin: 0; padding: 0; min-width: 0; }
+.which legend { font-size: 12.5px; font-weight: 500; color: var(--muted); padding: 0; margin-bottom: 8px; }
+.which .loc { position: relative; min-height: 44px; padding: 8px 15px; border: 1.5px solid transparent; cursor: pointer; }
+.which .loc:has(:checked) { border-color: var(--ink); }
+.which .loc:has(:focus-visible) { outline: 2px solid var(--brass-2); outline-offset: 2px; }
+.which input { position: absolute; opacity: 0; }
 .locs { display: flex; flex-wrap: wrap; gap: 8px; }
 .loc { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px 8px 9px; border-radius: 999px; background: var(--card); font-size: 14px; }
 .loc .slot { width: 22px; flex: none; }
@@ -471,9 +483,11 @@ label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-
 
 .range { display: grid; gap: 6px; }
 .range .val { font: 600 64px/1 var(--sans); letter-spacing: -.04em; text-align: center; }
+.unrated .val { font-size: 28px; line-height: 64px; color: var(--muted); }
 .range .val small { font-size: 20px; color: var(--muted); }
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 0; background: var(--card-2); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--brass); border: 3px solid var(--bg); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.unrated input[type=range]::-webkit-slider-thumb { background: var(--muted); }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--ink-2); }
 .toggle input { width: 46px; height: 28px; -webkit-appearance: none; appearance: none; background: var(--card-2); border-radius: 999px; position: relative; transition: background .2s; border: 1px solid var(--line); }
 .toggle input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink-2); transition: transform .2s; }
@@ -503,12 +517,14 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 .sheet { visibility: hidden; position: fixed; left: 50%; bottom: 0; z-index: 41; width: min(620px, 100%); max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; transform: translate(-50%, 105%); transition: transform .32s cubic-bezier(.2,.9,.25,1); background: var(--bg-2); border-radius: 28px 28px 0 0; padding: 8px 20px calc(24px + var(--safe-b)); }
 .sheet.on { visibility: visible; transform: translate(-50%, 0); }
 .sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 4px auto 14px; }
+.sheet-close { position: sticky; top: 0; z-index: 2; float: right; width: 44px; height: 44px; margin: -6px -8px 0 12px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); }
+.sheet-close svg { width: 18px; height: 18px; stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; }
 .sheet h2:not(.section) { font: 600 32px/1.05 var(--sans); letter-spacing: -.04em; margin: 6px 0 6px; }
 .sheet .sheet-actions { display: grid; gap: 10px; margin-top: 18px; }
 .sheet .bottle-head { display: flex; gap: 14px; align-items: center; }
 .sheet .bottle-head .slot { width: 54px; flex: none; }
 
-.toast { position: fixed; left: 50%; bottom: calc(96px + var(--safe-b)); transform: translate(-50%, 20px); background: var(--primary); color: var(--on-primary); padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: all .25s; z-index: 60; max-width: calc(100% - 32px); text-align: center; }
+.toast { position: fixed; left: 50%; bottom: calc(96px + var(--safe-b)); transform: translate(-50%, 20px); background: var(--primary); color: var(--on-primary); padding: 12px 20px; border-radius: 24px; width: max-content; font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: all .25s; z-index: 60; max-width: calc(100% - 32px); text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { background: var(--danger); color: var(--on-primary); }
 
@@ -576,7 +592,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
   .home-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 48px; align-items: start; }
   .home-side { position: sticky; top: 30px; }
   .home-side h2.section:first-child { margin-top: 26px; }
-  .wrow:hover .wmain b, .row-wine:hover .main b, .tasting[data-wine]:hover .th b { color: var(--brass-2); }
+  .wrow:hover .wmain b, .row-wine:hover .main b, a.tasting:hover .th b { color: var(--brass-2); }
 
   /* Cellar: zones side by side if several, bigger dots */
   .zones { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; }
@@ -591,16 +607,17 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
   .wmain b, .row-wine .main b, .tasting .th b { transition: color .15s; }
   .search { max-width: 560px; }
   .journal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tasting[data-wine] { cursor: pointer; }
 
   /* Wine page: 2 columns */
-  .wine-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 36px; align-items: start; }
-  .wine-side > h2.section:first-child { margin-top: 0; }
+  /* Floats, so that each column flows on its own while the source keeps the order of the phone. */
+  .wine-layout { display: flow-root; }
+  .hero, .wine-about { float: left; clear: left; width: calc(55% - 18px); }
+  .wine-where, .wine-past { float: right; clear: right; width: calc(45% - 18px); }
+  .wine-where > h2.section:first-child { margin-top: 0; }
   .hero { grid-template-columns: 260px minmax(0, 1fr); gap: 32px; align-items: end; }
   .hero .art { height: 340px; }
   .hero .art img { width: 188px; height: 258px; }
   .hero h1 { font-size: 50px; overflow-wrap: anywhere; }
-  .wine-side .actions { grid-template-columns: 1fr 1fr; }
 
   /* Settings */
   .view > .list .card.form { max-width: none; }
@@ -624,7 +641,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
   /* The chart scales with its width: past ~420px its labels would outgrow the text around it. */
   .garde svg { max-width: 440px; margin: 0 auto; display: block; }
   /* A rack keeps the proportions of a rack: slots stay close together instead of spreading across the screen. */
-  .rack { grid-template-columns: 14px repeat(var(--cols), minmax(0, 84px)); justify-content: center; }
+  .rack { grid-template-columns: 14px repeat(var(--cols), minmax(var(--min, 0px), 84px)); justify-content: safe center; }
   .sortline { max-width: 560px; }
 }
 
