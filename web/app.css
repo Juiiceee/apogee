@@ -539,7 +539,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 }
 
 /* ---------- Large-screen-only elements ---------- */
-.brand, .tab-add span { display: none; }
+.tabbar .brand, .tab-add span { display: none; }
 .journal { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 32px; }
 .journal .month { grid-column: 1 / -1; margin-bottom: -2px; }
 
@@ -551,9 +551,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
     display: flex; flex-direction: column; align-items: stretch; gap: 4px;
     padding: 26px 16px; background: var(--bg); border-right: 1px solid var(--line);
   }
-  .brand { display: flex; align-items: center; gap: 11px; padding: 0 12px 26px; font: 600 27px var(--sans); letter-spacing: -.04em; }
+  .tabbar .brand { display: flex; align-items: center; gap: 11px; padding: 0 12px; margin-bottom: 26px; color: var(--ink); font: 600 27px var(--sans); letter-spacing: -.04em; }
   /* The moon stands in for the "o", at Geist's x-height. */
-  .brand-o { display: inline-block; width: .55em; height: .55em; margin: 0 .05em 0 .06em; vertical-align: -.012em; }
+  .tabbar .brand-o { display: inline-block; stroke: none; width: .55em; height: .55em; margin: 0 .05em 0 .06em; vertical-align: -.012em; }
   .tabbar a { display: flex; align-items: center; gap: 13px; justify-items: start; padding: 12px 14px; font-size: 15px; color: var(--ink-2); border-radius: var(--r); }
   .tabbar a svg { width: 21px; height: 21px; }
   .tabbar a:hover { color: var(--ink); }
