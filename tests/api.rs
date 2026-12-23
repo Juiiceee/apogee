@@ -495,8 +495,8 @@ async fn static_front_is_embedded() {
     }
     assert_eq!(a.send("GET", "/missing.js", None).await.status, StatusCode::NOT_FOUND);
 
-    // The title font is embedded: no request leaves for Google.
-    let r = a.send("GET", "/eb-garamond.woff2", None).await;
+    // The font is embedded: no request leaves for Google.
+    let r = a.send("GET", "/geist.woff2", None).await;
     assert_eq!(
         (r.status, r.content_type.as_str(), r.cache.as_str()),
         (StatusCode::OK, "font/woff2", "public, max-age=31536000, immutable")

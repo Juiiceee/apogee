@@ -43,7 +43,7 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 
 ![Adding a wine, the wine list and the tasting journal on a phone](docs/screenshots/phone-2.png)
 
-![The home page on a computer: figures, tonight's pairing and what to drink first](docs/screenshots/desktop-home.png)
+![The home page on a computer: how many bottles are ready to drink, year after year, and tonight's pairing](docs/screenshots/desktop-home.png)
 
 ![The cellar map on a computer: hovering a bottle shows what it is](docs/screenshots/desktop-cave.png)
 
@@ -245,4 +245,4 @@ If Apogee is useful to you, a star on GitHub helps other wine lovers find it. Bu
 
 [AGPL-3.0](LICENSE). You can self-host, modify and share it; if you offer a modified version to others over a network, you must publish your changes.
 
-The title font, [EB Garamond](https://github.com/octaviopardo/EBGaramond12), is embedded under the [SIL Open Font License](licenses/EB-Garamond-OFL.txt). Apogee loads nothing from third-party servers.
+The font, [Geist](https://github.com/vercel/geist-font), is embedded under the [SIL Open Font License](licenses/Geist-OFL.txt). Apogee loads nothing from third-party servers.

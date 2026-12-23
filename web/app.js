@@ -29,7 +29,9 @@ const wineById = (id) => S.wines.find((w) => w.id === id);
 /* ---------- API ---------- */
 let AUTH = { mode: "none", setup: false, user: null };
 async function api(path, method = "GET", body) {
-  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  // fetch() rejects with a TypeError when the server cannot be reached at all: say that in words.
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
+    .catch(() => { throw new Error(t("Le serveur ne répond pas. Vérifie qu'Apogee tourne et que tu es sur le bon réseau.")); });
   const data = await r.json().catch(() => ({}));
   // Session expired or revoked: back to the sign-in screen.
   if (r.status === 401 && !path.startsWith("/api/auth")) { AUTH.user = null; showAuth(); }
@@ -37,13 +39,19 @@ async function api(path, method = "GET", body) {
   return data;
 }
 async function reload() { S = await api("/api/state"); }
+// Runs a change sent by a button: no second tap while it runs, and a failure is always said.
+async function send(btn, change) {
+  btn.disabled = true;
+  try { await change(); } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
+}
 
 function toast(msg, err = false) {
   const t = $("#toast");
   t.textContent = msg;
   t.className = "toast on" + (err ? " err" : "");
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => (t.className = "toast"), 2600);
+  toast.t = setTimeout(() => (t.className = "toast"), err ? 6000 : 2600);
 }
 
 /* ---------- Drinking window ---------- */
@@ -86,6 +94,7 @@ function guessGarde(w) {
 }
 
 /* ---------- Small renderers ---------- */
+const STAR = `<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.9 6.4.9-4.7 4.5 1.2 6.4L12 17.4l-5.7 3.1 1.2-6.4L2.8 9.6l6.4-.9z"/></svg>`;
 const wc = (w) => COLORS[w.color]?.css || COLORS.red.css;
 // The producer leads, as on a wine list; the cuvée follows in the subtitle (« Les Pucelles » alone says little).
 const wineTitle = (w) => w.producer || w.name || w.appellation || t("Vin sans nom");
@@ -152,28 +161,38 @@ function showPeek(el) {
 const hidePeek = () => $("#peek")?.classList.remove("on");
 addEventListener("scroll", hidePeek, { passive: true });
 
+// A smooth path through the points that never overshoots them (monotone cubic).
+function smoothPath(pts) {
+  const d = pts.slice(1).map((p, i) => (p[1] - pts[i][1]) / (p[0] - pts[i][0]));
+  const m = pts.map((_, i) => (i === 0 || i === pts.length - 1 || d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])));
+  return `M${pts[0].join(" ")}` + pts.slice(1).map(([x, y], i) => {
+    const [x0, y0] = pts[i], h = (x - x0) / 3;
+    return `C${x0 + h} ${y0 + m[i] * h} ${x - h} ${y - m[i + 1] * h} ${x} ${y}`;
+  }).join("");
+}
+
 function gardeSVG(w) {
   const { drink_from: f, drink_peak: p, drink_until: u } = w;
   if (!f || !u) return `<p class="muted">${t("Pas de fenêtre de garde renseignée.")}</p>`;
   const start = Math.min(Number(w.vintage) || f - 2, f - 1, S.year), end = Math.max(u + 2, S.year + 1);
   const W = 340, x = (y) => 10 + ((y - start) / (end - start)) * (W - 20);
-  const pk = p || Math.round((f + u) / 2);
+  const pk = Math.min(Math.max(p || Math.round((f + u) / 2), f), u);
   const today = S.year + (new Date().getMonth() / 12);
   const ticks = [];
   const step = end - start > 30 ? 10 : end - start > 14 ? 5 : end - start > 7 ? 2 : 1;
   for (let y = Math.ceil(start / step) * step; y <= end; y += step) ticks.push(y);
-  return `<svg viewBox="0 0 ${W} 70" role="img" aria-label="${t("Fenêtre de garde {a} à {b}", { a: f, b: u })}">
-    <defs><linearGradient id="g${w.id || 0}" x1="0" x2="1">
-      <stop offset="0" stop-color="var(--m-ready)"/><stop offset="${(pk - f) / Math.max(u - f, 1)}" stop-color="var(--m-peak)"/>
-      <stop offset="0.85" stop-color="var(--m-ready)"/><stop offset="1" stop-color="var(--m-soon)"/></linearGradient></defs>
-    <rect x="10" y="24" width="${W - 20}" height="10" rx="5" fill="var(--card-2)"/>
-    <rect x="${x(start)}" y="24" width="${Math.max(x(f) - x(start), 0)}" height="10" rx="5" fill="var(--m-wait)" opacity=".45"/>
-    <rect x="${x(f)}" y="24" width="${Math.max(x(u + 1) - x(f), 4)}" height="10" rx="5" fill="url(#g${w.id || 0})"/>
-    <circle cx="${x(pk + 0.5)}" cy="29" r="7" fill="var(--m-peak)" stroke="var(--bg)" stroke-width="2.5"/>
-    <text x="${x(pk + 0.5)}" y="14" text-anchor="middle" font-size="10.5" fill="var(--m-peak)" font-weight="700">${t("apogée {y}", { y: pk })}</text>
-    <line x1="${x(today)}" x2="${x(today)}" y1="18" y2="42" stroke="var(--ink)" stroke-width="2"/>
-    <text x="${x(today)}" y="54" text-anchor="middle" font-size="10" fill="var(--ink)" font-weight="700">${t("aujourd'hui")}</text>
-    ${ticks.map((y) => `<text x="${x(y + 0.5)}" y="68" text-anchor="middle" font-size="9.5" fill="var(--muted)">${y}</text>`).join("")}
+  const id = `g${w.id || 0}`, top = 26, base = 100, edge = 76;
+  const curve = u >= f ? smoothPath([[x(start), base], [x(f), edge], [x(pk + 0.5), top], [x(u + 1), edge], [x(end), base]].filter((q, i, a) => !i || q[0] > a[i - 1][0])) : "";
+  return `<svg viewBox="0 0 ${W} 134" role="img" aria-label="${t("Fenêtre de garde {a} à {b}", { a: f, b: u })}">
+    <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--brass)" stop-opacity=".28"/><stop offset="1" stop-color="var(--brass)" stop-opacity="0"/></linearGradient>
+      <clipPath id="${id}c"><rect x="${x(f)}" y="0" width="${Math.max(x(u + 1) - x(f), 4)}" height="${base}"/></clipPath></defs>
+    <path d="${curve}" fill="none" stroke="var(--muted)" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>
+    <g clip-path="url(#${id}c)"><path d="${curve}V${base}H${x(start)}Z" fill="url(#${id})"/><path d="${curve}" fill="none" stroke="var(--brass)" stroke-width="3"/></g>
+    <line x1="${x(today)}" x2="${x(today)}" y1="${top}" y2="${base}" stroke="var(--ink)" stroke-width="1.5"/>
+    <circle cx="${x(pk + 0.5)}" cy="${top}" r="6" fill="var(--brass)" stroke="var(--card)" stroke-width="3"/>
+    <text x="${x(pk + 0.5)}" y="12" text-anchor="middle" font-size="11.5" fill="var(--ink)" font-weight="600">${t("apogée {y}", { y: pk })}</text>
+    <text x="${x(today)}" y="114" text-anchor="middle" font-size="10.5" fill="var(--ink)" font-weight="600">${t("aujourd'hui")}</text>
+    ${ticks.map((y) => `<text x="${x(y + 0.5)}" y="130" text-anchor="middle" font-size="10" fill="var(--muted)">${y}</text>`).join("")}
   </svg>`;
 }
 
@@ -189,18 +208,115 @@ async function route(quiet = false) {
   renderUserTab();
   $$(".tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (name || "home") || (name === "vin" && a.dataset.tab === "vins")));
   if (name !== "cave") ui.moving = null;
+  // Same page drawn again: the filters and the racks stay where they were scrolled.
+  const strips = () => $$(".chips, .rack", $("#view")), kept = route.last === location.hash ? strips().map((el) => el.scrollLeft) : [];
+  route.last = location.hash;
+  $("#view").classList.toggle("still", quiet);
   $("#view").innerHTML = fn(arg);
+  strips().forEach((el, i) => { if (kept[i]) el.scrollLeft = kept[i]; });
   if (!quiet) { $("#view").style.animation = "none"; void $("#view").offsetHeight; $("#view").style.animation = ""; }
   bindView(name, arg);
 }
-window.addEventListener("hashchange", () => { closeSheet(); route(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => { SHEET_ENTRY = false; closeSheet(); route(); window.scrollTo(0, 0); });
+
+/* ---------- Peak curve of the cellar (home page) ---------- */
+const isReady = (w, year) => ["ready", "peak", "soon"].includes(maturity(w, year));
+const readyIn = (wines, year) => wines.filter((w) => isReady(w, year)).reduce((s, w) => s + w.in_cellar, 0);
+
+// One point per year, from this year to the last drinking window (30 years at most).
+function apexData(wines) {
+  const last = Math.max(0, ...wines.map((w) => (w.drink_from && w.drink_until) || 0));
+  if (last < S.year) return null;
+  const end = Math.min(Math.max(last + 1, S.year + 5), S.year + 30);
+  const counts = Array.from({ length: end - S.year + 1 }, (_, i) => readyIn(wines, S.year + i));
+  const max = Math.max(1, ...counts);
+  return { end, counts, pts: counts.map((n, i) => [(i / (end - S.year)) * 100, 96 - (n / max) * 88]) };
+}
+function apexHTML(wines, total, stats) {
+  const d = apexData(wines), n = readyIn(wines, S.year);
+  const head = `<div><div class="apex-n"><b id="apexN">${n}</b><span>/ ${total}</span></div>
+    <p class="apex-when"><span id="apexWord"></span> <b id="apexY">${S.year}</b></p><p class="apex-who" id="apexWho"></p>
+    <button type="button" class="link" id="apexSee">${t("Voir ces vins")}</button></div>`;
+  if (!d) return `<section class="apex">${head}${stats}</section>`;
+  const span = d.end - S.year, step = span > 12 ? 5 : span > 7 ? 2 : 1;
+  const ticks = Array.from({ length: span + 1 }, (_, i) => S.year + i)
+    .filter((y) => y === S.year || y === d.end || (y % step === 0 && y - S.year > span * 0.15 && d.end - y > span * 0.15));
+  const path = smoothPath(d.pts);
+  return `<section class="apex">${head}
+    <div class="apex-chart"><div class="apex-plot" id="apexPlot" style="--x:0%;--y:${d.pts[0][1]}%">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="apexFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--brass)" stop-opacity=".26"/><stop offset="1" stop-color="var(--brass)" stop-opacity="0"/></linearGradient></defs>
+        <path d="${path}V100H0Z" fill="url(#apexFill)"/><path class="line" d="${path}"/></svg>
+      <i class="apex-cur"></i>
+      <input type="range" id="apexRange" min="${S.year}" max="${d.end}" value="${S.year}" aria-label="${t("Année")}"></div>
+    <div class="apex-x" aria-hidden="true">${ticks.map((y) => `<span style="--x:${((y - S.year) / span) * 100}%">${y}</span>`).join("")}</div></div>${stats}</section>`;
+}
+// Where a wine's bottles are: « 5 bouteilles · A2, A3, A4 +2 · Casier ».
+function whereIs(w) {
+  const mine = S.bottles.filter((b) => b.wine_id === w.id), loose = mine.filter((b) => !b.zone_id).length;
+  const zones = S.zones.map((z) => [z, mine.filter((b) => b.zone_id === z.id)]).filter(([, bs]) => bs.length).map(([z, bs]) =>
+    `<b>${bs.slice(0, 3).map((b) => slotName(z, b.row, b.col)).join(", ")}${bs.length > 3 ? ` +${bs.length - 3}` : ""}</b> · ${esc(z.name)}`);
+  if (loose) zones.push(t("À ranger ({n})", { n: loose }));
+  return zones.join(" · ");
+}
+// One line per wine: colour dot, producer, details and places, then status and deadline.
+const wineLine = (w, status, when) => `<a class="wrow" href="#/vin/${w.id}"><i class="dot" style="--wc:${wc(w)}"></i>
+    <span class="wmain"><b>${esc(wineTitle(w))}</b><small>${esc(wineSub(w))}</small><small class="where">${w.in_cellar} ${t("btl")} · ${whereIs(w)}</small></span>
+    <span class="wside">${status}<small>${when}</small></span></a>`;
+
+// The wines behind a year of the curve: those ready that year, then those whose window closes before it.
+function openYear(year) {
+  const wines = S.wines.filter((w) => w.in_cellar > 0).sort((a, b) => (a.drink_until || 9999) - (b.drink_until || 9999));
+  const ready = wines.filter((w) => isReady(w, year)), before = wines.filter((w) => maturity(w, year) === "past");
+  const n = readyIn(wines, year), nb = before.reduce((s, w) => s + w.in_cellar, 0);
+  const list = (ws, y) => `<div class="wlist">${ws.map((w) => wineLine(w, `<span class="badge m-${maturity(w, y)}">${MATURITY[maturity(w, y)].label}</span>`, t("jusqu'à {y}", { y: w.drink_until }))).join("")}</div>`;
+  openSheet(`<h2>${n} ${pl(n, "prête à boire en", "prêtes à boire en")} ${year}</h2>
+    ${ready.length ? list(ready, year) : `<p class="sub">${t("Aucune bouteille prête cette année-là.")}</p>`}
+    ${before.length ? `<h2 class="section">${t("À boire avant {y}", { y: year })} <small>${nb} ${pl(nb, "bouteille", "bouteilles")}</small></h2>
+      <p class="sub">${t("Leur fenêtre de garde se ferme avant.")}</p>${list(before, S.year)}` : ""}`);
+}
+function bindApex() {
+  if (!$("#apexN")) return;
+  const wines = S.wines.filter((w) => w.in_cellar > 0), d = apexData(wines), plot = $("#apexPlot"), range = $("#apexRange");
+  const show = (year) => {
+    const n = readyIn(wines, year), word = pl(n, "prête à boire en", "prêtes à boire en");
+    const peak = wines.filter((w) => maturity(w, year) === "peak").map(wineTitle);
+    const who = peak.length ? t("À leur apogée : {l}", { l: peak.slice(0, 3).join(", ") + (peak.length > 3 ? ` +${peak.length - 3}` : "") }) : t("Aucun vin à son apogée cette année-là.");
+    $("#apexN").textContent = n; $("#apexWord").textContent = word; $("#apexY").textContent = year; $("#apexWho").textContent = who;
+    if (!range) return;
+    const [x, y] = d.pts[year - S.year];
+    plot.style.setProperty("--x", `${x}%`); plot.style.setProperty("--y", `${y}%`);
+    range.value = year;
+    range.setAttribute("aria-valuetext", `${year} : ${n} ${pl(n, "bouteille", "bouteilles")}`);
+  };
+  show(S.year);
+  $("#apexSee").onclick = () => openYear(Number($("#apexY").textContent));
+  if (!range) return;
+  range.oninput = () => show(Number(range.value));
+  // A click or a tap opens the year; dragging along the curve only moves it.
+  let x0 = 0, y0 = S.year, moved = false;
+  range.onpointerdown = (e) => { x0 = e.clientX; y0 = Number($("#apexY").textContent); moved = false; };
+  range.onpointermove = (e) => { if (Math.abs(e.clientX - x0) >= 8) moved = true; };
+  // The browser took the gesture to scroll the page: the year goes back to what it was.
+  range.onpointercancel = () => show(y0);
+  const tap = () => { if (!moved) openYear(Number(range.value)); };
+  range.onclick = (e) => { if (e.pointerType !== "touch") tap(); };
+  // Browsers send no click for a tap on a slider. The delay keeps the tap itself from reaching the backdrop.
+  range.onpointerup = (e) => { if (e.pointerType === "touch") setTimeout(tap, 60); };
+  range.onkeydown = (e) => { if (e.key === "Enter") openYear(Number(range.value)); };
+  // With a mouse, the curve follows the pointer and comes back to this year when it leaves.
+  plot.onpointermove = (e) => {
+    if (e.pointerType !== "mouse") return;
+    const r = plot.getBoundingClientRect();
+    show(S.year + Math.round(Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * (d.end - S.year)));
+  };
+  plot.onpointerleave = (e) => { if (e.pointerType === "mouse" && !$("#sheet").classList.contains("on")) show(S.year); };
+}
 
 /* ---------- Home ---------- */
 function renderHome() {
   const inCellar = S.wines.filter((w) => w.in_cellar > 0);
   const total = inCellar.reduce((s, w) => s + w.in_cellar, 0);
   const value = inCellar.reduce((s, w) => s + (w.price || 0) * w.in_cellar, 0);
-  const ready = inCellar.filter((w) => ["ready", "peak", "soon"].includes(maturity(w))).reduce((s, w) => s + w.in_cellar, 0);
   const prio = inCellar.filter((w) => ["past", "soon", "peak"].includes(maturity(w))).sort((a, b) => PRIORITY[maturity(a)] - PRIORITY[maturity(b)] || (a.drink_until || 9999) - (b.drink_until || 9999));
   const next = inCellar.filter((w) => maturity(w) === "wait").sort((a, b) => a.drink_from - b.drink_from).slice(0, 6);
   const h = new Date().getHours();
@@ -212,29 +328,23 @@ function renderHome() {
   const regions = Object.entries(byRegion).sort((a, b) => b[1] - a[1]).slice(0, 6);
   const maxR = Math.max(1, ...regions.map((r) => r[1]));
 
-  // One ruled line per wine: colour dot, producer and details, then status and deadline.
-  const line = (w, status, when) => `<a class="wrow" href="#/vin/${w.id}"><i class="dot" style="--wc:${wc(w)}"></i>
-      <span class="wmain"><b>${esc(wineTitle(w))}</b><small>${esc(wineSub(w))} · ${w.in_cellar} ${pl(w.in_cellar, "bouteille", "bouteilles")}</small></span>
-      <span class="wside">${status}<small>${when}</small></span></a>`;
-  const card = (w) => line(w, badge(w), t("jusqu'à {y}", { y: w.drink_until ?? "?" }));
+  const card = (w) => wineLine(w, badge(w), t("jusqu'à {y}", { y: w.drink_until ?? "?" }));
 
   return `
-  <div class="top"><div><div class="eyebrow">${hello}</div><h1 class="title">${t("Ma cave")}</h1></div>
+  <div class="top home-top"><div><div class="eyebrow">${hello}</div><h1 class="title">${t("Ma cave")}</h1></div>
     <a class="icon-btn home-settings${AUTH.user?.username ? " has-avatar" : ""}" href="#/reglages" aria-label="${t("Réglages")}">${AUTH.user?.username ? avatarHTML(AUTH.user) : `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`}</a></div>
 
-  ${total === 0 ? "" : `<div class="stats">
+  ${total === 0 ? "" : apexHTML(inCellar, total, `<div class="stats">
     <div class="stat"><b>${total}</b><span>${pl(total, "bouteille", "bouteilles")}</span></div>
-    <div class="stat accent"><b>${ready}</b><span>${t("prêtes à boire")}</span></div>
     <div class="stat"><b>${inCellar.length}</b><span>${pl(inCellar.length, "référence", "références")}</span></div>
     <div class="stat"><b>${money(value)}</b><span>${t("valeur estimée")}</span></div>
-  </div>`}
+  </div>`)}
 
   ${total === 0 ? `<div class="empty mt">${bottleArt(null, 64)}<b>${t("Ta cave est vide")}</b>${t(S.ai ? "Scanne l'étiquette de ta première bouteille" : "Ajoute ta première bouteille")} ${t("avec le bouton")} <b style="display:inline;font:inherit;color:var(--brass)">+</b>.
     <div class="actions" style="max-width:360px;margin:16px auto 0">${S.ai ? `<button class="btn primary" id="emptyScan">${t("Scanner une étiquette")}</button>` : ""}<button class="btn${S.ai ? "" : " primary"}" id="emptyManual">${t("Saisir à la main")}</button></div></div>` : `
   <div class="home-grid"><div class="home-main">
   ${S.ai ? `<section class="tonight">
-    <div class="eyebrow">${t("Ce soir")}</div>
-    <h3>${t("Qu'est-ce qu'on mange ?")}</h3>
+    <h2>${t("Qu'est-ce qu'on mange ?")}</h2>
     <div class="sub">${t("L'IA choisit dans <i>ta</i> cave, de préférence ce qui est à son apogée.")}</div>
     <form id="pairForm"><input type="text" id="dish" placeholder="${t("Magret, raclette, sushis…")}" autocomplete="off" value="${esc(ui.pairing?.dish || "")}">
       <button class="btn ai" id="pairBtn" type="submit">${t("Accorder")}</button></form>
@@ -252,7 +362,7 @@ function renderHome() {
   <h2 class="section">${t("À boire en priorité")} <small>${prio.length ? prio.length + " " + pl(prio.length, "vin", "vins") : ""}</small></h2>
   ${prio.length ? `<div class="wlist">${prio.map(card).join("")}</div>` : `<div class="empty">${t("Rien d'urgent : aucune bouteille à son apogée ou en fin de garde.")}</div>`}
 
-  ${next.length ? `<h2 class="section">${t("Bientôt prêtes")}</h2><div class="wlist">${next.map((w) => line(w,
+  ${next.length ? `<h2 class="section">${t("Bientôt prêtes")}</h2><div class="wlist">${next.map((w) => wineLine(w,
       `<span class="badge m-wait">${t("dès {y}", { y: w.drink_from })}</span>`, pl(w.drink_from - S.year, "encore {n} an", "encore {n} ans"))).join("")}</div>` : ""}
 
   </div><aside class="home-side">
@@ -268,16 +378,16 @@ function pairingHTML() {
   const p = ui.pairing;
   if (!p || !p.result) return "";
   const picks = p.result.picks.map((x) => { const w = wineById(x.wine_id); return w ? `<a class="pick" href="#/vin/${w.id}"><i class="dot" style="--wc:${wc(w)}"></i><div><b>${esc(wineTitle(w))} ${w.vintage || ""}</b><p>${esc(x.why)}</p></div></a>` : ""; }).join("");
-  return `<div class="picks">${picks || `<p class="sub">${t("Aucun vin de la cave ne convient vraiment.")}</p>`}</div>${p.result.tip ? `<div class="tip">💡 ${esc(p.result.tip)}</div>` : ""}`;
+  return `<div class="picks">${picks || `<p class="sub">${t("Aucun vin de la cave ne convient vraiment.")}</p>`}</div>${p.result.tip ? `<div class="tip">${esc(p.result.tip)}</div>` : ""}`;
 }
 
 /* ---------- Cellar (map) ---------- */
-function filterMatch(w) {
-  const m = maturity(w), f = ui.caveFilter;
+// The filters of the plan and of the wine list. « Prêtes » counts the same wines as the peak curve.
+function filterMatch(w, f) {
   if (f === "all") return true;
-  if (f === "ready") return ["ready", "peak", "soon"].includes(m);
-  if (f === "soon") return ["soon", "past", "peak"].includes(m);
-  if (f === "wait") return m === "wait";
+  if (f === "ready") return isReady(w, S.year);
+  if (f === "soon") return ["soon", "past"].includes(maturity(w));
+  if (f === "wait") return maturity(w) === "wait";
   return w.color === f;
 }
 function renderCave() {
@@ -287,7 +397,7 @@ function renderCave() {
   const chips = [["all", t("Toutes")], ["ready", t("Prêtes")], ["soon", t("À boire vite")], ["wait", t("À attendre")], ...presentColors.map((c) => [c, COLORS[c].label])];
   const mv = ui.moving && S.bottles.find((b) => b.id === ui.moving);
   return `
-  <div class="top"><div><div class="eyebrow">${S.bottles.length} ${pl(S.bottles.length, "bouteille", "bouteilles")} · ${S.zones.reduce((s, z) => s + z.rows * z.cols, 0)} ${t("places")}</div><h1 class="title">${t("La cave")}</h1></div>
+  <div class="top"><div><h1 class="title">${t("La cave")}</h1><div class="count-line">${S.bottles.length} ${pl(S.bottles.length, "bouteille", "bouteilles")} · ${S.zones.reduce((s, z) => s + z.rows * z.cols, 0)} ${t("places")}</div></div>
     <button class="icon-btn" id="caveSetup" aria-label="${t("Configurer la cave")}"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button></div>
   ${mv ? `<div class="banner"><span>${t("Touche la nouvelle place de « {w} »", { w: esc(wineTitle(wineById(mv.wine_id))) })}</span><button id="cancelMove">${t("Annuler")}</button></div>` : ""}
   <div class="chips">${chips.map(([k, l]) => `<button class="chip ${ui.caveFilter === k ? "on" : ""}" data-filter="${k}">${COLORS[k] ? `<i class="dot" style="--wc:${COLORS[k].css}"></i>` : ""}${l}</button>`).join("")}</div>
@@ -302,21 +412,21 @@ function zoneHTML(z, placed) {
   // Only bottles inside the zone: in the setup preview, a smaller draft leaves some outside.
   placed.filter((b) => b.zone_id === z.id && b.row < z.rows && b.col < z.cols).forEach((b) => (at[`${b.row}-${b.col}`] = b));
   const n = Object.keys(at).length;
-  let cells = `<span></span>` + Array.from({ length: z.cols }, (_, c) => `<span class="lbl">${c + 1}</span>`).join("");
+  let cells = `<span class="lbl row"></span>` + Array.from({ length: z.cols }, (_, c) => `<span class="lbl">${c + 1}</span>`).join("");
   for (let r = 0; r < z.rows; r++) {
-    cells += `<span class="lbl">${String.fromCharCode(65 + r)}</span>`;
+    cells += `<span class="lbl row">${String.fromCharCode(65 + r)}</span>`;
     for (let c = 0; c < z.cols; c++) {
       const b = at[`${r}-${c}`];
       const w = b && wineById(b.wine_id);
-      const cls = [w && !filterMatch(w) ? "dim" : "", b && ui.moving === b.id ? "sel" : "", ui.moving && !b ? "target" : ""].join(" ");
+      const cls = [w && !filterMatch(w, ui.caveFilter) ? "dim" : "", b && ui.moving === b.id ? "sel" : "", ui.moving && !b ? "target" : ""].join(" ");
       cells += b ? slotHTML(b, `data-bottle="${b.id}" data-zone="${z.id}" data-r="${r}" data-c="${c}"`).replace('class="slot', `class="slot ${cls}`)
         : `<button class="slot empty ${cls}" data-zone="${z.id}" data-r="${r}" data-c="${c}" aria-label="${t("Place {s} vide", { s: slotName(z, r, c) })}"></button>`;
     }
     if (z.kind === "shelves") cells += `<span></span><span class="shelf-line"></span>`;
   }
   const gap = z.cols > 10 ? 4 : z.cols > 7 ? 6 : 9;
-  return `<section class="zone" data-zone-id="${z.id}"><div class="zone-head"><h3>${esc(z.name)}</h3><span>${n}/${z.rows * z.cols}</span></div>
-    <div class="rack ${z.kind === "shelves" ? "shelves" : ""}" style="--cols:${z.cols};--gap:${gap}px">${cells}</div></section>`;
+  return `<section class="zone" data-zone-id="${z.id}"><div class="zone-head"><h2>${esc(z.name)}</h2><span>${n}/${z.rows * z.cols}</span></div>
+    <div class="rack ${z.kind === "shelves" ? "shelves" : ""}" style="--cols:${z.cols};--gap:${gap}px${z.cols > 8 ? ";--min:40px" : ""}">${cells}</div></section>`;
 }
 
 /* ---------- List ---------- */
@@ -324,7 +434,7 @@ function renderList() {
   const q = ui.listQuery.toLowerCase();
   let ws = S.wines.filter((w) => (ui.showGone ? true : w.in_cellar > 0));
   if (q) ws = ws.filter((w) => [w.name, w.producer, w.appellation, w.region, w.grapes, w.vintage, w.country].join(" ").toLowerCase().includes(q));
-  if (ui.listFilter !== "all") ws = ws.filter((w) => (COLORS[ui.listFilter] ? w.color === ui.listFilter : maturity(w) === ui.listFilter || (ui.listFilter === "ready" && maturity(w) === "peak")));
+  ws = ws.filter((w) => filterMatch(w, ui.listFilter));
   const sorts = {
     garde: (a, b) => PRIORITY[maturity(a)] - PRIORITY[maturity(b)] || (a.drink_until || 9e3) - (b.drink_until || 9e3),
     vintage: (a, b) => (a.vintage || 9e3) - (b.vintage || 9e3),
@@ -335,7 +445,7 @@ function renderList() {
   ws.sort(sorts[ui.listSort]);
   const chips = [["all", t("Tous")], ["ready", t("Prêts")], ["soon", t("À boire vite")], ["wait", t("À attendre")], ...Object.entries(COLORS).map(([k, v]) => [k, v.label])];
   return `
-  <div class="top"><div><div class="eyebrow">${S.wines.filter((w) => w.in_cellar > 0).length} ${t("références")}</div><h1 class="title">${t("Les vins")}</h1></div>
+  <div class="top"><div><h1 class="title">${t("Les vins")}</h1><div class="count-line">${S.wines.filter((w) => w.in_cellar > 0).length} ${t("références")}</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${S.ai ? `<button class="btn small primary" id="scanAdd"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${t(isDesktop() ? "Importer une photo" : "Scanner")}</button>` : ""}
     <button class="btn small${S.ai ? " compact" : ""}" id="manualAdd" title="${t("Saisir à la main")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span class="lbl">${t("Saisir à la main")}</span></button></div></div>
   <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -349,7 +459,7 @@ function rowWine(w) {
   return `<a class="row-wine ${w.in_cellar ? "" : "gone"}" href="#/vin/${w.id}">
     <div class="thumb">${w.photo ? `<img src="/photos/${w.photo}" alt="" loading="lazy">` : bottleArt(w, 44)}</div>
     <div class="main"><b>${esc(wineTitle(w))}</b><small>${esc(wineSub(w))}</small>
-      <small>${w.grapes ? esc(w.grapes) : COLORS[w.color]?.label || ""}${w.avg_rating ? ` · ★ ${w.avg_rating}/20` : ""}</small></div>
+      <small>${w.grapes ? esc(w.grapes) : COLORS[w.color]?.label || ""}${w.avg_rating ? ` · ${STAR}${w.avg_rating}/20` : ""}</small>${w.in_cellar ? `<small class="where">${whereIs(w)}</small>` : ""}</div>
     <div class="side"><div class="count">${w.in_cellar}<small> ${t("btl")}</small></div>${badge(w)}</div></a>`;
 }
 
@@ -371,15 +481,28 @@ function renderWine(id) {
   }[m];
   return `
   <a class="back" href="#/vins"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>${t("Les vins")}</a>
-  <div class="wine-layout"><div class="wine-main">
+  <div class="wine-layout">
   <div class="hero">
-    <div class="art">${w.photo ? `<img src="/photos/${w.photo}" alt="${t("Étiquette")}">` : bottleArt(w, 110)}</div>
+    <div class="art" style="--wc:${wc(w)}">${w.photo ? `<img src="/photos/${w.photo}" alt="${t("Étiquette")}">` : bottleArt(w, 110)}</div>
     <div><div class="eyebrow"><i class="dot" style="--wc:${wc(w)}"></i>${COLORS[w.color]?.label} · ${w.vintage || t("Non millésimé")}</div>
       <h1><button type="button" class="copyable" data-copy="${esc([wineTitle(w), w.vintage].filter(Boolean).join(" "))}" title="${t("Copier")}">${esc(wineTitle(w))}</button></h1><div class="prod">${esc([w.producer ? w.name : null, w.appellation].filter(Boolean).join(" — "))}</div>
-      <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">★ ${w.avg_rating}/20</span>` : ""}</div>
+      <div class="badges">${badge(w)}${w.avg_rating ? `<span class="score">${STAR}${w.avg_rating}/20</span>` : ""}</div>
       <button type="button" class="link wine-share" id="shareWine">${t(navigator.share ? "Partager la fiche" : "Copier la fiche")}</button></div>
   </div>
 
+  <div class="wine-where">
+  <h2 class="section">${t("Dans la cave")} <small>${bottles.length} ${pl(bottles.length, "bouteille", "bouteilles")}</small></h2>
+  ${bottles.length ? `<button class="btn wine open-one" id="drinkBtn"><svg viewBox="0 0 24 24"><path d="M8 3h8l-1 7a3 3 0 0 1-6 0zM12 13v8M8 21h8"/></svg>${t("Ouvrir une bouteille")}</button>` : ""}
+  ${bottles.length ? `<div class="locs">${bottles.map((b) => `<button class="loc" data-bottle="${b.id}">${slotHTML(b, "", "span")}${b.zone_id ? `${esc(zone(b.zone_id)?.name)} · <b>${slotName(null, b.row, b.col)}</b>` : t("À ranger")}</button>`).join("")}</div>` : `<p class="sub">${t("Plus aucune bouteille en cave.")}</p>`}
+  <div class="actions">
+    <button class="btn" id="addBottles"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Bouteilles")}</button>
+    <button class="btn" id="editWine"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${t("Modifier")}</button>
+  </div>
+  ${(() => { const r = (S.stock || []).find((x) => x.wine_id === w.id);
+    return `<p class="stock-line">${r ? `${t("Stock minimum : {n}", { n: r.min_qty })}${r.have < r.min_qty ? ` · <b>${t("à racheter")}</b>` : ""}` : ""}<button type="button" class="link" id="stockWine">${t(r ? "Modifier" : "Garder un stock minimum")}</button></p>`; })()}
+  </div>
+
+  <div class="wine-about">
   <section class="garde card mt"><div class="fieldset-title" style="margin:0 0 6px">${t("Fenêtre de garde")} <small class="muted" style="font:500 12px var(--sans)">${t(["ai", "claude"].includes(w.garde_source) ? "estimée par l'IA" : w.garde_source === "manual" ? "saisie" : "règle générale")}</small></div>
     ${gardeSVG(w)}<div class="garde-note">${verdict} ${w.drink_from ? t("Boire de <b>{a}</b> à <b>{b}</b>.", { a: w.drink_from, b: w.drink_until }) : ""}</div></section>
 
@@ -389,28 +512,20 @@ function renderWine(id) {
     ${fact("Prix", w.price ? money(w.price) : null)}${fact("Acheté", [w.purchased_from, w.purchased_at && fmtDate(w.purchased_at)].filter(Boolean).join(" · "))}
     ${fact("Notes", w.notes, true)}
   </div>
-
-  </div><div class="wine-side">
-  <h2 class="section">${t("Dans la cave")} <small>${bottles.length} ${pl(bottles.length, "bouteille", "bouteilles")}</small></h2>
-  ${bottles.length ? `<div class="locs">${bottles.map((b) => `<button class="loc" data-bottle="${b.id}">${slotHTML(b, "", "span")}${b.zone_id ? `${esc(zone(b.zone_id)?.name)} · <b>${slotName(null, b.row, b.col)}</b>` : t("À ranger")}</button>`).join("")}</div>` : `<p class="sub">${t("Plus aucune bouteille en cave.")}</p>`}
-  <div class="actions">
-    ${bottles.length ? `<button class="btn wine wide" id="drinkBtn"><svg viewBox="0 0 24 24"><path d="M8 3h8l-1 7a3 3 0 0 1-6 0zM12 13v8M8 21h8"/></svg>${t("Ouvrir une bouteille")}</button>` : ""}
-    <button class="btn" id="addBottles"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Bouteilles")}</button>
-    <button class="btn" id="editWine"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>${t("Modifier")}</button>
   </div>
-  ${(() => { const r = (S.stock || []).find((x) => x.wine_id === w.id);
-    return `<p class="stock-line">${r ? `${t("Stock minimum : {n}", { n: r.min_qty })}${r.have < r.min_qty ? ` · <b>${t("à racheter")}</b>` : ""}` : ""}<button type="button" class="link" id="stockWine">${t(r ? "Modifier" : "Garder un stock minimum")}</button></p>`; })()}
 
+  <div class="wine-past">
   <h2 class="section">${t("Dégustations")} <small>${tastings.length || ""}</small></h2>
   ${tastings.length ? `<div class="list">${tastings.map((t) => tastingHTML(t, false)).join("")}</div>` : `<p class="sub">${t("Pas encore goûté. Tes notes apparaîtront ici à chaque bouteille ouverte.")}</p>`}
   <div class="actions"><button class="btn ghost danger wide" id="delWine">${t("Supprimer ce vin")}</button></div></div></div>`;
 }
 function tastingHTML(t, withWine = true) {
   const w = wineById(t.wine_id);
-  return `<div class="tasting" ${withWine ? `data-wine="${t.wine_id}"` : ""}>
+  const tag = withWine ? "a" : "div";
+  return `<${tag} class="tasting"${withWine ? ` href="#/vin/${t.wine_id}"` : ""}>
     <div class="th"><b>${withWine && w ? esc(wineTitle(w)) + (w.vintage ? " " + w.vintage : "") : fmtDate(t.date)}</b>${t.rating != null ? `<span class="score">${t.rating}/20</span>` : ""}</div>
     ${t.notes ? `<p>${esc(t.notes)}</p>` : ""}
-    <div class="meta">${[withWine ? fmtDate(t.date) : null, t.food, t.occasion].filter(Boolean).map(esc).join(" · ")}</div></div>`;
+    <div class="meta">${[withWine ? fmtDate(t.date) : null, t.food, t.occasion].filter(Boolean).map(esc).join(" · ")}</div></${tag}>`;
 }
 
 /* ---------- Journal ---------- */
@@ -425,11 +540,11 @@ function renderJournal() {
     if (mth !== last) { out += `<div class="month">${mth}</div>`; last = mth; }
     out += tastingHTML(t);
   }
-  return `<div class="eyebrow">${t("Carnet de dégustation")}</div><h1 class="title">${t("Le carnet")}</h1>
-  <div class="stats" style="grid-template-columns:repeat(3,1fr)">
+  return `<h1 class="title">${t("Le carnet")}</h1>
+  <div class="stats">
     <div class="stat"><b>${ts.length}</b><span>${pl(ts.length, "bouteille", "bouteilles")} ${pl(ts.length, "ouverte", "ouvertes")}</span></div>
     <div class="stat accent"><b>${avg}</b><span>${t("note moyenne")}</span></div>
-    <div class="stat"><b style="font-size:18px;line-height:1.25">${best ? esc(wineTitle(wineById(best.wine_id) || {})) : "–"}</b><span>${t("coup de cœur")}</span></div></div>
+    <div class="stat"><b>${best ? esc(wineTitle(wineById(best.wine_id) || {})) : "–"}</b><span>${t("coup de cœur")}</span></div></div>
   ${renderTaste()}
   ${renderShopping()}
   ${ts.length ? `<h2 class="section">${t("Dégustations")}</h2><div class="journal">${out}</div>` : `<div class="empty mt">${moonArt()}<b>${t("Rien encore")}</b>${t("Quand tu ouvres une bouteille, note-la ici : date, note, plat, impressions.")}</div>`}`;
@@ -509,7 +624,7 @@ function openStockRule(rule) {
       try { await api(r.id ? `/api/stock/${r.id}` : "/api/stock", r.id ? "PUT" : "POST", body); await done("Règle enregistrée"); }
       catch (err) { toast(err.message, true); }
     };
-    $("#stockDel", f)?.addEventListener("click", async () => { await api(`/api/stock/${r.id}`, "DELETE"); await done("Règle supprimée"); });
+    $("#stockDel", f)?.addEventListener("click", (e) => send(e.currentTarget, async () => { await api(`/api/stock/${r.id}`, "DELETE"); await done("Règle supprimée"); }));
   });
 }
 
@@ -641,7 +756,7 @@ function copyFallback(text, copied) {
   try { ok = document.execCommand("copy"); } catch { ok = false; }
   ta.remove();
   if (ok) return toast(copied);
-  openSheet(`<div class="eyebrow">${t("Copier")}</div><h2>${t("Sélectionne le texte et copie-le")}</h2>
+  openSheet(`<h2>${t("Sélectionne le texte et copie-le")}</h2>
     <textarea class="copy-box" readonly rows="12">${esc(text)}</textarea>`, (el) => { const box = $(".copy-box", el); box.focus(); box.select(); });
 }
 
@@ -661,7 +776,7 @@ function wineText(w) {
 function openShopping() {
   let mode = "taste", distance = 2;
   const seg = (attr, opts, cur) => Object.entries(opts).map(([k, l]) => `<button type="button" data-${attr}="${k}" aria-pressed="${String(k) === String(cur)}" class="${String(k) === String(cur) ? "on" : ""}">${t(l)}</button>`).join("");
-  openSheet(`<div class="eyebrow">${t("À acheter")}</div><h2>${t("Me proposer des vins")}</h2>
+  openSheet(`<h2>${t("Me proposer des vins")}</h2>
     <div class="sub">${t("L'IA part de ton profil et de ta cave, et propose six vins à acheter.")}</div>
     <form class="form mt" id="shopForm">
       <div class="seg two">${seg("m", SHOP_MODES, mode)}</div>
@@ -698,7 +813,7 @@ function openShopping() {
 function openTaste() {
   const pr = S.taste?.prefs || {};
   let colors = new Set(pr.colors || []), style = pr.style || "";
-  openSheet(`<div class="eyebrow">${t("Ce que tu aimes")}</div><h2>${t("Ajuster mon profil")}</h2>
+  openSheet(`<h2>${t("Ajuster mon profil")}</h2>
     <div class="sub">${t("Le carnet fait le reste : chaque bouteille notée affine le profil.")}</div>
     <form class="form mt" id="tasteForm">
       <div class="fieldset-title">${t("Couleurs préférées")}</div>
@@ -731,7 +846,7 @@ function openTaste() {
 /* ---------- Settings ---------- */
 function renderSettings() {
   return `<div class="narrow">
-  <div class="top"><div><div class="eyebrow">${AUTH.user ? esc(AUTH.user.username) : "Apogee"}</div><h1 class="title">${t("Réglages")}</h1></div></div>
+  <div class="top"><div><h1 class="title">${t("Réglages")}</h1></div></div>
   ${S.ai_error ? `<div class="card mt" style="border-color:var(--m-soon)"><b>${t("IA désactivée")}</b>
     <p class="sub" style="margin:6px 0 0">${esc(S.ai_error)}</p>
     <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.")}</p></div>` : ""}
@@ -1030,6 +1145,7 @@ async function startImport(file) {
 function bindView(name, arg) {
   const v = $("#view");
   if (name === "" || name === undefined) {
+    bindApex();
     $("#emptyScan")?.addEventListener("click", startScan);
     $("#emptyManual")?.addEventListener("click", () => openWineForm(null));
     $("#pairForm")?.addEventListener("submit", async (e) => {
@@ -1050,7 +1166,7 @@ function bindView(name, arg) {
     if (arg === "config") { history.replaceState(null, "", "#/cave"); openCaveSetup(); }
     $$("[data-filter]").forEach((c) => c.onclick = () => { ui.caveFilter = c.dataset.filter; route(); });
     $("#cancelMove")?.addEventListener("click", () => { ui.moving = null; route(); });
-    $("#autoPlace")?.addEventListener("click", async () => { await api("/api/bottles/autoplace", "POST", {}); await reload(); route(); toast(t("Bouteilles rangées")); });
+    $("#autoPlace")?.addEventListener("click", (e) => send(e.currentTarget, async () => { await api("/api/bottles/autoplace", "POST", {}); await reload(); route(); toast(t("Bouteilles rangées")); }));
     $$(".slot", v).forEach((s) => s.onclick = () => { hidePeek(); onSlot(s); });
     $$(".slot.full", v).forEach((s) => {
       s.onmouseenter = () => canHover.matches && showPeek(s);
@@ -1077,9 +1193,9 @@ function bindView(name, arg) {
     $$("[data-copy]").forEach((b) => b.onclick = () => copyText(b.dataset.copy, t("Copié")));
     $("#shareWine").onclick = () => shareText(wineText(w), wineTitle(w), t("Fiche copiée"));
     $("#stockWine").onclick = () => openStockRule((S.stock || []).find((x) => x.wine_id === w.id) || { wine_id: w.id });
-    $("#delWine").onclick = async () => {
+    $("#delWine").onclick = (e) => {
       if (!confirm(t("Supprimer « {w} », ses bouteilles et ses dégustations ?", { w: wineTitle(w) }))) return;
-      await api(`/api/wines/${w.id}`, "DELETE"); await reload(); location.hash = "#/vins"; toast(t("Vin supprimé"));
+      send(e.currentTarget, async () => { await api(`/api/wines/${w.id}`, "DELETE"); await reload(); location.hash = "#/vins"; toast(t("Vin supprimé")); });
     };
     $$(".loc").forEach((l) => l.onclick = () => openBottle(S.bottles.find((b) => b.id === Number(l.dataset.bottle))));
   }
@@ -1108,7 +1224,7 @@ async function onSlot(el) {
     if (bid === ui.moving) { ui.moving = null; return route(); }
     if (!hasPlace) { ui.moving = bid; return route(); } // pick another bottle from the tray
     try { await api(`/api/bottles/${ui.moving}/move`, "POST", { zone_id: Number(el.dataset.zone), row: Number(el.dataset.r), col: Number(el.dataset.c) }); }
-    catch (e) { toast(e.message, true); }
+    catch (e) { return toast(e.message, true); }
     ui.moving = null; await reload(); route(); toast(t(bid ? "Bouteilles échangées" : "Bouteille déplacée"));
     return;
   }
@@ -1164,7 +1280,7 @@ function zoneEditHTML(z) {
 }
 
 function caveSetupHTML() {
-  return `<div class="eyebrow">${t("La cave")}</div><h2>${t("Configurer la cave")}</h2>
+  return `<h2>${t("Configurer la cave")}</h2>
   <p class="sub">${t("Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).")}</p>
   <div class="zedits">${S.zones.length ? S.zones.map(zoneEditHTML).join("") : `<div class="empty">${t("Aucune zone pour l'instant.")}</div>`}</div>
   <div class="sheet-actions"><button type="button" class="btn wide" id="addZone"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une zone")}</button></div>`;
@@ -1255,29 +1371,60 @@ function bindZoneEdit(sec) {
 let SHEET_OPENER = null;
 // Run once when the open panel closes (then forgotten): a panel that changed the page behind it tidies up.
 let SHEET_ONCLOSE = null;
+// Tells whether the open panel holds something typed that closing would lose.
+let SHEET_DIRTY = null;
+// An open panel has its own history entry, so that Back closes it instead of leaving the page.
+let SHEET_ENTRY = false;
 function openSheet(html, bind) {
   PASTE_TARGET = null;
-  SHEET_ONCLOSE = null;
+  SHEET_ONCLOSE = SHEET_DIRTY = null;
   $("#backdrop").classList.remove("clear");
   if (!$("#sheet").classList.contains("on")) SHEET_OPENER = document.activeElement;
+  if (!SHEET_ENTRY) { history.pushState({ sheet: true }, ""); SHEET_ENTRY = true; }
   $("#sheetBody").innerHTML = html;
+  $("#sheet").setAttribute("aria-label", $("h2", $("#sheetBody"))?.textContent || "");
   $("#sheet").scrollTop = 0;
   $("#backdrop").classList.add("on"); $("#sheet").classList.add("on");
+  $("#view").inert = $("#tabbar").inert = true;
   bind && bind($("#sheetBody"));
   // Keyboard users land in the sheet; on a phone, focusing a field would open the keyboard, so the sheet itself takes it.
   $("#sheet").focus({ preventScroll: true });
 }
-function closeSheet() {
+// `next`: the page to go to, which takes the place of the panel in the history.
+function closeSheet(next) {
   PASTE_TARGET = null;
-  const open = $("#sheet").classList.contains("on");
+  const open = $("#sheet").classList.contains("on"), entry = SHEET_ENTRY;
   $("#backdrop").classList.remove("on"); $("#sheet").classList.remove("on");
+  $("#view").inert = $("#tabbar").inert = false;
   if (open && SHEET_OPENER && document.contains(SHEET_OPENER)) SHEET_OPENER.focus({ preventScroll: true });
   SHEET_OPENER = null;
   const done = SHEET_ONCLOSE;
-  SHEET_ONCLOSE = null;
+  SHEET_ONCLOSE = SHEET_DIRTY = null;
+  SHEET_ENTRY = false;
+  if (next && next !== location.hash) location.replace(next);
+  else if (entry) history.back();
   if (open && done) done();
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#sheet").classList.contains("on")) closeSheet(); });
+// Closing by hand: asks first when something typed would be lost.
+function dismissSheet() {
+  if (SHEET_DIRTY?.() && !confirm(t("Fermer sans enregistrer ? Ce que tu as saisi sera perdu."))) return false;
+  closeSheet();
+  return true;
+}
+window.addEventListener("popstate", () => {
+  if (!SHEET_ENTRY) return;
+  SHEET_ENTRY = false; // Back has already left the panel's entry
+  if (!dismissSheet()) { history.pushState({ sheet: true }, ""); SHEET_ENTRY = true; }
+});
+// A link in the panel leads to a page: Back from there returns to the page behind the panel.
+$("#sheetBody").addEventListener("click", (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  closeSheet(a.getAttribute("href"));
+});
+$("#sheetClose").onclick = dismissSheet;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#sheet").classList.contains("on")) dismissSheet(); });
 
 // Phone: pull the sheet down to close it, like iOS sheets. Only when it is scrolled to the top,
 // so pulling down inside a long form still scrolls it. On a computer the sheet is a side panel.
@@ -1302,11 +1449,11 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#shee
     const fast = dy > 40 && dy / Math.max(1, performance.now() - t0) > 0.6;
     const far = dy > Math.min(140, sheet.offsetHeight * 0.25);
     reset();
-    if (fast || far) closeSheet();
+    if (fast || far) dismissSheet();
   });
   sheet.addEventListener("touchcancel", reset);
 })();
-$("#backdrop").onclick = closeSheet;
+$("#backdrop").onclick = dismissSheet;
 
 function openBottle(b) {
   const w = wineById(b.wine_id), z = S.zones.find((z) => z.id === b.zone_id);
@@ -1320,18 +1467,22 @@ function openBottle(b) {
       ${b.zone_id ? `<button class="btn ghost" data-a="unplace">${t("Retirer de sa place (à ranger)")}</button>` : ""}
     </div>`, (el) => {
     $("[data-a=drink]", el).onclick = () => openDrink(w, b);
-    $("[data-a=move]", el).onclick = () => { closeSheet(); ui.moving = b.id; if (location.hash !== "#/cave") location.hash = "#/cave"; else route(); };
-    $("[data-a=unplace]", el)?.addEventListener("click", async () => { await api(`/api/bottles/${b.id}/move`, "POST", { zone_id: null }); await reload(); closeSheet(); route(); });
+    $("[data-a=move]", el).onclick = () => { ui.moving = b.id; const here = location.hash === "#/cave"; closeSheet("#/cave"); if (here) route(); };
+    $("[data-a=unplace]", el)?.addEventListener("click", (e) => send(e.currentTarget, async () => { await api(`/api/bottles/${b.id}/move`, "POST", { zone_id: null }); await reload(); closeSheet(); route(); }));
   });
 }
 
 function openDrink(w, bottle) {
   const bs = S.bottles.filter((b) => b.wine_id === w.id);
-  const b = bottle || bs.find((x) => !x.zone_id) || bs[0];
+  let b = bottle || bs.find((x) => !x.zone_id) || bs[0], rated = false;
   if (!b) return;
-  openSheet(`<div class="eyebrow">${t("Ouvrir une bouteille")}</div><h2>${esc(wineTitle(w))}</h2><div class="sub">${esc(wineSub(w))}</div>
+  const place = (x) => { const z = S.zones.find((z) => z.id === x.zone_id); return z ? `<b>${slotName(z, x.row, x.col)}</b> · ${esc(z.name)}` : t("À ranger"); };
+  const pick = !bottle && bs.length > 1;
+  openSheet(`<div class="eyebrow">${t("Ouvrir une bouteille")}</div><h2>${esc(wineTitle(w))}</h2><div class="sub">${esc(wineSub(w))}${pick ? "" : ` · ${place(b)}`}</div>
     <form class="form mt" id="drinkForm">
-      <div class="range"><div class="val"><span id="rv">15</span><small>/20</small></div><input type="range" name="rating" aria-label="${t("Note sur 20")}" min="0" max="20" step="0.5" value="15"></div>
+      ${pick ? `<fieldset class="which"><legend>${t("Quelle bouteille ?")}</legend><div class="locs">${bs.map((x) =>
+        `<label class="loc"><input type="radio" name="bottle" value="${x.id}"${x === b ? " checked" : ""}><span>${place(x)}</span></label>`).join("")}</div></fieldset>` : ""}
+      <div class="range unrated"><div class="val" id="rv">${t("Sans note")}</div><input type="range" name="rating" aria-label="${t("Note sur 20")}" min="0" max="20" step="0.5" value="15"></div>
       <label class="f">${t("Impressions")}<textarea name="notes" placeholder="${t("Nez, bouche, finale, évolution…")}"></textarea></label>
       <div class="grid2"><label class="f">${t("Plat")}<input type="text" name="food" placeholder="${t("Côte de bœuf")}"></label>
         <label class="f">${t("Occasion")}<input type="text" name="occasion" placeholder="${t("Dîner entre amis")}"></label></div>
@@ -1339,13 +1490,24 @@ function openDrink(w, bottle) {
       <label class="toggle">${t("Offerte (pas de dégustation)")}<input type="checkbox" name="gifted"></label>
       <button class="btn wine" type="submit">${t("Valider")}</button></form>`, (el) => {
     const f = $("#drinkForm", el);
-    f.rating.oninput = () => ($("#rv", el).textContent = f.rating.value);
+    // No rating is saved until the slider has been touched.
+    f.rating.setAttribute("aria-valuetext", t("Sans note"));
+    f.rating.oninput = f.rating.onclick = () => {
+      rated = true;
+      f.rating.removeAttribute("aria-valuetext");
+      $(".range", f).classList.remove("unrated");
+      $("#rv", el).innerHTML = `${f.rating.value}<small>/20</small>`;
+    };
+    $$("[name=bottle]", f).forEach((i) => (i.onchange = () => (b = bs.find((x) => x.id === Number(i.value)))));
+    SHEET_DIRTY = () => rated || [f.notes, f.food, f.occasion].some((i) => i.value.trim());
     f.gifted.onchange = () => $$("textarea, input[type=range], [name=food], [name=occasion]", f).forEach((i) => (i.disabled = f.gifted.checked));
-    f.onsubmit = async (e) => {
+    f.onsubmit = (e) => {
       e.preventDefault();
-      await api(`/api/bottles/${b.id}/drink`, "POST", { rating: f.rating.value, notes: f.notes.value, food: f.food.value, occasion: f.occasion.value, date: f.date.value, gifted: f.gifted.checked });
-      await reload(); closeSheet(); route();
-      toast(t(f.gifted.checked ? "Bouteille offerte 🎁" : "Santé ! 🍷 Ajoutée au carnet"));
+      send($("[type=submit]", f), async () => {
+        await api(`/api/bottles/${b.id}/drink`, "POST", { rating: rated ? f.rating.value : null, notes: f.notes.value, food: f.food.value, occasion: f.occasion.value, date: f.date.value, gifted: f.gifted.checked });
+        await reload(); closeSheet(); route();
+        toast(t(f.gifted.checked ? "Bouteille offerte 🎁" : "Santé ! 🍷 Ajoutée au carnet"));
+      });
     };
   });
 }
@@ -1357,7 +1519,7 @@ function openAddBottles(w) {
     <label class="toggle">${t("Ranger automatiquement dans les places libres")}<input type="checkbox" id="ap" checked></label>
     <button class="btn primary" id="go">${t("Ajouter")}</button></div>`, (el) => {
     $$("[data-s]", el).forEach((b) => b.onclick = () => { n = Math.max(1, Math.min(48, n + Number(b.dataset.s))); $("#n", el).textContent = n; });
-    $("#go", el).onclick = async () => { await api(`/api/wines/${w.id}/bottles`, "POST", { quantity: n, auto_place: $("#ap", el).checked }); await reload(); closeSheet(); route(); toast(pl(n, "{n} bouteille ajoutée", "{n} bouteilles ajoutées")); };
+    $("#go", el).onclick = (e) => send(e.currentTarget, async () => { await api(`/api/wines/${w.id}/bottles`, "POST", { quantity: n, auto_place: $("#ap", el).checked }); await reload(); closeSheet(); route(); toast(pl(n, "{n} bouteille ajoutée", "{n} bouteilles ajoutées")); });
   });
 }
 
@@ -1369,10 +1531,10 @@ function openWineForm(w, place, scanFile, from) {
   if (!w && from?.prefill?.drink_from) d.garde_source = "ai";
   let qty = 1, gardeTouched = (editing && d.garde_source !== "auto") || d.garde_source === "ai";
   const field = (name, label, type = "text", attrs = "") => `<label class="f">${t(label)}<input type="${type}" name="${name}" value="${esc(d[name] ?? "")}" ${attrs}></label>`;
-  openSheet(`<div class="eyebrow">${t(editing ? "Modifier" : "Nouveau vin")}</div><h2>${editing ? esc(wineTitle(w)) : t("Ajouter à la cave")}</h2>
+  openSheet(`${editing ? `<div class="eyebrow">${t("Modifier")}</div>` : ""}<h2>${editing ? esc(wineTitle(w)) : t("Ajouter à la cave")}</h2>
   <form class="form mt" id="wf" autocomplete="off">
     <div class="photo-pick"><button type="button" class="ph" id="ph">${d.photo ? `<img src="/photos/${d.photo}" alt="">` : `<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>`}</button>
-      <div><button type="button" class="btn ai hide" id="aiBtn">${t("✨ Lire l'étiquette")}</button>
+      <div><button type="button" class="btn ai hide" id="aiBtn">${t("Lire l'étiquette")}</button>
         <p id="phHint">${t(d.photo ? "Touche la photo pour la changer." : scanFile ? "Lecture en cours…" : isDesktop() ? "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image." : "Photographie l'étiquette (facultatif).")}</p></div></div>
     <div id="aiNote"></div>
 
@@ -1411,6 +1573,8 @@ function openWineForm(w, place, scanFile, from) {
     ["drink_from", "drink_peak", "drink_until"].forEach((k) => f[k].addEventListener("input", () => { gardeTouched = true; d.garde_source = "manual"; preview(); }));
     $("#suggest", el).onclick = () => { gardeTouched = false; autoGarde(true); };
     if (!editing) autoGarde(); else preview();
+    const before = JSON.stringify(val());
+    SHEET_DIRTY = () => JSON.stringify(val()) !== before;
     if (d.photo && S.ai) $("#aiBtn", el).classList.remove("hide");
 
     $$("[data-s]", el).forEach((b) => b.onclick = () => { qty = Math.max(1, Math.min(48, qty + Number(b.dataset.s))); $("#qty", el).textContent = qty; });
@@ -1440,10 +1604,10 @@ function openWineForm(w, place, scanFile, from) {
         if (r.color) { d.color = r.color; $$("#colors button", el).forEach((x) => x.classList.toggle("on", x.dataset.c === r.color)); }
         if (r.drink_from) { d.garde_source = "ai"; gardeTouched = true; }
         preview();
-        $("#aiNote", el).innerHTML = `<div class="ai-note">${t("✓ Fiche pré-remplie, vérifie avant d'enregistrer.")}${r.garde_note ? "<br>🍷 " + esc(r.garde_note) : ""}</div>`;
+        $("#aiNote", el).innerHTML = `<div class="ai-note">${t("Fiche pré-remplie, vérifie avant d'enregistrer.")}${r.garde_note ? "<br>" + esc(r.garde_note) : ""}</div>`;
         if (!editing) suggestExisting(r);
       } catch (e) { $("#aiNote", el).innerHTML = ""; toast(e.message, true); }
-      btn.disabled = false; btn.textContent = t("✨ Relire l'étiquette");
+      btn.disabled = false; btn.textContent = t("Relire l'étiquette");
     };
     $("#aiBtn", el).onclick = runAI;
 
@@ -1464,11 +1628,11 @@ function openWineForm(w, place, scanFile, from) {
       catch (e) { $("#aiNote", el).innerHTML = ""; toast(e.message, true); }
     })();
 
-    f.onsubmit = async (e) => {
+    f.onsubmit = (e) => {
       e.preventDefault();
       const body = val();
       if (!body.producer && !body.name && !body.appellation) return toast(t("Donne au moins un domaine, une cuvée ou une appellation"), true);
-      try {
+      send($("[type=submit]", f), async () => {
         if (editing) { await api(`/api/wines/${w.id}`, "PUT", body); await reload(); closeSheet(); route(); toast(t("Fiche mise à jour")); return; }
         const { id } = await api("/api/wines", "POST", { ...body, quantity: qty, auto_place: !place });
         if (from?.shopItem) await api(`/api/shopping/items/${from.shopItem}`, "PUT", { status: "bought", wine_id: id });
@@ -1478,9 +1642,9 @@ function openWineForm(w, place, scanFile, from) {
           await api(`/api/bottles/${bs[0].id}/move`, "POST", place);
           if (bs.length > 1) await api("/api/bottles/autoplace", "POST", {});
         }
-        await reload(); closeSheet(); location.hash = `#/vin/${id}`; route();
+        await reload(); closeSheet(`#/vin/${id}`); route();
         toast(pl(qty, "{n} bouteille ajoutée", "{n} bouteilles ajoutées") + " 🍷");
-      } catch (err) { toast(err.message, true); }
+      });
     };
   });
 }
@@ -1515,7 +1679,7 @@ function pickPhoto(cb) {
 }
 function startScan() { pickPhoto((file) => openWineForm(null, null, file)); }
 function openAddChooser() {
-  openSheet(`<div class="eyebrow">${t("Nouveau vin")}</div><h2>${t("Ajouter à la cave")}</h2>
+  openSheet(`<h2>${t("Ajouter à la cave")}</h2>
     <div class="sheet-actions">
       ${S.ai ? `<button class="btn primary" id="chScan"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>${t(isDesktop() ? "Importer une photo d'étiquette" : "Scanner l'étiquette")}</button>` : ""}
       <button class="btn${S.ai ? "" : " primary"}" id="chManual">${t("Saisir à la main")}</button></div>
@@ -1546,7 +1710,6 @@ document.addEventListener("drop", (e) => {
   if (file) takeImage(file);
 });
 $("#tabAdd").onclick = () => (isDesktop() ? openAddChooser() : S.ai ? startScan() : openWineForm(null));
-document.addEventListener("keydown", (e) => e.key === "Escape" && closeSheet());
 // Installed app (home screen, Dock): it can stay in memory for days without reloading the page.
 // When it comes back to the foreground, reload if the server serves a different front end.
 let WEB_VERSION = null;
@@ -1566,9 +1729,7 @@ async function boot() {
   await reload(); route();
 }
 boot().catch((e) => {
-  // fetch() rejects with a TypeError when the server cannot be reached at all: say that in words.
-  const why = e instanceof TypeError ? t("Le serveur ne répond pas. Vérifie qu'Apogee tourne et que tu es sur le bon réseau.") : e.message;
-  $("#view").innerHTML = `<div class="empty mt"><b>${t("Apogee injoignable")}</b><p>${esc(why)}</p>
+  $("#view").innerHTML = `<div class="empty mt"><b>${t("Apogee injoignable")}</b><p>${esc(e.message)}</p>
     <button class="btn" id="retry">${t("Réessayer")}</button></div>`;
   $("#retry").addEventListener("click", () => location.reload());
 });

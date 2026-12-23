@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Apogee</title>
-<meta name="theme-color" content="#14100f">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="eb-garamond.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -29,8 +30,8 @@
 </nav>
 
 <div class="sheet-backdrop" id="backdrop"></div>
-<section class="sheet" id="sheet" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip"></div><div id="sheetBody"></div></section>
-<div class="toast" id="toast"></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip"></div><button type="button" class="sheet-close" id="sheetClose" aria-label="Fermer" data-i18n-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div id="sheetBody"></div></section>
+<div class="toast" id="toast" role="status"></div>
 <input type="file" id="fileInput" accept="image/*" capture="environment" hidden>
 
 <script src="i18n.js"></script>
