@@ -34,7 +34,7 @@ const EN = {
 
   // Cellar map
   "Toutes": "All", "Prêtes": "Ready", "places": "slots", "Touche la nouvelle place de « {w} »": "Tap the new slot for “{w}”",
-  "Annuler": "Cancel", "Fermer": "Close", "Fermer sans enregistrer ? Ce que tu as saisi sera perdu.": "Close without saving? What you typed will be lost.",
+  "Annuler": "Cancel", "Fermer": "Close",
   "Quelle bouteille ?": "Which bottle?", "Sans note": "Not rated", "À ranger ({n})": "To place ({n})", "Ranger automatiquement": "Place automatically",
   "Touche une bouteille puis sa place.": "Tap a bottle, then its slot.", "Place {s} vide": "Empty slot {s}",
   "Bouteilles rangées": "Bottles placed", "Bouteilles échangées": "Bottles swapped", "Bouteille déplacée": "Bottle moved",
@@ -99,7 +99,7 @@ const EN = {
   "Dans la cave": "In the cellar", "À ranger": "To place", "Plus aucune bouteille en cave.": "No bottles left in the cellar.",
   "Ouvrir une bouteille": "Open a bottle", "Bouteilles": "Bottles", "Modifier": "Edit", "Dégustations": "Tastings",
   "Pas encore goûté. Tes notes apparaîtront ici à chaque bouteille ouverte.": "Not tasted yet. Your notes will show up here for each bottle opened.",
-  "Supprimer ce vin": "Delete this wine", "Supprimer « {w} », ses bouteilles et ses dégustations ?": "Delete “{w}”, its bottles and its tastings?",
+  "Supprimer ce vin": "Delete this wine",
   "Vin supprimé": "Wine deleted", "Pas de fenêtre de garde renseignée.": "No drinking window set.",
   "Fenêtre de garde {a} à {b}": "Drinking window {a} to {b}", "apogée {y}": "peak {y}", "aujourd'hui": "today",
 
@@ -112,8 +112,7 @@ const EN = {
   "Nom": "Name", "Casier (grille)": "Rack (grid)", "Clayettes": "Shelves", "Lignes": "Rows", "Bouteilles par clayette": "Bottles per shelf",
   "Colonnes": "Columns", "Enregistrer": "Save", "Supprimer": "Delete", "Ajouter une zone": "Add a zone",
   "Exporter la cave (CSV, tableur)": "Export the cellar (CSV, spreadsheet)", "Exporter toutes les données (JSON)": "Export all data (JSON)", "Importer un fichier": "Import a file", "Import : CSV, CellarTracker, Vivino ou export Apogee.": "Import: CSV, CellarTracker, Vivino or an Apogee export.",
-  "{n} bouteille(s) sortiront de la zone et iront dans « À ranger ». Continuer ?": "{n} bottle(s) will leave the zone and go to “To place”. Continue?",
-  "« {z} » enregistrée": "“{z}” saved", "Supprimer cette zone ? Ses bouteilles iront dans « À ranger ».": "Delete this zone? Its bottles will go to “To place”.",
+  "« {z} » enregistrée": "“{z}” saved",
   "Cave électrique": "Wine fridge", "Zone ajoutée": "Zone added", "Langue": "Language",
   "IA désactivée": "AI disabled",
   "Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.": "Fix the configuration (docker-compose.yml or environment variables), then restart Apogee.",
@@ -126,7 +125,7 @@ const EN = {
   "Mot de passe actuel": "Current password", "Nouveau mot de passe": "New password",
   "Changer le mot de passe": "Change password", "Se déconnecter": "Sign out", "Membres du foyer": "Household members",
   "Chargement…": "Loading…", "Administrateur": "Admin", "Ajouter un membre": "Add a member", "admin": "admin", "toi": "you",
-  "Supprimer ce membre ? Il sera déconnecté.": "Delete this member? They will be signed out.", "Membre ajouté": "Member added",
+  "Membre ajouté": "Member added",
   "Mot de passe changé": "Password changed",
 
   // Import
@@ -180,6 +179,27 @@ const EN = {
   "Ranger {n} bouteilles": "Put away {n} bottles",
   "Retirer cette bouteille de la série ?": "Remove this bottle from the batch?",
   "liste « wines » invalide": "invalid “wines” list",
+
+  // Duplicates
+  "Une autre fiche décrit le même vin.": "Another page describes the same wine.", "{n} autres fiches décrivent le même vin.": "{n} other pages describe the same wine.",
+  "Fusionner les fiches": "Merge the pages", "Fiches fusionnées": "Pages merged",
+  "ces deux fiches ne sont pas le même vin": "these two pages are not the same wine",
+
+  // Confirmations
+  "Fermer sans enregistrer ?": "Close without saving?",
+  "Ce que tu as saisi sera perdu.": "What you typed will be lost.",
+  "Supprimer « {w} » ?": "Delete “{w}”?",
+  "Ses bouteilles et ses dégustations seront supprimées aussi.": "Its bottles and tastings will be deleted too.",
+  "Réduire cette zone ?": "Shrink this zone?",
+  "{n} bouteille(s) sortiront de la zone et iront dans « À ranger ».": "{n} bottle(s) will leave the zone and go to “To place”.",
+  "Réduire": "Shrink",
+  "Supprimer cette zone ?": "Delete this zone?",
+  "Ses bouteilles iront dans « À ranger ».": "Its bottles will go to “To place”.",
+  "Supprimer ce membre ?": "Delete this member?",
+  "Il sera déconnecté.": "They will be signed out.",
+  "Fusionner ces {n} fiches ?": "Merge these {n} pages?",
+  "Tout ira sur une seule fiche. Les bouteilles gardent leur place et les dégustations sont conservées. C'est définitif.": "Everything goes on one page. Bottles keep their slots and tastings are kept. This cannot be undone.",
+  "Fusionner": "Merge",
 
   // Wine form
   "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "Lire l'étiquette": "Read the label",

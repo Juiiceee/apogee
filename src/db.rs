@@ -483,6 +483,68 @@ pub fn delete_wine(conn: &Connection, id: i64) -> Result<Value, ApiError> {
     Ok(ok())
 }
 
+/// `POST /api/wines/:id/merge`: the wine `from` is the same as `id`. Its bottles (which stay in their slots),
+/// tastings and links move to `id`, whose empty fields it fills; then it is deleted.
+pub fn merge_wines(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let from = py_int(get(body, "from"))?;
+    let identity = |w: i64| {
+        conn.query_row(
+            "SELECT vintage, color, COALESCE(size_ml, 750) FROM wines WHERE id = ?",
+            [w],
+            |r| Ok((r.get::<_, Sql>(0)?, r.get::<_, Sql>(1)?, r.get::<_, Sql>(2)?)),
+        )
+        .optional()
+    };
+    let (Some(a), Some(b)) = (identity(id)?, identity(from)?) else {
+        return Ok(None);
+    };
+    if id == from || a != b {
+        return Err(ApiError::bad("ces deux fiches ne sont pas le même vin"));
+    }
+    for table in ["bottles", "tastings", "shopping_items"] {
+        conn.execute(&format!("UPDATE {table} SET wine_id = ? WHERE wine_id = ?"), [id, from])?;
+    }
+    // One minimum stock per wine: the one of the page kept, if it has one.
+    conn.execute(
+        "UPDATE stock_rules SET wine_id = ?1 WHERE wine_id = ?2
+         AND NOT EXISTS (SELECT 1 FROM stock_rules WHERE wine_id = ?1)",
+        [id, from],
+    )?;
+    // The drinking window goes as a whole.
+    conn.execute(
+        "UPDATE wines SET (drink_from, drink_peak, drink_until, garde_source) =
+           (SELECT drink_from, drink_peak, drink_until, garde_source FROM wines WHERE id = ?2)
+         WHERE id = ?1 AND drink_from IS NULL AND drink_until IS NULL",
+        [id, from],
+    )?;
+    for f in [
+        "name",
+        "producer",
+        "appellation",
+        "region",
+        "country",
+        "grapes",
+        "price",
+        "purchased_at",
+        "purchased_from",
+        "photo",
+    ] {
+        conn.execute(
+            &format!("UPDATE wines SET {f} = COALESCE({f}, (SELECT {f} FROM wines WHERE id = ?2)) WHERE id = ?1"),
+            [id, from],
+        )?;
+    }
+    // Notes are never lost: both are kept when they differ.
+    conn.execute(
+        "UPDATE wines SET notes = CASE WHEN COALESCE(wines.notes, '') = '' THEN o.notes
+                                       ELSE wines.notes || char(10) || o.notes END
+         FROM (SELECT notes FROM wines WHERE id = ?2) AS o
+         WHERE wines.id = ?1 AND COALESCE(o.notes, '') NOT IN ('', COALESCE(wines.notes, ''))",
+        [id, from],
+    )?;
+    delete_wine(conn, from).map(Some)
+}
+
 /// `int(b.get("quantity") or 1)`.
 pub fn quantity(body: &Map<String, Value>) -> Result<i64, ApiError> {
     let q = get(body, "quantity");
