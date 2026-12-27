@@ -1526,36 +1526,57 @@ function openDrink(w, bottle) {
 }
 
 // « Place »: automatic, or slots tapped on the plan of the cellar, one per bottle.
-function placePicker(box, picks, qty, auto = () => true) {
-  let open = false;
+// `wine()`: what the server needs to say where the automatic ones will go (null while the wine has no name).
+const SLOT_WHY = {
+  wine: () => t("avec les mêmes bouteilles"), appellation: (w) => t("à côté de tes {x}", { x: w.appellation }), region: (w) => t("à côté de tes {x}", { x: w.region }),
+  color: (w) => ({ red: t("avec tes rouges"), white: t("avec tes blancs"), rose: t("avec tes rosés"), sparkling: t("avec tes effervescents"), sweet: t("avec tes liquoreux"), fortified: t("avec tes mutés") }[w.color]),
+};
+function placePicker(box, picks, qty, wine, auto = () => true) {
+  let open = false, hint = null, timer = 0, asked = 0;
   const same = (p, z, r, c) => p.zone_id === z && p.row === r && p.col === c;
   const name = (p) => slotName(null, p.row, p.col) + (S.zones.length > 1 ? ` · ${S.zones.find((z) => z.id === p.zone_id)?.name}` : "");
   const draw = () => {
     picks.length = Math.min(picks.length, qty());
     const rest = qty() - picks.length, placed = S.bottles.filter((b) => b.zone_id);
-    const label = picks.length ? picks.map(name).join(", ") + (rest ? ` + ${rest}` : "") : t(auto() ? "Automatique" : "À ranger");
+    const next = auto() && hint ? hint.places : [], full = auto() && hint && !next.length;
+    const list = picks.length ? picks : next.slice(0, 3), more = picks.length ? rest : Math.max(0, next.length - 3);
+    const label = list.length ? list.map(name).join(", ") + (more ? ` + ${more}` : "") : t(auto() && !full ? "Automatique" : "À ranger");
+    const why = picks.length ? "" : full ? t("Plus de place libre") : next.length ? [t("Automatique"), hint.why && SLOT_WHY[hint.why](hint.wine)].filter(Boolean).join(", ") : "";
+    const at = document.activeElement, back = box.contains(at) && (at.dataset.zone ? `.slot[data-zone="${at.dataset.zone}"][data-r="${at.dataset.r}"][data-c="${at.dataset.c}"]` : ".place-line");
     const x = $$(".rack", box).map((k) => k.scrollLeft);
-    box.innerHTML = `<button type="button" class="place-line" aria-expanded="${open}"><span>${t("Place")}</span><b>${esc(label)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    box.innerHTML = `<button type="button" class="place-line" aria-expanded="${open}"><span>${t("Place")}</span><b>${esc(label)}${why ? `<small>${esc(why)}</small>` : ""}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       ${open ? `<p class="sub">${t(qty() > 1 ? "Touche une place libre par bouteille." : "Touche une place libre.")}${qty() > 1 ? " " + t(auto() ? "Les autres seront rangées automatiquement." : "Les autres iront dans « À ranger ».") : ""}</p>
       ${S.zones.map((z) => zoneHTML(z, placed, (r, c, b) => {
         if (b) return slotHTML(b, "", "span").replace('class="slot', 'class="slot dim');
         const i = picks.findIndex((p) => same(p, z.id, r, c)), s = slotName(z, r, c);
-        return `<button type="button" class="slot empty${i < 0 ? "" : " picked"}" data-zone="${z.id}" data-r="${r}" data-c="${c}" aria-pressed="${i >= 0}" aria-label="${t("Place {s} vide", { s })}">${i < 0 ? "" : `<span class="yr">${s}</span>`}</button>`;
+        return `<button type="button" class="slot empty${i >= 0 ? " picked" : next.some((p) => same(p, z.id, r, c)) ? " target" : ""}" data-zone="${z.id}" data-r="${r}" data-c="${c}" aria-pressed="${i >= 0}" aria-label="${t("Place {s} vide", { s })}">${i < 0 ? "" : `<span class="yr">${s}</span>`}</button>`;
       })).join("")}` : ""}`;
     $$(".rack", box).forEach((k, i) => (k.scrollLeft = x[i] || 0));
-    $(".place-line", box).onclick = () => { open = !open; draw(); $(".place-line", box).focus({ preventScroll: true }); };
+    $(".place-line", box).onclick = () => { open = !open; draw(); };
     $$("button.slot", box).forEach((s) => (s.onclick = () => {
       const [z, r, c] = [s.dataset.zone, s.dataset.r, s.dataset.c].map(Number);
       const i = picks.findIndex((p) => same(p, z, r, c));
       if (i >= 0) picks.splice(i, 1);
       else { if (picks.length === qty()) picks.pop(); picks.push({ zone_id: z, row: r, col: c }); } // all placed: the last one moves
-      draw();
-      $(`.slot[data-zone="${z}"][data-r="${r}"][data-c="${c}"]`, box).focus({ preventScroll: true });
+      refresh();
     }));
+    if (back) $(back, box)?.focus({ preventScroll: true });
+  };
+  // Redraws, then asks where the bottles not placed by hand would go.
+  const refresh = () => {
+    draw();
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const w = auto() && qty() > picks.length ? wine() : null, n = ++asked;
+      const r = w && await api("/api/places", "POST", { ...w.ask, quantity: qty(), places: picks }).catch(() => null);
+      if (n !== asked) return; // a newer question is on its way
+      hint = r && { ...r, wine: w };
+      draw();
+    }, 250);
   };
   box.classList.toggle("hide", !S.zones.length);
-  draw();
-  return draw;
+  refresh();
+  return refresh;
 }
 
 function openAddBottles(w, n = 1, picks = []) {
@@ -1565,7 +1586,7 @@ function openAddBottles(w, n = 1, picks = []) {
     <div id="places"></div>
     <button class="btn primary" id="go">${t("Ajouter")}</button></div>`, (el) => {
     $$("[data-s]", el).forEach((b) => b.onclick = () => { n = Math.max(1, Math.min(48, n + Number(b.dataset.s))); $("#n", el).textContent = n; draw(); });
-    const draw = placePicker($("#places", el), picks, () => n, () => $("#ap", el).checked);
+    const draw = placePicker($("#places", el), picks, () => n, () => ({ ask: { wine_id: w.id }, appellation: w.appellation, region: w.region, color: w.color }), () => $("#ap", el).checked);
     $("#ap", el).onchange = draw;
     $("#go", el).onclick = (e) => send(e.currentTarget, async () => { await api(`/api/wines/${w.id}/bottles`, "POST", { quantity: n, places: picks, auto_place: $("#ap", el).checked }); await reload(); closeSheet(); route(); toast(pl(n, "{n} bouteille ajoutée", "{n} bouteilles ajoutées")); });
   });
@@ -1620,7 +1641,7 @@ function openWineForm(w, place, scanFile, from) {
       f.drink_from.value = g.drink_from; f.drink_peak.value = g.drink_peak; f.drink_until.value = g.drink_until;
       d.garde_source = "auto"; preview();
     };
-    $$("#colors button", el).forEach((b) => b.onclick = () => { d.color = b.dataset.c; $$("#colors button", el).forEach((x) => x.classList.toggle("on", x === b)); autoGarde(); });
+    $$("#colors button", el).forEach((b) => b.onclick = () => { d.color = b.dataset.c; $$("#colors button", el).forEach((x) => x.classList.toggle("on", x === b)); autoGarde(); drawPlaces && drawPlaces(); });
     ["vintage", "appellation", "region", "grapes"].forEach((k) => f[k].addEventListener("change", () => autoGarde()));
     ["drink_from", "drink_peak", "drink_until"].forEach((k) => f[k].addEventListener("input", () => { gardeTouched = true; d.garde_source = "manual"; preview(); }));
     $("#suggest", el).onclick = () => { gardeTouched = false; autoGarde(true); };
@@ -1632,7 +1653,8 @@ function openWineForm(w, place, scanFile, from) {
 
     $$("[data-s]", el).forEach((b) => b.onclick = () => { qty = Math.max(1, Math.min(48, qty + Number(b.dataset.s))); $("#qty", el).textContent = qty; drawPlaces(); });
     const picks = place ? [place] : [];
-    const drawPlaces = !editing && !tasting && placePicker($("#places", el), picks, () => qty);
+    const drawPlaces = !editing && !tasting && placePicker($("#places", el), picks, () => qty, () => { const o = val(); return named(o) ? { ask: o, ...o } : null; });
+    if (drawPlaces) ["input", "change"].forEach((e) => f.addEventListener(e, drawPlaces));
 
     // Photo: resized on the phone before upload
     const usePhoto = async (file) => {
@@ -1661,7 +1683,7 @@ function openWineForm(w, place, scanFile, from) {
         preview();
         if (tasting) { $("#aiNote", el).innerHTML = ""; showWine(); }
         else $("#aiNote", el).innerHTML = `<div class="ai-note">${t("Fiche pré-remplie, vérifie avant d'enregistrer.")}${r.garde_note ? "<br>" + esc(r.garde_note) : ""}</div>`;
-        if (!editing && !tasting) suggestExisting(r);
+        if (!editing && !tasting) { suggestExisting(r); drawPlaces(); }
       } catch (e) { $("#aiNote", el).innerHTML = ""; toast(e.message, true); }
       btn.disabled = false; btn.textContent = t("Relire l'étiquette");
     };

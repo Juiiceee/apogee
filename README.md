@@ -53,7 +53,7 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 
 ## Features
 
-- **Cellar map**: racks (grid) or wine fridges (shelves), slots named A1, A2…; tap to move or swap bottles, or place them automatically. Racks are set up in a side panel with a live preview.
+- **Cellar map**: racks (grid) or wine fridges (shelves), slots named A1, A2…; tap to move or swap bottles, or place them automatically next to similar ones (same wine, then colour, drinking window and region). Racks are set up in a side panel with a live preview.
 - **Drinking windows**: entered by hand, estimated by the AI, or guessed from built-in rules (region × colour × vintage). Every bottle is tagged *wait*, *ready*, *peak*, *drink soon* or *past*.
 - **Tasting journal**: rating, dish, occasion and notes each time you open a bottle. *What you like* sums up your ratings, and you can add your own preferences (likes, dislikes, budget).
 - **Sommelier** (with the AI): a list of six wines to buy, matching your taste or for discovery, built from your cellar and your journal. Mark each one *Bought* or *Not for me*, replace the rejected ones, and share the list. With the Anthropic API or Claude Code it can also look up new releases on the web.
