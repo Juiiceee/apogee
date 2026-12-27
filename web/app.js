@@ -407,7 +407,8 @@ function renderCave() {
   <div class="zones">${S.zones.map((z) => zoneHTML(z, placed)).join("")}</div>
   <div class="legend-m">${["wait", "ready", "peak", "soon", "past"].map((m) => `<span class="m-${m}"><i></i>${MATURITY[m].short}</span>`).join("")}</div>`;
 }
-function zoneHTML(z, placed) {
+// `cell(r, c, b)`: draws a slot in place of the default one (the slot picker).
+function zoneHTML(z, placed, cell) {
   const at = {};
   // Only bottles inside the zone: in the setup preview, a smaller draft leaves some outside.
   placed.filter((b) => b.zone_id === z.id && b.row < z.rows && b.col < z.cols).forEach((b) => (at[`${b.row}-${b.col}`] = b));
@@ -419,7 +420,7 @@ function zoneHTML(z, placed) {
       const b = at[`${r}-${c}`];
       const w = b && wineById(b.wine_id);
       const cls = [w && !filterMatch(w, ui.caveFilter) ? "dim" : "", b && ui.moving === b.id ? "sel" : "", ui.moving && !b ? "target" : ""].join(" ");
-      cells += b ? slotHTML(b, `data-bottle="${b.id}" data-zone="${z.id}" data-r="${r}" data-c="${c}"`).replace('class="slot', `class="slot ${cls}`)
+      cells += cell ? cell(r, c, b) : b ? slotHTML(b, `data-bottle="${b.id}" data-zone="${z.id}" data-r="${r}" data-c="${c}"`).replace('class="slot', `class="slot ${cls}`)
         : `<button class="slot empty ${cls}" data-zone="${z.id}" data-r="${r}" data-c="${c}" aria-label="${t("Place {s} vide", { s: slotName(z, r, c) })}"></button>`;
     }
     if (z.kind === "shelves") cells += `<span></span><span class="shelf-line"></span>`;
@@ -1524,14 +1525,49 @@ function openDrink(w, bottle) {
   });
 }
 
-function openAddBottles(w) {
-  let n = 1;
+// « Place »: automatic, or slots tapped on the plan of the cellar, one per bottle.
+function placePicker(box, picks, qty, auto = () => true) {
+  let open = false;
+  const same = (p, z, r, c) => p.zone_id === z && p.row === r && p.col === c;
+  const name = (p) => slotName(null, p.row, p.col) + (S.zones.length > 1 ? ` · ${S.zones.find((z) => z.id === p.zone_id)?.name}` : "");
+  const draw = () => {
+    picks.length = Math.min(picks.length, qty());
+    const rest = qty() - picks.length, placed = S.bottles.filter((b) => b.zone_id);
+    const label = picks.length ? picks.map(name).join(", ") + (rest ? ` + ${rest}` : "") : t(auto() ? "Automatique" : "À ranger");
+    const x = $$(".rack", box).map((k) => k.scrollLeft);
+    box.innerHTML = `<button type="button" class="place-line" aria-expanded="${open}"><span>${t("Place")}</span><b>${esc(label)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      ${open ? `<p class="sub">${t(qty() > 1 ? "Touche une place libre par bouteille." : "Touche une place libre.")}${qty() > 1 ? " " + t(auto() ? "Les autres seront rangées automatiquement." : "Les autres iront dans « À ranger ».") : ""}</p>
+      ${S.zones.map((z) => zoneHTML(z, placed, (r, c, b) => {
+        if (b) return slotHTML(b, "", "span").replace('class="slot', 'class="slot dim');
+        const i = picks.findIndex((p) => same(p, z.id, r, c)), s = slotName(z, r, c);
+        return `<button type="button" class="slot empty${i < 0 ? "" : " picked"}" data-zone="${z.id}" data-r="${r}" data-c="${c}" aria-pressed="${i >= 0}" aria-label="${t("Place {s} vide", { s })}">${i < 0 ? "" : `<span class="yr">${s}</span>`}</button>`;
+      })).join("")}` : ""}`;
+    $$(".rack", box).forEach((k, i) => (k.scrollLeft = x[i] || 0));
+    $(".place-line", box).onclick = () => { open = !open; draw(); $(".place-line", box).focus({ preventScroll: true }); };
+    $$("button.slot", box).forEach((s) => (s.onclick = () => {
+      const [z, r, c] = [s.dataset.zone, s.dataset.r, s.dataset.c].map(Number);
+      const i = picks.findIndex((p) => same(p, z, r, c));
+      if (i >= 0) picks.splice(i, 1);
+      else { if (picks.length === qty()) picks.pop(); picks.push({ zone_id: z, row: r, col: c }); } // all placed: the last one moves
+      draw();
+      $(`.slot[data-zone="${z}"][data-r="${r}"][data-c="${c}"]`, box).focus({ preventScroll: true });
+    }));
+  };
+  box.classList.toggle("hide", !S.zones.length);
+  draw();
+  return draw;
+}
+
+function openAddBottles(w, n = 1, picks = []) {
   openSheet(`<div class="eyebrow">${t("Ajouter des bouteilles")}</div><h2>${esc(wineTitle(w))}</h2>
-    <div class="form mt"><div class="toggle">${t("Nombre")}<div class="stepper"><button data-s="-1">−</button><output id="n">1</output><button data-s="1">+</button></div></div>
+    <div class="form mt"><div class="toggle">${t("Nombre")}<div class="stepper"><button data-s="-1">−</button><output id="n">${n}</output><button data-s="1">+</button></div></div>
     <label class="toggle">${t("Ranger automatiquement dans les places libres")}<input type="checkbox" id="ap" checked></label>
+    <div id="places"></div>
     <button class="btn primary" id="go">${t("Ajouter")}</button></div>`, (el) => {
-    $$("[data-s]", el).forEach((b) => b.onclick = () => { n = Math.max(1, Math.min(48, n + Number(b.dataset.s))); $("#n", el).textContent = n; });
-    $("#go", el).onclick = (e) => send(e.currentTarget, async () => { await api(`/api/wines/${w.id}/bottles`, "POST", { quantity: n, auto_place: $("#ap", el).checked }); await reload(); closeSheet(); route(); toast(pl(n, "{n} bouteille ajoutée", "{n} bouteilles ajoutées")); });
+    $$("[data-s]", el).forEach((b) => b.onclick = () => { n = Math.max(1, Math.min(48, n + Number(b.dataset.s))); $("#n", el).textContent = n; draw(); });
+    const draw = placePicker($("#places", el), picks, () => n, () => $("#ap", el).checked);
+    $("#ap", el).onchange = draw;
+    $("#go", el).onclick = (e) => send(e.currentTarget, async () => { await api(`/api/wines/${w.id}/bottles`, "POST", { quantity: n, places: picks, auto_place: $("#ap", el).checked }); await reload(); closeSheet(); route(); toast(pl(n, "{n} bouteille ajoutée", "{n} bouteilles ajoutées")); });
   });
 }
 
@@ -1572,7 +1608,7 @@ function openWineForm(w, place, scanFile, from) {
     ${tasting ? `</div><div class="form hide" id="known"></div>${tastingFields()}` : `<label class="f">${t("Notes")}<textarea name="notes" placeholder="${t("Conseil du caviste, occasion prévue…")}">${esc(d.notes || "")}</textarea></label>`}
 
     ${editing || tasting ? "" : `<div class="toggle">${t("Nombre de bouteilles")}<div class="stepper"><button type="button" data-s="-1">−</button><output id="qty">1</output><button type="button" data-s="1">+</button></div></div>
-      ${place ? `<p class="sub" style="margin:-4px 0 0">${t("La 1re bouteille ira en {s}.", { s: slotName(null, place.row, place.col) })}</p>` : ""}`}
+      <div id="places"></div>`}
     <button class="btn ${tasting ? "wine" : "primary"}" type="submit">${t(editing ? "Enregistrer" : tasting ? "Ajouter au carnet" : "Ajouter à la cave")}</button>
   </form>`, (el) => {
     const f = $("#wf", el);
@@ -1594,7 +1630,9 @@ function openWineForm(w, place, scanFile, from) {
     SHEET_DIRTY = () => JSON.stringify(val()) !== before || (tasting && note.dirty());
     if (d.photo && S.ai) $("#aiBtn", el).classList.remove("hide");
 
-    $$("[data-s]", el).forEach((b) => b.onclick = () => { qty = Math.max(1, Math.min(48, qty + Number(b.dataset.s))); $("#qty", el).textContent = qty; });
+    $$("[data-s]", el).forEach((b) => b.onclick = () => { qty = Math.max(1, Math.min(48, qty + Number(b.dataset.s))); $("#qty", el).textContent = qty; drawPlaces(); });
+    const picks = place ? [place] : [];
+    const drawPlaces = !editing && !tasting && placePicker($("#places", el), picks, () => qty);
 
     // Photo: resized on the phone before upload
     const usePhoto = async (file) => {
@@ -1638,7 +1676,7 @@ function openWineForm(w, place, scanFile, from) {
       if (!same) return;
       $("#aiNote", el).insertAdjacentHTML("beforeend", `<div class="ai-note mt" style="color:var(--ink)">${t("Ce vin est déjà dans ta cave ({n} {b}).", { n: same.in_cellar, b: pl(same.in_cellar, "bouteille", "bouteilles") })}
         <button type="button" class="btn small primary mt" id="useExisting" style="width:100%">${t("Ajouter des bouteilles à ce vin")}</button></div>`);
-      $("#useExisting", el).onclick = () => openAddBottles(same);
+      $("#useExisting", el).onclick = () => openAddBottles(same, qty, picks);
     };
 
     // Drunk now: the wine in two lines, and what to do when it is already known.
@@ -1688,14 +1726,8 @@ function openWineForm(w, place, scanFile, from) {
       if (!body.producer && !body.name && !body.appellation) return toast(t("Donne au moins un domaine, une cuvée ou une appellation"), true);
       send($("[type=submit]", f), async () => {
         if (editing) { await api(`/api/wines/${w.id}`, "PUT", body); await reload(); closeSheet(); route(); toast(t("Fiche mise à jour")); return; }
-        const { id } = await api("/api/wines", "POST", { ...body, quantity: qty, auto_place: !place });
+        const { id } = await api("/api/wines", "POST", { ...body, quantity: qty, places: picks });
         if (from?.shopItem) await api(`/api/shopping/items/${from.shopItem}`, "PUT", { status: "bought", wine_id: id });
-        if (place) {
-          await reload();
-          const bs = S.bottles.filter((b) => b.wine_id === id);
-          await api(`/api/bottles/${bs[0].id}/move`, "POST", place);
-          if (bs.length > 1) await api("/api/bottles/autoplace", "POST", {});
-        }
         await reload(); closeSheet(`#/vin/${id}`); route();
         toast(pl(qty, "{n} bouteille ajoutée", "{n} bouteilles ajoutées") + " 🍷");
       });
