@@ -276,6 +276,51 @@ async fn drink_and_gift_record_tastings() {
 }
 
 #[tokio::test]
+async fn wine_drunk_on_the_spot_never_enters_the_cellar() {
+    let a = app();
+    let w = a
+        .ok(
+            "POST",
+            "/api/wines",
+            json!({"producer": "A", "quantity": 3, "tasting": {"rating": "16.5", "notes": "bon", "date": "2026-01-02"}}),
+        )
+        .await;
+    let s = a.state().await;
+    assert_eq!(s["bottles"], json!([]));
+    assert_eq!(
+        (&s["wines"][0]["in_cellar"], &s["wines"][0]["drunk"]),
+        (&json!(0), &json!(1))
+    );
+    assert_eq!(s["tastings"][0]["rating"], 16.5);
+    assert_eq!(s["tastings"][0]["date"], "2026-01-02");
+
+    // Known wine: the note goes on its page, the bottles in the cellar stay.
+    let path = format!("/api/wines/{}", w["id"]);
+    a.ok("POST", &format!("{path}/bottles"), json!({"quantity": 2})).await;
+    a.ok("POST", &format!("{path}/tastings"), json!({"rating": 14})).await;
+    let s = a.state().await;
+    assert_eq!(s["wines"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        (&s["wines"][0]["in_cellar"], &s["wines"][0]["drunk"]),
+        (&json!(2), &json!(2))
+    );
+    assert_eq!(s["tastings"].as_array().map(Vec::len), Some(2));
+
+    let r = a.send("POST", "/api/wines/999/tastings", Some(json!({}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    // An invalid rating leaves nothing behind.
+    let r = a
+        .send(
+            "POST",
+            "/api/wines",
+            Some(json!({"producer": "B", "tasting": {"rating": "x"}})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(a.state().await["wines"].as_array().map(Vec::len), Some(1));
+}
+
+#[tokio::test]
 async fn zones_resize_delete_and_autoplace() {
     let a = app();
     a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 8}))

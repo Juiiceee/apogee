@@ -148,6 +148,20 @@ const EN = {
   "Ajouter des bouteilles": "Add bottles", "Nombre": "Number", "Ranger automatiquement dans les places libres": "Place automatically in free slots",
   "Ajouter": "Add", "{n} bouteille ajoutée": "{n} bottle added", "{n} bouteilles ajoutées": "{n} bottles added",
 
+  // Drink now
+  "Une bouteille": "One bottle",
+  "Je la range dans ma cave": "I'm putting it in my cellar",
+  "À déguster": "Drinking now",
+  "Je la bois maintenant et je la note": "I'm drinking it now and rating it",
+  "Sans photo, pour ma cave": "No photo, for my cellar",
+  "L'IA lit l'étiquette sur ta photo. Tu vérifies avant d'enregistrer.": "The AI reads the label in your photo. You check before saving.",
+  "Corriger la fiche": "Correct the details",
+  "Ajouter au carnet": "Add to the journal",
+  "L'IA lit l'étiquette (~20 s). Tu peux déjà noter.": "The AI is reading the label (~20 s). You can start rating.",
+  "Quel vin ?": "Which wine?",
+  "Tu connais déjà ce vin : la note ira sur sa fiche.": "You already know this wine: the note will go on its page.",
+  "Elle vient de ma cave": "It comes from my cellar",
+
   // Wine form
   "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "Lire l'étiquette": "Read the label",
   "Touche la photo pour la changer.": "Tap the photo to change it.", "Lecture en cours…": "Reading…",
@@ -160,8 +174,7 @@ const EN = {
   "Fiche pré-remplie, vérifie avant d'enregistrer.": "Form pre-filled, check it before saving.", "Relire l'étiquette": "Read the label again",
   "Ce vin est déjà dans ta cave ({n} {b}).": "This wine is already in your cellar ({n} {b}).", "Ajouter des bouteilles à ce vin": "Add bottles to this wine",
   "Envoi de la photo…": "Uploading photo…", "Donne au moins un domaine, une cuvée ou une appellation": "Give at least a producer, wine name or appellation",
-  "Fiche mise à jour": "Wine updated", "Importer une photo d'étiquette": "Upload a label photo", "Scanner l'étiquette": "Scan the label",
-  "Le scan lit l'étiquette et estime la garde (1 appel à l'IA, ~10 s). Tu vérifies avant d'enregistrer.": "The scan reads the label and estimates the drinking window (1 AI call, ~10 s). You check before saving.",
+  "Fiche mise à jour": "Wine updated",
   "Apogee injoignable": "Apogee unreachable", "Le serveur ne répond pas. Vérifie qu'Apogee tourne et que tu es sur le bon réseau.": "The server is not answering. Check that Apogee is running and that you are on the right network.", "Réessayer": "Try again", "Rechercher un vin": "Search wines", "Trier": "Sort", "Note sur 20": "Rating out of 20",
   "Importer une photo": "Upload a photo", "Scanner": "Scan",
   "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image.": "Add a photo of the label (optional): click, paste or drop an image.",
