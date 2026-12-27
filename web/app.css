@@ -559,6 +559,18 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 .sheet .bottle-head { display: flex; gap: 14px; align-items: center; }
 .sheet .bottle-head .slot { width: 54px; flex: none; }
 
+/* Confirmation: a small card, above the sheet too. */
+.ask { width: min(400px, calc(100% - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; border: 0; border-radius: 28px; padding: 24px 22px 22px; background: var(--bg-2); color: var(--ink); }
+.ask::backdrop { background: rgba(0,0,0,.55); }
+.ask h2 { margin: 0; font: 600 24px/1.15 var(--sans); letter-spacing: -.03em; }
+.ask p { margin: 10px 0 0; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.ask-list { list-style: none; margin: 16px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.ask-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ask-list :is(img, span) { width: 38px; height: 50px; flex: none; border-radius: 8px; object-fit: cover; display: grid; place-items: center; background: var(--card); }
+.ask-list b { display: block; font: 600 15px/1.2 var(--sans); letter-spacing: -.02em; }
+.ask-list small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.ask-list small b { display: inline; font-size: inherit; }
+
 .toast { position: fixed; left: 50%; bottom: calc(96px + var(--safe-b)); transform: translate(-50%, 20px); background: var(--primary); color: var(--on-primary); padding: 12px 20px; border-radius: 24px; width: max-content; font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: all .25s; z-index: 60; max-width: calc(100% - 32px); text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { background: var(--danger); color: var(--on-primary); }

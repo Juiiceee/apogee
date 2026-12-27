@@ -54,6 +54,18 @@ function toast(msg, err = false) {
   toast.t = setTimeout(() => (t.className = "toast"), err ? 6000 : 2600);
 }
 
+// Our own confirm(): the browser's one can be blocked for good, and looks foreign. Resolves to true or false.
+// `more`: HTML shown under the text.
+function ask(title, text, action, { danger = false, more = "" } = {}) {
+  const d = $("#ask");
+  d.innerHTML = `<h2 id="askTitle">${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ""}${more}
+    <form method="dialog" class="actions"><button class="btn" value="">${t("Annuler")}</button><button class="btn ${danger ? "wine" : "primary"}" value="ok">${esc(action)}</button></form>`;
+  d.returnValue = "";
+  d.showModal();
+  return new Promise((done) => (d.onclose = () => done(d.returnValue === "ok")));
+}
+$("#ask").onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(""); };
+
 /* ---------- Drinking window ---------- */
 function maturity(w, year = S.year) {
   if (!w.drink_from || !w.drink_until) return "unknown";
@@ -984,7 +996,7 @@ async function bindAccount() {
       <span><b>${esc(u.username)}</b>${u.is_admin ? ` <small class="muted">${t("admin")}</small>` : ""}</span>
       ${u.id === AUTH.user.id ? `<small class="muted">${t("toi")}</small>` : `<button class="btn small danger" data-deluser="${u.id}">${t("Supprimer")}</button>`}</div>`).join("");
     $$("[data-deluser]", list).forEach((b) => b.onclick = async () => {
-      if (!confirm(t("Supprimer ce membre ? Il sera déconnecté."))) return;
+      if (!await ask(t("Supprimer ce membre ?"), t("Il sera déconnecté."), t("Supprimer"), { danger: true })) return;
       try { await api(`/api/users/${b.dataset.deluser}`, "DELETE"); draw(); } catch (e) { toast(e.message, true); }
     });
   };
@@ -1099,7 +1111,7 @@ async function startImport(file) {
   if (/\.json$/i.test(file.name) || text.trimStart().startsWith("{")) {
     let data;
     try { data = JSON.parse(text); } catch { return toast(t("Fichier JSON illisible"), true); }
-    if (!confirm(t("Ajouter à ta cave les {n} vins de cet export ?", { n: (data.wines || []).length }))) return;
+    if (!await ask(t("Ajouter à ta cave les {n} vins de cet export ?", { n: (data.wines || []).length }), "", t("Ajouter"))) return;
     try {
       const r = await api("/api/import/apogee", "POST", data);
       await reload(); route(); toast(t("{w} vins et {b} bouteilles importés", { w: r.wines, b: r.bottles }));
@@ -1190,10 +1202,12 @@ function bindView(name, arg) {
   if (name === "vin") {
     const w = wineById(Number(arg));
     if (!w) return;
-    $("#mergeWine")?.addEventListener("click", (e) => {
-      const twins = twinsOf(w);
-      if (!confirm(t("Tout regrouper sur cette fiche ? Les bouteilles gardent leur place, les dégustations sont conservées. C'est définitif."))) return;
-      send(e.currentTarget, async () => {
+    $("#mergeWine")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget, twins = twinsOf(w), all = [w, ...twins];
+      const more = `<ul class="ask-list">${all.map((x) => `<li>${x.photo ? `<img src="/photos/${x.photo}" alt="">` : `<span>${bottleArt(x, 30)}</span>`}
+        <div><b>${esc(wineTitle(x))}</b><small>${esc(wineSub(x))}</small><small>${x.in_cellar} ${t("btl")}${x.in_cellar ? ` · ${whereIs(x)}` : ""}</small></div></li>`).join("")}</ul>`;
+      if (!await ask(t("Fusionner ces {n} fiches ?", { n: all.length }), t("Tout ira sur une seule fiche. Les bouteilles gardent leur place et les dégustations sont conservées. C'est définitif."), t("Fusionner"), { more })) return;
+      send(btn, async () => {
         try { for (const x of twins) await api(`/api/wines/${w.id}/merge`, "POST", { from: x.id }); }
         finally { await reload(); route(); }
         toast(t("Fiches fusionnées"));
@@ -1205,9 +1219,10 @@ function bindView(name, arg) {
     $$("[data-copy]").forEach((b) => b.onclick = () => copyText(b.dataset.copy, t("Copié")));
     $("#shareWine").onclick = () => shareText(wineText(w), wineTitle(w), t("Fiche copiée"));
     $("#stockWine").onclick = () => openStockRule((S.stock || []).find((x) => x.wine_id === w.id) || { wine_id: w.id });
-    $("#delWine").onclick = (e) => {
-      if (!confirm(t("Supprimer « {w} », ses bouteilles et ses dégustations ?", { w: wineTitle(w) }))) return;
-      send(e.currentTarget, async () => { await api(`/api/wines/${w.id}`, "DELETE"); await reload(); location.hash = "#/vins"; toast(t("Vin supprimé")); });
+    $("#delWine").onclick = async (e) => {
+      const btn = e.currentTarget;
+      if (!await ask(t("Supprimer « {w} » ?", { w: wineTitle(w) }), t("Ses bouteilles et ses dégustations seront supprimées aussi."), t("Supprimer"), { danger: true })) return;
+      send(btn, async () => { await api(`/api/wines/${w.id}`, "DELETE"); await reload(); location.hash = "#/vins"; toast(t("Vin supprimé")); });
     };
     $$(".loc").forEach((l) => l.onclick = () => openBottle(S.bottles.find((b) => b.id === Number(l.dataset.bottle))));
   }
@@ -1363,7 +1378,7 @@ function bindZoneEdit(sec) {
   $("[data-zreset]", sec).onclick = () => { delete ZDRAFT[z.id]; redraw(); };
   $("[data-zsave]", sec).onclick = async () => {
     const n = zoneNow(z), lost = zoneLost(z);
-    if (lost && !confirm(t("{n} bouteille(s) sortiront de la zone et iront dans « À ranger ». Continuer ?", { n: lost }))) return;
+    if (lost && !await ask(t("Réduire cette zone ?"), t("{n} bouteille(s) sortiront de la zone et iront dans « À ranger ».", { n: lost }), t("Réduire"))) return;
     try { await api(`/api/zones/${z.id}`, "PUT", { name: n.name.trim(), kind: n.kind, rows: n.rows, cols: n.cols }); }
     catch (e) { return toast(e.message, true); }
     delete ZDRAFT[z.id];
@@ -1371,7 +1386,7 @@ function bindZoneEdit(sec) {
     toast(t("« {z} » enregistrée", { z: n.name.trim() }));
   };
   $("[data-zdel]", sec).onclick = async () => {
-    if (!confirm(t("Supprimer cette zone ? Ses bouteilles iront dans « À ranger »."))) return;
+    if (!await ask(t("Supprimer cette zone ?"), t("Ses bouteilles iront dans « À ranger »."), t("Supprimer"), { danger: true })) return;
     try { await api(`/api/zones/${z.id}`, "DELETE"); } catch (e) { return toast(e.message, true); }
     delete ZDRAFT[z.id];
     await reload(); refreshCaveSetup(); renderBehind();
@@ -1419,15 +1434,21 @@ function closeSheet(next) {
   else if (entry) history.back();
   if (open && done) done();
 }
-// Closing by hand: asks first when something typed would be lost.
+// Closing by hand: asks first when something typed would be lost (false: still open while asking).
 function dismissSheet() {
-  if (SHEET_DIRTY?.() && !confirm(t("Fermer sans enregistrer ? Ce que tu as saisi sera perdu."))) return false;
+  if (SHEET_DIRTY?.()) {
+    ask(t("Fermer sans enregistrer ?"), t("Ce que tu as saisi sera perdu."), t("Fermer"), { danger: true }).then((ok) => { if (ok) { SHEET_DIRTY = null; dismissSheet(); } });
+    return false;
+  }
   if (SHEET_BACK) { SHEET_BACK(); return true; }
   closeSheet();
   return true;
 }
 window.addEventListener("popstate", () => {
+  const asking = $("#ask").open;
+  if (asking) $("#ask").close(""); // Back answers no
   if (!SHEET_ENTRY) return;
+  if (asking) return history.pushState({ sheet: true }, "");
   SHEET_ENTRY = false; // Back has already left the panel's entry
   if (!dismissSheet()) { history.pushState({ sheet: true }, ""); SHEET_ENTRY = true; }
 });
@@ -1439,7 +1460,7 @@ $("#sheetBody").addEventListener("click", (e) => {
   closeSheet(a.getAttribute("href"));
 });
 $("#sheetClose").onclick = dismissSheet;
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#sheet").classList.contains("on")) dismissSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#ask").open && $("#sheet").classList.contains("on")) { e.preventDefault(); dismissSheet(); } }); // or the same key would close the question it opens
 
 // Phone: pull the sheet down to close it, like iOS sheets. Only when it is scrolled to the top,
 // so pulling down inside a long form still scrolls it. On a computer the sheet is a side panel.
@@ -1914,11 +1935,11 @@ function drawSeries() {
   $("#serShoot", box).onclick = shootSeries;
   $("#serMany", box)?.addEventListener("click", () => pickPhoto(addToSeries, true));
   $("#serGo", box)?.addEventListener("click", putSeriesAway);
-  $$("[data-act]", box).forEach((b) => (b.onclick = () => {
+  $$("[data-act]", box).forEach((b) => (b.onclick = async () => {
     const it = SERIES.find((x) => x.id === b.dataset.id), act = b.dataset.act;
     if (act === "edit") { openWineForm(null, null, null, { prefill: { ...it.data, photo: it.photo }, series: it }); SHEET_BACK = openSeries; return; }
     if (act === "place") return openSeriesPlace(it);
-    if (act === "drop") { if (!confirm(t("Retirer cette bouteille de la série ?"))) return; SERIES = SERIES.filter((x) => x !== it); }
+    if (act === "drop") { if (!await ask(t("Retirer cette bouteille de la série ?"), "", t("Retirer"), { danger: true })) return; SERIES = SERIES.filter((x) => x !== it); }
     else it.qty = Math.max(1, Math.min(48, it.qty + (act === "more" ? 1 : -1)));
     refreshSeries();
   }));
