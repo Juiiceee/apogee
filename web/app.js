@@ -1599,7 +1599,14 @@ function openAddBottles(w, n = 1, picks = []) {
 
 /* ---------- Wine form ---------- */
 const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const sameWine = (x, r) => norm(x.producer) && norm(x.producer) === norm(r.producer) && norm(x.name) === norm(r.name) && Number(x.vintage || 0) === Number(r.vintage || 0);
+// The AI may read « La Tâche » as the appellation one day, as the wine name too the next: without a name, the appellation is the name.
+function sameWine(x, r) {
+  const cru = (v) => norm(v).replace(/(grand|premier|1er)cru/g, "");
+  const [xn, rn, xa, ra] = [cru(x.name), cru(r.name), cru(x.appellation), cru(r.appellation)];
+  return !!norm(x.producer) && norm(x.producer) === norm(r.producer) && Number(x.vintage || 0) === Number(r.vintage || 0)
+    && (!x.color || !r.color || x.color === r.color)
+    && ((xn || xa) === (rn || ra) || (!xn && !rn && (!xa || !ra)));
+}
 const findSame = (r) => S.wines.find((x) => sameWine(x, r));
 const named = (o) => o.producer || o.name || o.appellation;
 // `from.series`: a bottle of a series; saving goes back to the list, nothing is sent yet.
@@ -1951,8 +1958,8 @@ function openAddChooser() {
     const from = { tasting: true };
     $("#chCellar", el).onclick = () => { if (!S.ai) return openWineForm(null); closeSheet(); startScan(); };
     $("#chTaste", el).onclick = () => { if (!S.ai) return openWineForm(null, null, null, from); closeSheet(); startScan(from); };
-    // The photo is asked for in the same tap: a browser opens the camera only then.
-    if (S.ai) $("#chSeries", el).onclick = () => { const first = !SERIES.length; openSeries(); if (first) shootSeries(); };
+    // The photos are asked for in the same tap: a browser allows it only then. No camera forced here: the phone offers the gallery too.
+    if (S.ai) $("#chSeries", el).onclick = () => { const first = !SERIES.length; openSeries(); if (first) pickPhoto(addToSeries, true); };
     if (S.ai) $("#chManual", el).onclick = () => openWineForm(null);
   });
 }
