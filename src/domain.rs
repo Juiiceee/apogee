@@ -277,6 +277,141 @@ pub fn free_slots(zones: &[ZoneDims], used: &HashSet<Slot>) -> Vec<Slot> {
         .collect()
 }
 
+/// What matters about a wine to choose its slot. `wine` is 0 for a wine not saved yet.
+#[derive(Debug, Clone, Default)]
+pub struct Kind {
+    pub wine: i64,
+    pub color: String,
+    pub appellation: Option<String>,
+    pub region: Option<String>,
+    pub drink_until: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Placed {
+    pub kind: Kind,
+    pub slot: Slot,
+}
+
+/// Squared distance in a zone; a row apart counts for more, so that alike bottles line up. `None` across zones.
+fn distance(a: Slot, b: Slot) -> Option<i64> {
+    (a.zone_id == b.zone_id).then(|| (a.col - b.col).pow(2) + 2 * (a.row - b.row).pow(2))
+}
+
+/// Up to two columns, or one row and one column, away.
+const NEAR: i64 = 4;
+
+fn alike(a: &Option<String>, b: &Option<String>) -> bool {
+    matches!((a, b), (Some(a), Some(b)) if a.trim().to_lowercase() == b.trim().to_lowercase())
+}
+
+/// How much two different wines belong together: colour first, then the drinking window and the origin.
+/// Negative between reds and whites, which therefore start at opposite ends of an empty rack.
+fn affinity(a: &Kind, b: &Kind) -> i64 {
+    let dark = |k: &Kind| matches!(k.color.as_str(), "red" | "fortified");
+    if a.color != b.color {
+        return if dark(a) == dark(b) { 500 } else { -2000 };
+    }
+    let window = match (a.drink_until, b.drink_until) {
+        (Some(x), Some(y)) => (1000 - 100 * (x - y).abs()).max(0),
+        _ => 0,
+    };
+    let origin = if alike(&a.appellation, &b.appellation) {
+        800
+    } else if alike(&a.region, &b.region) {
+        400
+    } else {
+        0
+    };
+    2000 + window + origin
+}
+
+/// Takes from `free` the best slots for `n` bottles of `w`: next to the same wine if there is room,
+/// else among the bottles most like it. Equal slots: the first one. Bottles already placed never move.
+pub fn choose_slots(free: &mut Vec<Slot>, placed: &mut Vec<Placed>, w: &Kind, n: usize) -> Vec<Slot> {
+    /// What the bottles of the zone say about a slot, updated as bottles are placed.
+    #[derive(Clone, Copy, Default)]
+    struct Score {
+        same: i64,
+        near_same: bool,
+        others: i64,
+    }
+    impl Score {
+        fn add(&mut self, slot: Slot, p: &Placed, w: &Kind) {
+            let Some(d) = distance(slot, p.slot).filter(|&d| d > 0) else {
+                return;
+            };
+            if p.kind.wine == w.wine {
+                self.same += 1000 / d;
+                self.near_same |= d <= NEAR;
+            } else {
+                self.others += affinity(w, &p.kind) / d;
+            }
+        }
+    }
+
+    let mut scores = vec![Score::default(); free.len()];
+    for p in placed.iter() {
+        for (score, &slot) in scores.iter_mut().zip(free.iter()) {
+            score.add(slot, p, w);
+        }
+    }
+    let mut open: HashSet<Slot> = free.iter().copied().collect();
+    let mut out = Vec::new();
+    while out.len() < n {
+        // Several bottles to come: rather where they fit together than in a hole.
+        let wanted = (n - out.len() - 1).min(3);
+        let room = |s: Slot| {
+            let around = (-1..=1).flat_map(|r| (-2..=2).map(move |c| (r, c)));
+            let near = around.map(|(r, c)| Slot {
+                row: s.row + r,
+                col: s.col + c,
+                ..s
+            });
+            let fits = near.filter(|&f| distance(s, f).is_some_and(|d| d > 0 && d <= NEAR) && open.contains(&f));
+            i64::try_from(fits.take(wanted).count()).unwrap_or(0)
+        };
+        let rank = |i: usize| {
+            let score = scores[i];
+            let same = if score.near_same { score.same } else { 0 };
+            (same, score.others + 500 * room(free[i]), std::cmp::Reverse(i))
+        };
+        let Some(i) = (0..free.len()).max_by_key(|&i| rank(i)) else {
+            break;
+        };
+        let slot = free.remove(i);
+        scores.remove(i);
+        open.remove(&slot);
+        let p = Placed { kind: w.clone(), slot };
+        for (score, &slot) in scores.iter_mut().zip(free.iter()) {
+            score.add(slot, &p, w);
+        }
+        placed.push(p);
+        out.push(slot);
+    }
+    out
+}
+
+/// Why this slot: what the bottles around it have in common with `w`.
+pub fn slot_reason(placed: &[Placed], w: &Kind, slot: Slot) -> Option<&'static str> {
+    let near = || {
+        placed
+            .iter()
+            .filter(|p| distance(slot, p.slot).is_some_and(|d| d > 0 && d <= NEAR))
+            .map(|p| &p.kind)
+    };
+    let same_color = || near().filter(|k| k.color == w.color);
+    if near().any(|k| k.wine == w.wine) {
+        Some("wine")
+    } else if same_color().any(|k| alike(&k.appellation, &w.appellation)) {
+        Some("appellation")
+    } else if same_color().any(|k| alike(&k.region, &w.region)) {
+        Some("region")
+    } else {
+        same_color().next().map(|_| "color")
+    }
+}
+
 /// Number of bottles added at once (1..120).
 pub fn clamp_quantity(n: i64) -> i64 {
     n.clamp(1, 120)
@@ -389,6 +524,98 @@ mod tests {
             s["by_color"],
             serde_json::json!({"red": 6, "white": 1, "rose": 1, "sparkling": 0, "sweet": 0, "fortified": 0})
         );
+    }
+
+    fn kind(wine: i64, color: &str, appellation: &str, until: i64) -> Kind {
+        Kind {
+            wine,
+            color: color.into(),
+            appellation: Some(appellation.into()),
+            region: None,
+            drink_until: Some(until),
+        }
+    }
+
+    /// Places wines one after the other in empty zones, and draws them: one letter per wine.
+    fn fill(zones: &[(i64, i64)], wines: &[(Kind, usize)]) -> Vec<String> {
+        let zones: Vec<ZoneDims> = (1..)
+            .zip(zones)
+            .map(|(id, &(rows, cols))| ZoneDims { id, rows, cols })
+            .collect();
+        let (mut free, mut placed) = (free_slots(&zones, &HashSet::new()), Vec::new());
+        for (w, n) in wines {
+            choose_slots(&mut free, &mut placed, w, *n);
+        }
+        let letter = |zone_id, row, col| {
+            let p = placed.iter().find(|p| p.slot == Slot { zone_id, row, col });
+            p.map_or('.', |p| char::from(b'a' + u8::try_from(p.kind.wine).expect("small id")))
+        };
+        zones
+            .iter()
+            .flat_map(|z| (0..z.rows).map(move |r| (z, r)))
+            .map(|(z, r)| (0..z.cols).map(|c| letter(z.id, r, c)).collect())
+            .collect()
+    }
+
+    #[test]
+    fn choose_slots_groups_alike_bottles() {
+        let (a, b) = (kind(0, "red", "Bandol", 2035), kind(1, "white", "Chablis", 2028));
+        // Same wine side by side; reds and whites at opposite ends.
+        assert_eq!(
+            fill(&[(3, 5)], &[(a.clone(), 3), (b.clone(), 2)]),
+            ["aaa..", ".....", "...bb"]
+        );
+        // More of a wine already there: next to it, not in the first free slot.
+        let c = kind(2, "red", "Morgon", 2027);
+        let drawn = fill(&[(3, 5)], &[(a.clone(), 2), (b.clone(), 2), (c, 1), (b.clone(), 1)]);
+        assert_eq!(drawn, ["aac..", ".....", "..bbb"]);
+        // Another zone is free: the whites get their own.
+        assert_eq!(fill(&[(1, 4), (1, 4)], &[(a, 2), (b, 2)]), ["aa..", "bb.."]);
+    }
+
+    #[test]
+    fn choose_slots_prefers_close_windows_and_stops_when_full() {
+        let zones = [ZoneDims {
+            id: 1,
+            rows: 1,
+            cols: 5,
+        }];
+        let at = |col| Slot {
+            zone_id: 1,
+            row: 0,
+            col,
+        };
+        let mut placed = vec![
+            Placed {
+                kind: kind(1, "red", "Pauillac", 2045),
+                slot: at(0),
+            },
+            Placed {
+                kind: kind(2, "red", "Morgon", 2027),
+                slot: at(4),
+            },
+        ];
+        let used = placed.iter().map(|p| p.slot).collect();
+        let mut free = free_slots(&zones, &used);
+        let young = kind(3, "red", "Gamay", 2027);
+        assert_eq!(choose_slots(&mut free, &mut placed.clone(), &young, 1), [at(3)]);
+        assert_eq!(slot_reason(&placed, &young, at(3)), Some("color"));
+        assert_eq!(
+            slot_reason(&placed, &kind(3, "red", " bandol", 2027), at(3)),
+            Some("color")
+        );
+        assert_eq!(
+            slot_reason(&placed, &kind(3, "red", "morgon ", 2027), at(3)),
+            Some("appellation")
+        );
+        assert_eq!(
+            slot_reason(&placed, &kind(2, "red", "Morgon", 2027), at(3)),
+            Some("wine")
+        );
+        assert_eq!(slot_reason(&placed, &kind(3, "white", "Morgon", 2027), at(3)), None);
+        // Two free slots left for three bottles.
+        assert_eq!(choose_slots(&mut free, &mut placed, &young, 3).len(), 2);
+        assert!(free.is_empty());
     }
 
     #[test]

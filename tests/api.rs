@@ -365,6 +365,39 @@ async fn bottles_go_to_the_chosen_slots() {
 }
 
 #[tokio::test]
+async fn suggested_places_are_the_ones_used() {
+    let a = app();
+    let red = json!({"producer": "R", "color": "red", "appellation": "Bandol", "quantity": 2});
+    let white = json!({"producer": "W", "color": "white", "quantity": 2, "vintage": ""});
+    a.ok("POST", "/api/wines", red).await;
+    let hint = a.ok("POST", "/api/places", white.clone()).await;
+    assert_eq!(hint["why"], json!(null));
+    // Asking saves nothing.
+    assert_eq!(a.state().await["wines"].as_array().map(Vec::len), Some(1));
+    let id = a.ok("POST", "/api/wines", white).await["id"].clone();
+    let s = a.state().await;
+    let bottles = s["bottles"].as_array().expect("bottles");
+    let got: Vec<Value> = bottles
+        .iter()
+        .filter(|b| b["wine_id"] == id)
+        .map(|b| json!({"zone_id": b["zone_id"], "row": b["row"], "col": b["col"]}))
+        .collect();
+    assert_eq!(hint["places"], json!(got));
+    // The whites are not in the row of the reds.
+    assert!(got.iter().all(|p| p["row"] != 0));
+
+    let same = a.ok("POST", "/api/places", json!({"wine_id": 1})).await;
+    assert_eq!(
+        same,
+        json!({"places": [{"zone_id": 1, "row": 0, "col": 2}], "why": "wine"})
+    );
+    let bandol = json!({"color": "red", "appellation": "bandol"});
+    assert_eq!(a.ok("POST", "/api/places", bandol).await["why"], "appellation");
+    let r = a.send("POST", "/api/places", Some(json!({"wine_id": 99}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn zones_resize_delete_and_autoplace() {
     let a = app();
     a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 8}))
