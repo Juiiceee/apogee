@@ -474,7 +474,7 @@ function renderWine(id) {
   // Tap a fact to copy it (a long press to select text is clumsy on a phone).
   const fact = (label, v, wide, copy) => (v || v === 0 ? `<div class="${wide ? "wide" : ""}"><span>${t(label)}</span>${copy
     ? `<button type="button" class="copyable" data-copy="${esc(v)}" title="${t("Copier")}">${esc(v)}</button>` : `<b>${esc(v)}</b>`}</div>` : "");
-  const m = maturity(w);
+  const m = maturity(w), twins = twinsOf(w).length;
   const verdict = {
     wait: pl(w.drink_from - S.year, "Encore {n} an de patience.", "Encore {n} ans de patience."),
     ready: t("Prêt à boire, sans urgence."), peak: t("À son apogée : c'est le moment."),
@@ -492,6 +492,8 @@ function renderWine(id) {
   </div>
 
   <div class="wine-where">
+  ${twins ? `<div class="ai-note mt">${pl(twins, "Une autre fiche décrit le même vin.", "{n} autres fiches décrivent le même vin.")}
+    <br><button type="button" class="link" id="mergeWine">${t("Fusionner les fiches")}</button></div>` : ""}
   <h2 class="section">${t("Dans la cave")} <small>${bottles.length} ${pl(bottles.length, "bouteille", "bouteilles")}</small></h2>
   ${bottles.length ? `<button class="btn wine open-one" id="drinkBtn"><svg viewBox="0 0 24 24"><path d="M8 3h8l-1 7a3 3 0 0 1-6 0zM12 13v8M8 21h8"/></svg>${t("Ouvrir une bouteille")}</button>` : ""}
   ${bottles.length ? `<div class="locs">${bottles.map((b) => `<button class="loc" data-bottle="${b.id}">${slotHTML(b, "", "span")}${b.zone_id ? `${esc(zone(b.zone_id)?.name)} · <b>${slotName(null, b.row, b.col)}</b>` : t("À ranger")}</button>`).join("")}</div>` : `<p class="sub">${t("Plus aucune bouteille en cave.")}</p>`}
@@ -1188,6 +1190,15 @@ function bindView(name, arg) {
   if (name === "vin") {
     const w = wineById(Number(arg));
     if (!w) return;
+    $("#mergeWine")?.addEventListener("click", (e) => {
+      const twins = twinsOf(w);
+      if (!confirm(t("Tout regrouper sur cette fiche ? Les bouteilles gardent leur place, les dégustations sont conservées. C'est définitif."))) return;
+      send(e.currentTarget, async () => {
+        try { for (const x of twins) await api(`/api/wines/${w.id}/merge`, "POST", { from: x.id }); }
+        finally { await reload(); route(); }
+        toast(t("Fiches fusionnées"));
+      });
+    });
     $("#drinkBtn")?.addEventListener("click", () => openDrink(w));
     $("#addBottles").onclick = () => openAddBottles(w);
     $("#editWine").onclick = () => openWineForm(w);
@@ -1610,6 +1621,7 @@ function sameWine(x, r) {
     && ((xn || xa) === (rn || ra) || (!xn && !rn && (!xa || !ra)));
 }
 const findSame = (r) => S.wines.find((x) => sameWine(x, r));
+const twinsOf = (w) => S.wines.filter((x) => x.id !== w.id && sameWine(x, w));
 const named = (o) => o.producer || o.name || o.appellation;
 // `from.series`: a bottle of a series; saving goes back to the list, nothing is sent yet.
 // `from.tasting`: the wine is drunk now. The form is then about the note; the wine itself is folded away.

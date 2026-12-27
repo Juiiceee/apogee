@@ -181,6 +181,12 @@ const EN = {
   "Retirer cette bouteille de la série ?": "Remove this bottle from the batch?",
   "liste « wines » invalide": "invalid “wines” list",
 
+  // Duplicates
+  "Une autre fiche décrit le même vin.": "Another page describes the same wine.", "{n} autres fiches décrivent le même vin.": "{n} other pages describe the same wine.",
+  "Fusionner les fiches": "Merge the pages", "Fiches fusionnées": "Pages merged",
+  "Tout regrouper sur cette fiche ? Les bouteilles gardent leur place, les dégustations sont conservées. C'est définitif.": "Group everything on this page? Bottles keep their slots and tastings are kept. This cannot be undone.",
+  "ces deux fiches ne sont pas le même vin": "these two pages are not the same wine",
+
   // Wine form
   "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "Lire l'étiquette": "Read the label",
   "Touche la photo pour la changer.": "Tap the photo to change it.", "Lecture en cours…": "Reading…",
