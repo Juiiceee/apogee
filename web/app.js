@@ -448,9 +448,13 @@ function zoneHTML(z, placed, cell) {
 
 /* ---------- List ---------- */
 function renderList() {
-  const q = ui.listQuery.toLowerCase();
-  let ws = S.wines.filter((w) => (ui.showGone ? true : w.in_cellar > 0));
-  if (q) ws = ws.filter((w) => [w.name, w.producer, w.appellation, w.region, w.grapes, w.vintage, w.country].join(" ").toLowerCase().includes(q));
+  // Every word must match, in any order, accents aside. A search also looks through the finished wines, listed last.
+  const words = plain(ui.listQuery).split(/[\s'’-]+/).filter(Boolean);
+  let ws = S.wines.filter((w) => ui.showGone || words.length || w.in_cellar > 0);
+  if (words.length) ws = ws.filter((w) => {
+    const hay = plain([w.name, w.producer, w.appellation, w.region, w.grapes, w.vintage, w.country].join(" "));
+    return words.every((x) => hay.includes(x));
+  });
   ws = ws.filter((w) => filterMatch(w, ui.listFilter));
   const sorts = {
     garde: (a, b) => PRIORITY[maturity(a)] - PRIORITY[maturity(b)] || (a.drink_until || 9e3) - (b.drink_until || 9e3),
@@ -459,7 +463,8 @@ function renderList() {
     name: (a, b) => wineTitle(a).localeCompare(wineTitle(b), LANG),
     rating: (a, b) => (b.avg_rating || 0) - (a.avg_rating || 0),
   };
-  ws.sort(sorts[ui.listSort]);
+  const goneLast = (a, b) => (words.length && !ui.showGone ? !a.in_cellar - !b.in_cellar : 0);
+  ws.sort((a, b) => goneLast(a, b) || sorts[ui.listSort](a, b));
   const chips = [["all", t("Tous")], ["ready", t("Prêts")], ["soon", t("À boire vite")], ["wait", t("À attendre")], ...Object.entries(COLORS).map(([k, v]) => [k, v.label])];
   return `
   <div class="top"><div><h1 class="title">${t("Les vins")}</h1><div class="count-line">${S.wines.filter((w) => w.in_cellar > 0).length} ${t("références")}</div></div>
@@ -538,13 +543,14 @@ function renderWine(id) {
   ${tastings.length ? `<div class="list">${tastings.map((t) => tastingHTML(t, false)).join("")}</div>` : `<p class="sub">${t("Pas encore goûté. Tes notes apparaîtront ici à chaque bouteille ouverte.")}</p>`}
   <div class="actions"><button class="btn ghost danger wide" id="delWine">${t("Supprimer ce vin")}</button></div></div></div>`;
 }
+const editTastingButton = (id) => `<button type="button" class="link edit-tasting" data-tasting="${id}">${t("Modifier")}</button>`;
 function tastingHTML(t, withWine = true) {
   const w = wineById(t.wine_id);
   const tag = withWine ? "a" : "div";
   return `<${tag} class="tasting"${withWine ? ` href="#/vin/${t.wine_id}"` : ""}>
     <div class="th"><b>${withWine && w ? esc(wineTitle(w)) + (w.vintage ? " " + w.vintage : "") : fmtDate(t.date)}</b>${t.rating != null ? `<span class="score">${t.rating}/20</span>` : ""}</div>
     ${t.notes ? `<p>${esc(t.notes)}</p>` : ""}
-    <div class="meta">${[withWine ? fmtDate(t.date) : null, t.food, t.occasion].filter(Boolean).map(esc).join(" · ")}</div></${tag}>`;
+    <div class="meta">${[withWine ? fmtDate(t.date) : null, t.food, t.occasion].filter(Boolean).map(esc).join(" · ")}</div>${withWine ? "" : editTastingButton(t.id)}</${tag}>`;
 }
 
 /* ---------- Journal ---------- */
@@ -1237,6 +1243,7 @@ function bindView(name, arg) {
       if (!await ask(t("Supprimer « {w} » ?", { w: wineTitle(w) }), t("Ses bouteilles et ses dégustations seront supprimées aussi."), t("Supprimer"), { danger: true })) return;
       send(btn, async () => { await api(`/api/wines/${w.id}`, "DELETE"); await reload(); location.hash = "#/vins"; toast(t("Vin supprimé")); });
     };
+    $$("[data-tasting]").forEach((b) => b.onclick = () => openTasting(w, S.tastings.find((x) => x.id === Number(b.dataset.tasting))));
     $$(".loc").forEach((l) => l.onclick = () => openBottle(S.bottles.find((b) => b.id === Number(l.dataset.bottle))));
   }
   if (name === "carnet") {
@@ -1521,25 +1528,30 @@ function openBottle(b) {
   });
 }
 
-// The note given to a bottle: shared by « open a bottle » and « drink it now ».
+// The note given to a bottle: shared by « open a bottle », « drink it now » and the correction of a tasting.
 const tastingFields = () => `<div class="range unrated"><div class="val" id="rv">${t("Sans note")}</div><input type="range" name="rating" aria-label="${t("Note sur 20")}" min="0" max="20" step="0.5" value="15"></div>
       <label class="f">${t("Impressions")}<textarea name="notes" placeholder="${t("Nez, bouche, finale, évolution…")}"></textarea></label>
       <div class="grid2"><label class="f">${t("Plat")}<input type="text" name="food" placeholder="${t("Côte de bœuf")}"></label>
         <label class="f">${t("Occasion")}<input type="text" name="occasion" placeholder="${t("Dîner entre amis")}"></label></div>
       <label class="f">${t("Date")}<input type="date" name="date" value="${today()}"></label>`;
-function bindTasting(f) {
+function bindTasting(f, old) {
   let rated = false;
-  // No rating is saved until the slider has been touched.
-  f.rating.setAttribute("aria-valuetext", t("Sans note"));
-  f.rating.oninput = f.rating.onclick = () => {
-    rated = true;
+  const showRating = (n) => {
     f.rating.removeAttribute("aria-valuetext");
     $(".range", f).classList.remove("unrated");
-    $("#rv", f).innerHTML = `${f.rating.value}<small>/20</small>`;
+    $("#rv", f).innerHTML = `${Number(n)}<small>/20</small>`;
   };
+  // No rating is saved until the slider has been touched.
+  f.rating.setAttribute("aria-valuetext", t("Sans note"));
+  f.rating.oninput = f.rating.onclick = () => { rated = true; showRating(f.rating.value); };
+  if (old) {
+    ["notes", "food", "occasion"].forEach((k) => (f[k].value = old[k] ?? ""));
+    f.date.value = old.date.slice(0, 10);
+    if (old.rating != null) { f.rating.value = old.rating; showRating(old.rating); }
+  }
   return {
     dirty: () => rated || [f.notes, f.food, f.occasion].some((i) => i.value.trim()),
-    value: () => ({ rating: rated ? f.rating.value : null, notes: f.notes.value, food: f.food.value, occasion: f.occasion.value, date: f.date.value }),
+    value: () => ({ rating: rated ? f.rating.value : old?.rating ?? null, notes: f.notes.value, food: f.food.value, occasion: f.occasion.value, date: f.date.value }),
   };
 }
 const bottlePlace = (x) => { const z = S.zones.find((z) => z.id === x.zone_id); return z ? `<b>${slotName(z, x.row, x.col)}</b> · ${esc(z.name)}` : t("À ranger"); };
@@ -1569,6 +1581,31 @@ function openDrink(w, bottle) {
         await reload(); closeSheet(); route();
         toast(t(f.gifted.checked ? "Bouteille offerte 🎁" : "Santé ! 🍷 Ajoutée au carnet"));
       });
+    };
+  });
+}
+
+// Corrects a tasting already in the journal. The bottle itself stays out of the cellar.
+function openTasting(w, old) {
+  openSheet(`<div class="eyebrow">${t("Modifier la dégustation")}</div><h2>${esc(wineTitle(w))}</h2><div class="sub">${esc(wineSub(w))}</div>
+    <form class="form mt" id="tastingForm">
+      ${tastingFields()}
+      <button class="btn wine" type="submit">${t("Enregistrer")}</button>
+      <button class="btn ghost danger" type="button" id="delTasting">${t("Supprimer la dégustation")}</button></form>`, (el) => {
+    const f = $("#tastingForm", el);
+    const note = bindTasting(f, old);
+    f.date.required = true;
+    const before = JSON.stringify(note.value());
+    SHEET_DIRTY = () => JSON.stringify(note.value()) !== before;
+    const done = async (msg) => { await reload(); closeSheet(); route(); toast(msg); };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      send($("[type=submit]", f), async () => { await api(`/api/tastings/${old.id}`, "PUT", note.value()); await done(t("Dégustation mise à jour")); });
+    };
+    $("#delTasting", f).onclick = async (e) => {
+      const btn = e.currentTarget;
+      if (!await ask(t("Supprimer cette dégustation ?"), t("La bouteille ne reviendra pas en cave."), t("Supprimer"), { danger: true })) return;
+      send(btn, async () => { await api(`/api/tastings/${old.id}`, "DELETE"); await done(t("Dégustation supprimée")); });
     };
   });
 }

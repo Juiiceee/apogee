@@ -161,6 +161,11 @@ const EN = {
   "Tu connais déjà ce vin : la note ira sur sa fiche.": "You already know this wine: the note will go on its page.",
   "Elle vient de ma cave": "It comes from my cellar",
 
+  // Correcting a tasting
+  "Modifier la dégustation": "Edit the tasting", "Supprimer la dégustation": "Delete the tasting",
+  "Dégustation mise à jour": "Tasting updated", "Dégustation supprimée": "Tasting deleted",
+  "Supprimer cette dégustation ?": "Delete this tasting?", "La bouteille ne reviendra pas en cave.": "The bottle will not go back to the cellar.",
+
   // Several bottles
   "Plusieurs bouteilles": "Several bottles",
   "J'enchaîne les photos, je range à la fin": "One photo after another, put away at the end",
