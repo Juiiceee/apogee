@@ -1584,9 +1584,11 @@ function placePicker(box, picks, qty, wine, auto = () => true, series = null) {
   return refresh;
 }
 
-function openAddBottles(w, n = 1, picks = []) {
+function openAddBottles(w) {
+  let n = 1;
+  const picks = [];
   openSheet(`<div class="eyebrow">${t("Ajouter des bouteilles")}</div><h2>${esc(wineTitle(w))}</h2>
-    <div class="form mt"><div class="toggle">${t("Nombre")}<div class="stepper"><button data-s="-1">−</button><output id="n">${n}</output><button data-s="1">+</button></div></div>
+    <div class="form mt"><div class="toggle">${t("Nombre")}<div class="stepper"><button data-s="-1">−</button><output id="n">1</output><button data-s="1">+</button></div></div>
     <label class="toggle">${t("Ranger automatiquement dans les places libres")}<input type="checkbox" id="ap" checked></label>
     <div id="places"></div>
     <button class="btn primary" id="go">${t("Ajouter")}</button></div>`, (el) => {
@@ -1604,7 +1606,7 @@ function sameWine(x, r) {
   const cru = (v) => norm(v).replace(/(grand|premier|1er)cru/g, "");
   const [xn, rn, xa, ra] = [cru(x.name), cru(r.name), cru(x.appellation), cru(r.appellation)];
   return !!norm(x.producer) && norm(x.producer) === norm(r.producer) && Number(x.vintage || 0) === Number(r.vintage || 0)
-    && (!x.color || !r.color || x.color === r.color)
+    && (!x.color || !r.color || x.color === r.color) && Number(x.size_ml || 750) === Number(r.size_ml || 750)
     && ((xn || xa) === (rn || ra) || (!xn && !rn && (!xa || !ra)));
 }
 const findSame = (r) => S.wines.find((x) => sameWine(x, r));
@@ -1645,7 +1647,8 @@ function openWineForm(w, place, scanFile, from) {
     <div class="grid2">${field("purchased_from", "Où")}${field("purchased_at", "Quand", "date")}</div>
     ${tasting ? `</div><div class="form hide" id="known"></div>${tastingFields()}` : `<label class="f">${t("Notes")}<textarea name="notes" placeholder="${t("Conseil du caviste, occasion prévue…")}">${esc(d.notes || "")}</textarea></label>`}
 
-    ${editing || tasting || series ? "" : `<div class="toggle">${t("Nombre de bouteilles")}<div class="stepper"><button type="button" data-s="-1">−</button><output id="qty">1</output><button type="button" data-s="1">+</button></div></div>
+    ${editing || tasting || series ? "" : `<div class="ai-note hide" id="known"></div>
+      <div class="toggle">${t("Nombre de bouteilles")}<div class="stepper"><button type="button" data-s="-1">−</button><output id="qty">1</output><button type="button" data-s="1">+</button></div></div>
       <div id="places"></div>`}
     <button class="btn ${tasting ? "wine" : "primary"}" type="submit">${t(editing || series ? "Enregistrer" : tasting ? "Ajouter au carnet" : "Ajouter à la cave")}</button>
   </form>`, (el) => {
@@ -1670,7 +1673,9 @@ function openWineForm(w, place, scanFile, from) {
 
     $$("[data-s]", el).forEach((b) => b.onclick = () => { qty = Math.max(1, Math.min(48, qty + Number(b.dataset.s))); $("#qty", el).textContent = qty; drawPlaces(); });
     const picks = place ? [place] : [];
-    const drawPlaces = !editing && !tasting && !series && placePicker($("#places", el), picks, () => qty, () => { const o = val(); return named(o) ? { ask: o, ...o } : null; });
+    const adding = !editing && !tasting && !series;
+    const picker = adding && placePicker($("#places", el), picks, () => qty, () => { const o = val(); return named(o) ? { ask: known ? { wine_id: known.id } : o, ...o } : null; });
+    const drawPlaces = adding && (() => { showKnown(); picker(); });
     if (drawPlaces) ["input", "change"].forEach((e) => f.addEventListener(e, drawPlaces));
 
     // Photo: resized on the phone before upload
@@ -1700,21 +1705,12 @@ function openWineForm(w, place, scanFile, from) {
         preview();
         if (tasting) { $("#aiNote", el).innerHTML = ""; showWine(); }
         else $("#aiNote", el).innerHTML = `<div class="ai-note">${t("Fiche pré-remplie, vérifie avant d'enregistrer.")}${r.garde_note ? "<br>" + esc(r.garde_note) : ""}</div>`;
-        if (!editing && !tasting && !series) { suggestExisting(r); drawPlaces(); }
+        if (!editing && !tasting && !series) drawPlaces();
       } catch (e) { $("#aiNote", el).innerHTML = ""; toast(e.message, true); }
       btn.disabled = false; btn.textContent = t("Relire l'étiquette");
     };
     let reading = null;
     $("#aiBtn", el).onclick = () => { reading = runAI().finally(() => (reading = null)); };
-
-    // Wine already in the cellar? Offer to add bottles instead of a duplicate.
-    const suggestExisting = (r) => {
-      const same = findSame(r);
-      if (!same) return;
-      $("#aiNote", el).insertAdjacentHTML("beforeend", `<div class="ai-note mt" style="color:var(--ink)">${t("Ce vin est déjà dans ta cave ({n} {b}).", { n: same.in_cellar, b: pl(same.in_cellar, "bouteille", "bouteilles") })}
-        <button type="button" class="btn small primary mt" id="useExisting" style="width:100%">${t("Ajouter des bouteilles à ce vin")}</button></div>`);
-      $("#useExisting", el).onclick = () => openAddBottles(same, qty, picks);
-    };
 
     // Drunk now: the wine in two lines, and what to do when it is already known.
     let known = null;
@@ -1732,6 +1728,18 @@ function openWineForm(w, place, scanFile, from) {
       if (bs.length > 1) f.mine.onchange = () => $("#mineWhich", el).classList.toggle("hide", !f.mine.checked);
     };
     if (tasting) f.addEventListener("input", showWine);
+    // Added to the cellar: a wine already there gets the bottles, unless a page of its own is asked for.
+    let separate = false;
+    const showKnown = () => {
+      const same = findSame(val());
+      known = separate ? null : same;
+      $("#known", el).classList.toggle("hide", !same);
+      $("#known", el).innerHTML = same ? `${t(separate ? "Une nouvelle fiche sera créée." : "Tu as déjà ce vin ({n} en cave). L'ajout ira sur sa fiche, sans la modifier.", { n: same.in_cellar })}
+        <br><button type="button" class="link" id="knownSwitch">${t(separate ? "Utiliser la fiche existante" : "Créer une fiche séparée")}</button>` : "";
+      if (same) $("#knownSwitch", el).onclick = () => { separate = !separate; drawPlaces(); };
+      $("[type=submit]", f).textContent = t(known ? "Ajouter à ce vin" : "Ajouter à la cave");
+    };
+    if (adding) showKnown();
 
     // Scan mode: photo taken on opening → automatic upload + reading
     if (scanFile) reading = (async () => {
@@ -1763,7 +1771,9 @@ function openWineForm(w, place, scanFile, from) {
       if (series) { Object.assign(series, { data: body, status: "ok" }); return openSeries(); }
       send($("[type=submit]", f), async () => {
         if (editing) { await api(`/api/wines/${w.id}`, "PUT", body); await reload(); closeSheet(); route(); toast(t("Fiche mise à jour")); return; }
-        const { id } = await api("/api/wines", "POST", { ...body, quantity: qty, places: picks });
+        const add = { quantity: qty, places: picks };
+        const { id } = known || await api("/api/wines", "POST", { ...body, ...add });
+        if (known) await api(`/api/wines/${id}/bottles`, "POST", add);
         if (from?.shopItem) await api(`/api/shopping/items/${from.shopItem}`, "PUT", { status: "bought", wine_id: id });
         await reload(); closeSheet(`#/vin/${id}`); route();
         toast(pl(qty, "{n} bouteille ajoutée", "{n} bouteilles ajoutées") + " 🍷");
