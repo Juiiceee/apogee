@@ -277,7 +277,7 @@ pub fn free_slots(zones: &[ZoneDims], used: &HashSet<Slot>) -> Vec<Slot> {
         .collect()
 }
 
-/// What matters about a wine to choose its slot. `wine` is 0 for a wine not saved yet.
+/// What matters about a wine to choose its slot. `wine` is negative for a wine not saved yet.
 #[derive(Debug, Clone, Default)]
 pub struct Kind {
     pub wine: i64,

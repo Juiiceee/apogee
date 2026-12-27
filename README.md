@@ -80,7 +80,7 @@ docker compose up -d
 Open `http://<your-machine>:8096` (on the machine itself: http://localhost:8096). On first launch Apogee asks you to create the admin account. Then:
 
 1. **Set up the cellar** (button at the top right of the Cellar page): add your racks or wine fridges, with a live preview.
-2. **+ Add a wine**: fill in the form, or scan the label if the AI is on. At a restaurant, pick **Drinking now**: the wine goes straight to the journal with your rating, without entering the cellar.
+2. **+ Add a wine**: fill in the form, or scan the label if the AI is on. To add many at once, pick **Several bottles**: take the photos one after another, check the list, and put everything away in one tap. At a restaurant, pick **Drinking now**: the wine goes straight to the journal with your rating, without entering the cellar.
 3. Add the other members of your household in **Settings** (your name at the bottom of the sidebar; on a phone, the button at the top of the home page) **→ Household members**.
 
 To install it on your phone, open the address in Safari (iPhone) or Chrome (Android) and use *Add to Home Screen*.

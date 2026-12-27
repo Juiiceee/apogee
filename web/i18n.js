@@ -162,6 +162,25 @@ const EN = {
   "Tu connais déjà ce vin : la note ira sur sa fiche.": "You already know this wine: the note will go on its page.",
   "Elle vient de ma cave": "It comes from my cellar",
 
+  // Several bottles
+  "Plusieurs bouteilles": "Several bottles",
+  "J'enchaîne les photos, je range à la fin": "One photo after another, put away at the end",
+  "Reprendre la série en cours": "Resume the current batch",
+  "Vérifier la fiche": "Check the details",
+  "Même vin : {n} bouteilles": "Same wine: {n} bottles",
+  "En attente": "Waiting",
+  "À compléter": "To fill in",
+  "L'étiquette n'a pas pu être lue.": "The label could not be read.",
+  "déjà dans ta cave": "already in your cellar",
+  "Photographie tes étiquettes à la suite. Tu vérifies et tu ranges tout à la fin.": "Take photos of your labels one after another. You check and put everything away at the end.",
+  "Ajouter des photos": "Add photos",
+  "Photo suivante": "Next photo",
+  "Galerie": "Gallery",
+  "Ranger {n} bouteille": "Put away {n} bottle",
+  "Ranger {n} bouteilles": "Put away {n} bottles",
+  "Retirer cette bouteille de la série ?": "Remove this bottle from the batch?",
+  "liste « wines » invalide": "invalid “wines” list",
+
   // Wine form
   "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "Lire l'étiquette": "Read the label",
   "Touche la photo pour la changer.": "Tap the photo to change it.", "Lecture en cours…": "Reading…",
