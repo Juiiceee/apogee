@@ -305,12 +305,13 @@ fn alike(a: &Option<String>, b: &Option<String>) -> bool {
     matches!((a, b), (Some(a), Some(b)) if a.trim().to_lowercase() == b.trim().to_lowercase())
 }
 
-/// How much two different wines belong together: colour first, then the drinking window and the origin.
-/// Negative between reds and whites, which therefore start at opposite ends of an empty rack.
-fn affinity(a: &Kind, b: &Kind) -> i64 {
+/// How much two different wines, at (squared) distance `d` in a zone, belong together: colour first, then the
+/// drinking window and the origin. Each colour keeps its own corner: reds and whites push each other away;
+/// white, rosé, sparkling and sweet share a zone, but leave each other room to grow.
+fn affinity(a: &Kind, b: &Kind, d: i64) -> i64 {
     let dark = |k: &Kind| matches!(k.color.as_str(), "red" | "fortified");
     if a.color != b.color {
-        return if dark(a) == dark(b) { 500 } else { -2000 };
+        return if dark(a) == dark(b) { 500 - 800 / d } else { -2000 / d };
     }
     let window = match (a.drink_until, b.drink_until) {
         (Some(x), Some(y)) => (1000 - 100 * (x - y).abs()).max(0),
@@ -323,7 +324,7 @@ fn affinity(a: &Kind, b: &Kind) -> i64 {
     } else {
         0
     };
-    2000 + window + origin
+    (2000 + window + origin) / d
 }
 
 /// Takes from `free` the best slots for `n` bottles of `w`: next to the same wine if there is room,
@@ -345,7 +346,7 @@ pub fn choose_slots(free: &mut Vec<Slot>, placed: &mut Vec<Placed>, w: &Kind, n:
                 self.same += 1000 / d;
                 self.near_same |= d <= NEAR;
             } else {
-                self.others += affinity(w, &p.kind) / d;
+                self.others += affinity(w, &p.kind, d);
             }
         }
     }
@@ -571,6 +572,35 @@ mod tests {
         assert_eq!(drawn, ["aac..", ".....", "..bbb"]);
         // Another zone is free: the whites get their own.
         assert_eq!(fill(&[(1, 4), (1, 4)], &[(a, 2), (b, 2)]), ["aa..", "bb.."]);
+    }
+
+    #[test]
+    fn choose_slots_keeps_room_for_each_colour() {
+        // A white, a rosé, then a white again, below a few reds: the whites end up side by side.
+        let at = |row, col| Slot { zone_id: 1, row, col };
+        let zones = [ZoneDims {
+            id: 1,
+            rows: 4,
+            cols: 6,
+        }];
+        let reds = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 1), (1, 2), (3, 5)];
+        let mut placed: Vec<Placed> = (1..)
+            .zip(reds)
+            .map(|(i, (r, c))| Placed {
+                kind: kind(i, "red", "Pomerol", 2033),
+                slot: at(r, c),
+            })
+            .collect();
+        let mut free = free_slots(&zones, &placed.iter().map(|p| p.slot).collect());
+        let mut add = |w: Kind| choose_slots(&mut free, &mut placed, &w, 1)[0];
+        assert_eq!(add(kind(20, "white", "Chablis", 2031)), at(3, 0));
+        let rose = add(kind(21, "rose", "Tavel", 2028));
+        assert_eq!(add(kind(22, "white", "Arbois", 2031)), at(3, 1));
+        assert!(rose.row >= 2, "rosé away from the reds: {rose:?}");
+        // With a second zone, a rosé still joins the whites rather than the reds.
+        let (r, w) = (kind(0, "red", "Bandol", 2035), kind(1, "white", "Chablis", 2030));
+        let p = kind(2, "rose", "Tavel", 2028);
+        assert_eq!(fill(&[(1, 6), (1, 6)], &[(r, 2), (w, 3), (p, 1)]), ["aa....", "bbb..c"]);
     }
 
     #[test]
