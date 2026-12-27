@@ -100,9 +100,13 @@ const wc = (w) => COLORS[w.color]?.css || COLORS.red.css;
 const wineTitle = (w) => w.producer || w.name || w.appellation || t("Vin sans nom");
 const wineSub = (w) => [w.producer ? w.name : null, w.appellation || w.region, w.vintage || t("NM")].filter(Boolean).join(" · ");
 const badge = (w) => { const m = maturity(w); return `<span class="badge m-${m}">${MATURITY[m].label}</span>`; };
+const sizeLabel = (ml) => (ml >= 1000 ? `${(ml / 1000).toLocaleString(LOCALE())} L` : `${(ml / 10).toLocaleString(LOCALE())} cl`);
 const slotName = (z, r, c) => `${String.fromCharCode(65 + r)}${c + 1}`;
 const money = (v) => new Intl.NumberFormat(LOCALE(), { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v || 0);
-const fmtDate = (d) => new Date(d).toLocaleDateString(LOCALE(), { day: "numeric", month: "long", year: "numeric" });
+// A date without a time is a local day: `new Date("2027-01-01")` alone would be midnight UTC, the day before in America.
+const localDay = (d) => new Date(String(d).length === 10 ? `${d}T00:00:00` : d);
+const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-"); };
+const fmtDate = (d) => localDay(d).toLocaleDateString(LOCALE(), { day: "numeric", month: "long", year: "numeric" });
 
 // The logo moon, for empty states. Each call gets its own gradient id: a gradient
 // defined in a hidden SVG (the sidebar brand on phones) does not paint elsewhere.
@@ -508,7 +512,7 @@ function renderWine(id) {
 
   <div class="facts">
     ${fact("Domaine", w.producer, false, true)}${fact("Appellation", w.appellation, false, true)}${fact("Région", [w.region, w.country].filter(Boolean).join(", "), false, true)}
-    ${fact("Cépages", w.grapes, false, true)}${fact("Format", w.size_ml && w.size_ml !== 750 ? (w.size_ml >= 1000 ? w.size_ml / 1000 + " L" : w.size_ml / 10 + " cl") : "75 cl")}
+    ${fact("Cépages", w.grapes, false, true)}${fact("Format", sizeLabel(w.size_ml || 750))}
     ${fact("Prix", w.price ? money(w.price) : null)}${fact("Acheté", [w.purchased_from, w.purchased_at && fmtDate(w.purchased_at)].filter(Boolean).join(" · "))}
     ${fact("Notes", w.notes, true)}
   </div>
@@ -536,7 +540,7 @@ function renderJournal() {
   const best = [...rated].sort((a, b) => b.rating - a.rating)[0];
   let last = "", out = "";
   for (const t of ts) {
-    const mth = new Date(t.date).toLocaleDateString(LOCALE(), { month: "long", year: "numeric" });
+    const mth = localDay(t.date).toLocaleDateString(LOCALE(), { month: "long", year: "numeric" });
     if (mth !== last) { out += `<div class="month">${mth}</div>`; last = mth; }
     out += tastingHTML(t);
   }
@@ -1038,7 +1042,7 @@ function cellarCSV(wines) {
 function downloadCSV() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([cellarCSV(S.wines)], { type: "text/csv;charset=utf-8" }));
-  a.download = `apogee-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `apogee-${today()}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -1085,7 +1089,16 @@ const IMPORT_NORM = {
     if (/l\b|litre|liter/.test(x) || n < 10) return Math.round(n * 1000);
     return n < 100 ? Math.round(n * 10) : Math.round(n);
   },
-  price: (v) => { const n = parseFloat(String(v).replace(/[^\d,.-]/g, "").replace(",", ".")); return isNaN(n) ? null : n; },
+  // « 1 250,00 € », « $1,250.00 », « 12,50 »: the last separator marks the cents, unless it only groups thousands.
+  price: (v) => {
+    const x = String(v).replace(/[^\d,.-]/g, "").replace(/^[,.]+|[,.]+$/g, "");
+    const at = Math.max(x.lastIndexOf(","), x.lastIndexOf("."));
+    if (at < 0) return isNaN(parseFloat(x)) ? null : parseFloat(x);
+    const whole = x.slice(0, at), cents = x.slice(at + 1), mixed = x.includes(",") && x.includes(".");
+    const thousands = !mixed && (/[,.]/.test(whole) || (cents.length === 3 && Number(whole) !== 0));
+    const n = parseFloat(whole.replace(/[,.]/g, "") + (thousands ? "" : ".") + cents);
+    return isNaN(n) ? null : n;
+  },
   quantity: (v) => { const n = parseInt(v, 10); return isNaN(n) ? 1 : Math.max(0, n); },
   drink_from: (v) => { const y = String(v).match(/\d{4}/g); return y ? +y[0] : null; },
   drink_until: (v) => { const y = String(v).match(/\d{4}/g); return y ? +y[y.length - 1] : null; },
@@ -1131,12 +1144,12 @@ async function startImport(file) {
       $("#mapPreview", el).textContent = t("{w} vins et {b} bouteilles seront ajoutés. Les lignes sans domaine, cuvée ni appellation sont ignorées.", { w: wines.length, b: n });
     };
     f.onchange = preview; preview();
-    f.onsubmit = async (e) => {
+    f.onsubmit = (e) => {
       e.preventDefault();
-      try {
+      send($("[type=submit]", f), async () => {
         const r = await api("/api/import/wines", "POST", { wines: build() });
         closeSheet(); await reload(); route(); toast(t("{w} vins et {b} bouteilles importés", { w: r.wines, b: r.bottles }));
-      } catch (err) { toast(err.message, true); }
+      });
     };
   });
 }
@@ -1486,7 +1499,7 @@ function openDrink(w, bottle) {
       <label class="f">${t("Impressions")}<textarea name="notes" placeholder="${t("Nez, bouche, finale, évolution…")}"></textarea></label>
       <div class="grid2"><label class="f">${t("Plat")}<input type="text" name="food" placeholder="${t("Côte de bœuf")}"></label>
         <label class="f">${t("Occasion")}<input type="text" name="occasion" placeholder="${t("Dîner entre amis")}"></label></div>
-      <label class="f">${t("Date")}<input type="date" name="date" value="${new Date().toISOString().slice(0, 10)}"></label>
+      <label class="f">${t("Date")}<input type="date" name="date" value="${today()}"></label>
       <label class="toggle">${t("Offerte (pas de dégustation)")}<input type="checkbox" name="gifted"></label>
       <button class="btn wine" type="submit">${t("Valider")}</button></form>`, (el) => {
     const f = $("#drinkForm", el);
@@ -1524,6 +1537,13 @@ function openAddBottles(w) {
 }
 
 /* ---------- Wine form ---------- */
+const SIZES = [[375, "37,5 cl"], [500, "50 cl"], [750, "75 cl"], [1500, "Magnum 1,5 L"], [3000, "Jéroboam 3 L"]];
+// A size outside the list (imported wine) gets its own option: without it, the browser would pick the first one.
+function sizeOptions(ml) {
+  const size = Number(ml) || 750;
+  const all = SIZES.some(([v]) => v === size) ? SIZES : [...SIZES, [size, sizeLabel(size)]].sort((a, b) => a[0] - b[0]);
+  return all.map(([v, l]) => `<option value="${v}" ${v === size ? "selected" : ""}>${t(l)}</option>`).join("");
+}
 function openWineForm(w, place, scanFile, from) {
   const editing = !!w;
   const d = w ? { ...w } : { color: "red", size_ml: 750, garde_source: "auto", ...(from?.prefill || {}) };
@@ -1551,7 +1571,7 @@ function openWineForm(w, place, scanFile, from) {
 
     <div class="fieldset-title">${t("Achat")}</div>
     <div class="grid2">${field("price", "Prix (€ / btl)", "number", 'inputmode="decimal" step="0.01"')}
-      <label class="f">${t("Format")}<select name="size_ml">${[[375, "37,5 cl"], [500, "50 cl"], [750, "75 cl"], [1500, "Magnum 1,5 L"], [3000, "Jéroboam 3 L"]].map(([v, l]) => `<option value="${v}" ${Number(d.size_ml) === v ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label></div>
+      <label class="f">${t("Format")}<select name="size_ml">${sizeOptions(d.size_ml)}</select></label></div>
     <div class="grid2">${field("purchased_from", "Où")}${field("purchased_at", "Quand", "date")}</div>
     <label class="f">${t("Notes")}<textarea name="notes" placeholder="${t("Conseil du caviste, occasion prévue…")}">${esc(d.notes || "")}</textarea></label>
 
