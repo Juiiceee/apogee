@@ -162,6 +162,11 @@ const EN = {
   "Tu connais déjà ce vin : la note ira sur sa fiche.": "You already know this wine: the note will go on its page.",
   "Elle vient de ma cave": "It comes from my cellar",
 
+  // Correcting a tasting
+  "Modifier la dégustation": "Edit the tasting", "Supprimer la dégustation": "Delete the tasting",
+  "Dégustation mise à jour": "Tasting updated", "Dégustation supprimée": "Tasting deleted",
+  "Supprimer cette dégustation du carnet ? La bouteille ne reviendra pas en cave.": "Delete this tasting from the journal? The bottle will not go back to the cellar.",
+
   // Wine form
   "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "Lire l'étiquette": "Read the label",
   "Touche la photo pour la changer.": "Tap the photo to change it.", "Lecture en cours…": "Reading…",
