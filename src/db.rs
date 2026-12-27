@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde_json::{Map, Value, json};
 
 use crate::compat::{self, from_sql, get, py_float, py_int, require, sql_f64, sql_or, to_sql, truthy};
-use crate::domain::{self, Slot, StockedWine, ZoneDims};
+use crate::domain::{self, Kind, Placed, Slot, StockedWine, ZoneDims};
 use crate::error::ApiError;
 use crate::{shopping, stock, taste};
 
@@ -443,9 +443,25 @@ pub fn insert_wine(conn: &Connection, body: &Map<String, Value>) -> Result<Value
         params_from_iter(w.iter().map(|(_, v)| v)),
     )?;
     let wid = conn.last_insert_rowid();
-    let qty = quantity(body)?;
-    add_bottles(conn, wid, qty, auto_place(body))?;
+    // Drunk on the spot (at a restaurant): the bottle goes straight to the journal, never to a slot.
+    if let Some(tasting) = get(body, "tasting").as_object() {
+        taste_wine(conn, wid, tasting)?;
+    } else {
+        add_bottles(conn, wid, quantity(body)?, &places(body)?, auto_place(body))?;
+    }
     Ok(json!({"id": wid}))
+}
+
+/// Records a bottle drunk without having been in the cellar.
+pub fn taste_wine(conn: &Connection, wine_id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let exists = conn
+        .query_row("SELECT 1 FROM wines WHERE id = ?", [wine_id], |_| Ok(()))
+        .optional()?;
+    if exists.is_none() {
+        return Ok(None);
+    }
+    add_bottles(conn, wine_id, 1, &[], false)?;
+    drink_bottle(conn, conn.last_insert_rowid(), body)
 }
 
 pub fn update_wine(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Value, ApiError> {
@@ -467,6 +483,68 @@ pub fn delete_wine(conn: &Connection, id: i64) -> Result<Value, ApiError> {
     Ok(ok())
 }
 
+/// `POST /api/wines/:id/merge`: the wine `from` is the same as `id`. Its bottles (which stay in their slots),
+/// tastings and links move to `id`, whose empty fields it fills; then it is deleted.
+pub fn merge_wines(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let from = py_int(get(body, "from"))?;
+    let identity = |w: i64| {
+        conn.query_row(
+            "SELECT vintage, color, COALESCE(size_ml, 750) FROM wines WHERE id = ?",
+            [w],
+            |r| Ok((r.get::<_, Sql>(0)?, r.get::<_, Sql>(1)?, r.get::<_, Sql>(2)?)),
+        )
+        .optional()
+    };
+    let (Some(a), Some(b)) = (identity(id)?, identity(from)?) else {
+        return Ok(None);
+    };
+    if id == from || a != b {
+        return Err(ApiError::bad("ces deux fiches ne sont pas le même vin"));
+    }
+    for table in ["bottles", "tastings", "shopping_items"] {
+        conn.execute(&format!("UPDATE {table} SET wine_id = ? WHERE wine_id = ?"), [id, from])?;
+    }
+    // One minimum stock per wine: the one of the page kept, if it has one.
+    conn.execute(
+        "UPDATE stock_rules SET wine_id = ?1 WHERE wine_id = ?2
+         AND NOT EXISTS (SELECT 1 FROM stock_rules WHERE wine_id = ?1)",
+        [id, from],
+    )?;
+    // The drinking window goes as a whole.
+    conn.execute(
+        "UPDATE wines SET (drink_from, drink_peak, drink_until, garde_source) =
+           (SELECT drink_from, drink_peak, drink_until, garde_source FROM wines WHERE id = ?2)
+         WHERE id = ?1 AND drink_from IS NULL AND drink_until IS NULL",
+        [id, from],
+    )?;
+    for f in [
+        "name",
+        "producer",
+        "appellation",
+        "region",
+        "country",
+        "grapes",
+        "price",
+        "purchased_at",
+        "purchased_from",
+        "photo",
+    ] {
+        conn.execute(
+            &format!("UPDATE wines SET {f} = COALESCE({f}, (SELECT {f} FROM wines WHERE id = ?2)) WHERE id = ?1"),
+            [id, from],
+        )?;
+    }
+    // Notes are never lost: both are kept when they differ.
+    conn.execute(
+        "UPDATE wines SET notes = CASE WHEN COALESCE(wines.notes, '') = '' THEN o.notes
+                                       ELSE wines.notes || char(10) || o.notes END
+         FROM (SELECT notes FROM wines WHERE id = ?2) AS o
+         WHERE wines.id = ?1 AND COALESCE(o.notes, '') NOT IN ('', COALESCE(wines.notes, ''))",
+        [id, from],
+    )?;
+    delete_wine(conn, from).map(Some)
+}
+
 /// `int(b.get("quantity") or 1)`.
 pub fn quantity(body: &Map<String, Value>) -> Result<i64, ApiError> {
     let q = get(body, "quantity");
@@ -478,22 +556,159 @@ pub fn auto_place(body: &Map<String, Value>) -> bool {
     body.get("auto_place").is_none_or(truthy)
 }
 
-pub fn add_bottles(conn: &Connection, wine_id: i64, qty: i64, auto_place: bool) -> Result<(), ApiError> {
-    let slots = if auto_place {
-        free_slots(conn, None)?
-    } else {
-        Vec::new()
+/// `places`: the slots chosen by hand (`[{zone_id, row, col}]`), for the first bottles.
+pub fn places(body: &Map<String, Value>) -> Result<Vec<Slot>, ApiError> {
+    let invalid = || ApiError::bad("emplacement invalide");
+    let list = match get(body, "places") {
+        Value::Null => return Ok(Vec::new()),
+        v => v.as_array().ok_or_else(invalid)?,
     };
-    let mut slots = slots.into_iter();
+    let at = |p: &Value, k: &str| p.get(k).and_then(coord).ok_or_else(invalid);
+    list.iter()
+        .map(|p| {
+            Ok(Slot {
+                zone_id: at(p, "zone_id")?,
+                row: at(p, "row")?,
+                col: at(p, "col")?,
+            })
+        })
+        .collect()
+}
+
+/// Takes the `chosen` slots out of the free ones; refuses a slot taken, unknown or given twice.
+fn take_slots(free: &mut Vec<Slot>, chosen: &[Slot]) -> Result<(), ApiError> {
+    for slot in chosen {
+        let i = free
+            .iter()
+            .position(|s| s == slot)
+            .ok_or_else(|| ApiError::bad("cette place n'est plus libre"))?;
+        free.remove(i);
+    }
+    Ok(())
+}
+
+/// The first bottles go to the `chosen` slots, the others next to alike bottles if `auto_place`, else unplaced.
+pub fn add_bottles(
+    conn: &Connection,
+    wine_id: i64,
+    qty: i64,
+    chosen: &[Slot],
+    auto_place: bool,
+) -> Result<(), ApiError> {
+    let qty = usize::try_from(domain::clamp_quantity(qty)).unwrap_or(1);
+    let mut slots = chosen.to_vec();
+    if auto_place || !chosen.is_empty() {
+        let mut free = free_slots(conn, None)?;
+        take_slots(&mut free, chosen)?;
+        if auto_place && let Some(w) = wine_kind(conn, wine_id)? {
+            let mut placed = placed_bottles(conn)?;
+            placed.extend(chosen.iter().map(|&slot| Placed { kind: w.clone(), slot }));
+            let rest = qty.saturating_sub(chosen.len());
+            slots.extend(domain::choose_slots(&mut free, &mut placed, &w, rest));
+        }
+    }
     let added = now();
-    for _ in 0..domain::clamp_quantity(qty) {
-        let [z, r, c] = place(slots.next());
+    for i in 0..qty {
+        let [z, r, c] = place(slots.get(i).copied());
         conn.execute(
             "INSERT INTO bottles(wine_id, zone_id, row, col, added_at) VALUES (?,?,?,?,?)",
             params![wine_id, z, r, c, added],
         )?;
     }
     Ok(())
+}
+
+/// `POST /api/places`: where `quantity` bottles would go, and why. The wine is `wine_id`, or the fields of a new one.
+/// With `wines`, a list of such wines to put away together: `{"wines": [...]}`, in the same order.
+pub fn suggest_places(conn: &Connection, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let list: Vec<&Map<String, Value>> = match get(body, "wines") {
+        Value::Null => vec![body],
+        Value::Array(l) if l.len() <= 200 => l.iter().filter_map(Value::as_object).collect(),
+        _ => return Err(ApiError::bad("liste « wines » invalide")),
+    };
+    let (mut free, mut placed) = (free_slots(conn, None)?, placed_bottles(conn)?);
+    // The slots chosen by hand first, for all the wines: the others go around them.
+    let mut todo = Vec::new();
+    for (new_id, item) in (1..).zip(list) {
+        let w = match get(item, "wine_id") {
+            Value::Null => {
+                let fields = clean_wine(item)?;
+                let f = |k: &str| fields.iter().find(|(n, _)| *n == k).map_or(&Sql::Null, |(_, v)| v);
+                kind(-new_id, ["color", "appellation", "region", "drink_until"].map(f))
+            }
+            id => match wine_kind(conn, py_int(id)?)? {
+                Some(w) => w,
+                None => return Ok(None),
+            },
+        };
+        let chosen = places(item)?;
+        take_slots(&mut free, &chosen)?;
+        placed.extend(chosen.iter().map(|&slot| Placed { kind: w.clone(), slot }));
+        let qty = usize::try_from(domain::clamp_quantity(quantity(item)?)).unwrap_or(1);
+        todo.push((w, qty.saturating_sub(chosen.len())));
+    }
+    let mut out = Vec::new();
+    for (w, n) in todo {
+        let around = placed.len();
+        let slots = domain::choose_slots(&mut free, &mut placed, &w, n);
+        let why = slots
+            .first()
+            .and_then(|&s| domain::slot_reason(&placed[..around], &w, s));
+        let slots: Vec<Value> = slots
+            .iter()
+            .map(|s| json!({"zone_id": s.zone_id, "row": s.row, "col": s.col}))
+            .collect();
+        out.push(json!({"places": slots, "why": why}));
+    }
+    Ok(Some(if get(body, "wines").is_null() {
+        out.swap_remove(0)
+    } else {
+        json!({"wines": out})
+    }))
+}
+
+fn kind(wine: i64, [color, appellation, region, until]: [&Sql; 4]) -> Kind {
+    Kind {
+        wine,
+        color: opt_str(color).unwrap_or_else(|| "red".into()),
+        appellation: opt_str(appellation),
+        region: opt_str(region),
+        drink_until: match until {
+            Sql::Integer(y) => Some(*y),
+            _ => None,
+        },
+    }
+}
+
+fn wine_kind(conn: &Connection, id: i64) -> Result<Option<Kind>, ApiError> {
+    Ok(conn
+        .query_row(
+            "SELECT color, appellation, region, drink_until FROM wines WHERE id = ?",
+            [id],
+            |r| Ok(kind(id, [&r.get(0)?, &r.get(1)?, &r.get(2)?, &r.get(3)?])),
+        )
+        .optional()?)
+}
+
+fn placed_bottles(conn: &Connection) -> Result<Vec<Placed>, ApiError> {
+    Ok(conn
+        .prepare(
+            "SELECT w.id, w.color, w.appellation, w.region, w.drink_until, b.zone_id, b.row, b.col
+             FROM bottles b JOIN wines w ON w.id = b.wine_id
+             WHERE b.status = 'in' AND b.zone_id IS NOT NULL AND b.row IS NOT NULL AND b.col IS NOT NULL
+             ORDER BY b.id",
+        )?
+        .query_map([], |r| {
+            Ok(Placed {
+                kind: kind(r.get(0)?, [&r.get(1)?, &r.get(2)?, &r.get(3)?, &r.get(4)?]),
+                slot: Slot {
+                    zone_id: r.get(5)?,
+                    row: r.get(6)?,
+                    col: r.get(7)?,
+                },
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Free slots, optionally limited to one zone (filter applied as received, as in Python).
@@ -668,14 +883,19 @@ pub fn delete_bottle(conn: &Connection, id: i64) -> Result<Value, ApiError> {
 }
 
 pub fn autoplace(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
-    let loose: Vec<i64> = conn
-        .prepare("SELECT id FROM bottles WHERE status = 'in' AND zone_id IS NULL ORDER BY id")?
-        .query_map([], |r| r.get(0))?
+    let loose: Vec<(i64, i64)> = conn
+        .prepare("SELECT id, wine_id FROM bottles WHERE status = 'in' AND zone_id IS NULL ORDER BY id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let zone = get(body, "zone_id");
     let filter = if truthy(zone) { Some(to_sql(zone)?) } else { None };
-    for (bid, slot) in loose.into_iter().zip(free_slots(conn, filter.as_ref())?) {
-        set_place(conn, bid, Some(slot))?;
+    let (mut free, mut placed) = (free_slots(conn, filter.as_ref())?, placed_bottles(conn)?);
+    for same in loose.chunk_by(|a, b| a.1 == b.1) {
+        let Some(w) = wine_kind(conn, same[0].1)? else { continue };
+        let slots = domain::choose_slots(&mut free, &mut placed, &w, same.len());
+        for (&(bid, _), slot) in same.iter().zip(slots) {
+            set_place(conn, bid, Some(slot))?;
+        }
     }
     Ok(ok())
 }
