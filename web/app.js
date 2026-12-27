@@ -444,9 +444,13 @@ function zoneHTML(z, placed, cell) {
 
 /* ---------- List ---------- */
 function renderList() {
-  const q = ui.listQuery.toLowerCase();
-  let ws = S.wines.filter((w) => (ui.showGone ? true : w.in_cellar > 0));
-  if (q) ws = ws.filter((w) => [w.name, w.producer, w.appellation, w.region, w.grapes, w.vintage, w.country].join(" ").toLowerCase().includes(q));
+  // Every word must match, in any order, accents aside. A search also looks through the finished wines, listed last.
+  const words = plain(ui.listQuery).split(/[\s'’-]+/).filter(Boolean);
+  let ws = S.wines.filter((w) => ui.showGone || words.length || w.in_cellar > 0);
+  if (words.length) ws = ws.filter((w) => {
+    const hay = plain([w.name, w.producer, w.appellation, w.region, w.grapes, w.vintage, w.country].join(" "));
+    return words.every((x) => hay.includes(x));
+  });
   ws = ws.filter((w) => filterMatch(w, ui.listFilter));
   const sorts = {
     garde: (a, b) => PRIORITY[maturity(a)] - PRIORITY[maturity(b)] || (a.drink_until || 9e3) - (b.drink_until || 9e3),
@@ -455,7 +459,8 @@ function renderList() {
     name: (a, b) => wineTitle(a).localeCompare(wineTitle(b), LANG),
     rating: (a, b) => (b.avg_rating || 0) - (a.avg_rating || 0),
   };
-  ws.sort(sorts[ui.listSort]);
+  const goneLast = (a, b) => (words.length && !ui.showGone ? !a.in_cellar - !b.in_cellar : 0);
+  ws.sort((a, b) => goneLast(a, b) || sorts[ui.listSort](a, b));
   const chips = [["all", t("Tous")], ["ready", t("Prêts")], ["soon", t("À boire vite")], ["wait", t("À attendre")], ...Object.entries(COLORS).map(([k, v]) => [k, v.label])];
   return `
   <div class="top"><div><h1 class="title">${t("Les vins")}</h1><div class="count-line">${S.wines.filter((w) => w.in_cellar > 0).length} ${t("références")}</div></div>
