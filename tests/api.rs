@@ -398,6 +398,40 @@ async fn suggested_places_are_the_ones_used() {
 }
 
 #[tokio::test]
+async fn places_for_several_wines_do_not_overlap() {
+    let a = app();
+    a.ok("POST", "/api/wines", json!({"producer": "A", "color": "red"}))
+        .await;
+    let b2 = json!({"zone_id": 1, "row": 1, "col": 1});
+    let wines = json!([
+        {"producer": "B", "color": "red", "quantity": 3},
+        {"producer": "C", "color": "white", "quantity": 2, "places": [b2]},
+        {"wine_id": 1, "quantity": 2},
+    ]);
+    let r = a.ok("POST", "/api/places", json!({"wines": wines})).await;
+    let got: Vec<&Value> = r["wines"]
+        .as_array()
+        .expect("wines")
+        .iter()
+        .flat_map(|w| w["places"].as_array().expect("places"))
+        .collect();
+    // Three, one (the other is chosen), two; all different, none on a slot taken or chosen.
+    assert_eq!(got.len(), 6);
+    let taken = json!({"zone_id": 1, "row": 0, "col": 0});
+    for (i, p) in got.iter().enumerate() {
+        assert!(**p != b2 && **p != taken && !got[..i].contains(p), "{p}");
+    }
+    // The same slot chosen for two wines is refused.
+    let twice = json!({"wines": [{"color": "red", "places": [b2]}, {"color": "red", "places": [b2]}]});
+    let r = a.send("POST", "/api/places", Some(twice)).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        a.ok("POST", "/api/places", json!({"wines": []})).await,
+        json!({"wines": []})
+    );
+}
+
+#[tokio::test]
 async fn zones_resize_delete_and_autoplace() {
     let a = app();
     a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 8}))

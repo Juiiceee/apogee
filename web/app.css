@@ -536,6 +536,21 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 .sheet-close svg { width: 18px; height: 18px; stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; }
 .sheet h2:not(.section) { font: 600 32px/1.05 var(--sans); letter-spacing: -.04em; margin: 6px 0 6px; }
 .sheet .sheet-actions { display: grid; gap: 10px; margin-top: 18px; }
+/* Several bottles in a row: a ruled list, the actions always at hand below it. */
+.series { list-style: none; margin: 10px 0 0; padding: 0; }
+.series li { display: grid; grid-template-columns: 52px minmax(0, 1fr) 36px; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.series img { width: 52px; height: 70px; object-fit: cover; border-radius: 8px; background: var(--card); }
+.ser-wine { width: 100%; padding: 0; text-align: left; color: var(--ink); }
+.ser-wine b { display: flex; align-items: center; gap: 8px; font: 600 17px/1.2 var(--sans); letter-spacing: -.02em; }
+.ser-wine small { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
+.ser-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.ser-foot .link { min-height: 44px; text-align: left; }
+.ser-drop { width: 36px; height: 44px; padding: 0; display: grid; place-items: center; margin-top: -10px; }
+.ser-drop svg { width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 2; stroke-linecap: round; }
+.ser-bar { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 0; background: var(--bg-2); }
+.ser-bar .btn { padding: 0 12px; }
+.ser-bar .wide, .ser-bar > :only-child { grid-column: 1 / -1; }
+
 .choices { margin-top: 10px; }
 .choices button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; text-align: left; border-bottom: 1px solid var(--line); }
 .choices b { display: block; font: 600 18px var(--sans); letter-spacing: -.02em; }

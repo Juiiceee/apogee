@@ -557,32 +557,52 @@ pub fn add_bottles(
 }
 
 /// `POST /api/places`: where `quantity` bottles would go, and why. The wine is `wine_id`, or the fields of a new one.
+/// With `wines`, a list of such wines to put away together: `{"wines": [...]}`, in the same order.
 pub fn suggest_places(conn: &Connection, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
-    let w = match get(body, "wine_id") {
-        Value::Null => {
-            let fields = clean_wine(body)?;
-            let f = |k: &str| fields.iter().find(|(n, _)| *n == k).map_or(&Sql::Null, |(_, v)| v);
-            kind(0, ["color", "appellation", "region", "drink_until"].map(f))
-        }
-        id => match wine_kind(conn, py_int(id)?)? {
-            Some(w) => w,
-            None => return Ok(None),
-        },
+    let list: Vec<&Map<String, Value>> = match get(body, "wines") {
+        Value::Null => vec![body],
+        Value::Array(l) if l.len() <= 200 => l.iter().filter_map(Value::as_object).collect(),
+        _ => return Err(ApiError::bad("liste « wines » invalide")),
     };
-    let chosen = places(body)?;
-    let mut free = free_slots(conn, None)?;
-    take_slots(&mut free, &chosen)?;
-    let mut placed = placed_bottles(conn)?;
-    placed.extend(chosen.iter().map(|&slot| Placed { kind: w.clone(), slot }));
-    let around = placed.clone();
-    let qty = usize::try_from(domain::clamp_quantity(quantity(body)?)).unwrap_or(1);
-    let slots = domain::choose_slots(&mut free, &mut placed, &w, qty.saturating_sub(chosen.len()));
-    let why = slots.first().and_then(|&s| domain::slot_reason(&around, &w, s));
-    let slots: Vec<Value> = slots
-        .iter()
-        .map(|s| json!({"zone_id": s.zone_id, "row": s.row, "col": s.col}))
-        .collect();
-    Ok(Some(json!({"places": slots, "why": why})))
+    let (mut free, mut placed) = (free_slots(conn, None)?, placed_bottles(conn)?);
+    // The slots chosen by hand first, for all the wines: the others go around them.
+    let mut todo = Vec::new();
+    for (new_id, item) in (1..).zip(list) {
+        let w = match get(item, "wine_id") {
+            Value::Null => {
+                let fields = clean_wine(item)?;
+                let f = |k: &str| fields.iter().find(|(n, _)| *n == k).map_or(&Sql::Null, |(_, v)| v);
+                kind(-new_id, ["color", "appellation", "region", "drink_until"].map(f))
+            }
+            id => match wine_kind(conn, py_int(id)?)? {
+                Some(w) => w,
+                None => return Ok(None),
+            },
+        };
+        let chosen = places(item)?;
+        take_slots(&mut free, &chosen)?;
+        placed.extend(chosen.iter().map(|&slot| Placed { kind: w.clone(), slot }));
+        let qty = usize::try_from(domain::clamp_quantity(quantity(item)?)).unwrap_or(1);
+        todo.push((w, qty.saturating_sub(chosen.len())));
+    }
+    let mut out = Vec::new();
+    for (w, n) in todo {
+        let around = placed.len();
+        let slots = domain::choose_slots(&mut free, &mut placed, &w, n);
+        let why = slots
+            .first()
+            .and_then(|&s| domain::slot_reason(&placed[..around], &w, s));
+        let slots: Vec<Value> = slots
+            .iter()
+            .map(|s| json!({"zone_id": s.zone_id, "row": s.row, "col": s.col}))
+            .collect();
+        out.push(json!({"places": slots, "why": why}));
+    }
+    Ok(Some(if get(body, "wines").is_null() {
+        out.swap_remove(0)
+    } else {
+        json!({"wines": out})
+    }))
 }
 
 fn kind(wine: i64, [color, appellation, region, until]: [&Sql; 4]) -> Kind {
