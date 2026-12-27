@@ -476,6 +476,17 @@ label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-
 .stepper button { width: 44px; height: 44px; font-size: 20px; color: var(--ink-2); }
 .stepper output { min-width: 40px; text-align: center; font: 600 18px var(--sans); }
 
+/* « Place »: one line, which unfolds the plan of the cellar. */
+#places { min-width: 0; }
+.sheet #places .zone-head h2 { font-size: 18px; margin: 0; }
+.place-line { width: 100%; padding: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; text-align: left; font-size: 14px; color: var(--ink-2); }
+.place-line b { flex: 1; text-align: right; font-weight: 600; color: var(--ink); }
+.place-line small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.place-line svg { width: 18px; height: 18px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.place-line[aria-expanded=true] svg { transform: rotate(180deg); }
+.slot.picked { background: var(--ink); }
+.slot.picked .yr { color: var(--bg); }
+
 .photo-pick { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; }
 .photo-pick .ph { width: 96px; height: 128px; border-radius: var(--r); display: grid; place-items: center; overflow: hidden; background: var(--card); color: var(--muted); }
 .photo-pick .ph img { width: 100%; height: 100%; object-fit: cover; }
@@ -526,6 +537,21 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 .sheet-close svg { width: 18px; height: 18px; stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; }
 .sheet h2:not(.section) { font: 600 32px/1.05 var(--sans); letter-spacing: -.04em; margin: 6px 0 6px; }
 .sheet .sheet-actions { display: grid; gap: 10px; margin-top: 18px; }
+/* Several bottles in a row: a ruled list, the actions always at hand below it. */
+.series { list-style: none; margin: 10px 0 0; padding: 0; }
+.series li { display: grid; grid-template-columns: 52px minmax(0, 1fr) 36px; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.series img { width: 52px; height: 70px; object-fit: cover; border-radius: 8px; background: var(--card); }
+.ser-wine { width: 100%; padding: 0; text-align: left; color: var(--ink); }
+.ser-wine b { display: flex; align-items: center; gap: 8px; font: 600 17px/1.2 var(--sans); letter-spacing: -.02em; }
+.ser-wine small { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
+.ser-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.ser-foot .link { min-height: 44px; text-align: left; }
+.ser-drop { width: 36px; height: 44px; padding: 0; display: grid; place-items: center; margin-top: -10px; }
+.ser-drop svg { width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 2; stroke-linecap: round; }
+.ser-bar { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 0; background: var(--bg-2); }
+.ser-bar .btn { padding: 0 12px; }
+.ser-bar .wide, .ser-bar > :only-child { grid-column: 1 / -1; }
+
 .choices { margin-top: 10px; }
 .choices button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; text-align: left; border-bottom: 1px solid var(--line); }
 .choices b { display: block; font: 600 18px var(--sans); letter-spacing: -.02em; }
@@ -533,6 +559,18 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 .choices svg { width: 20px; height: 20px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sheet .bottle-head { display: flex; gap: 14px; align-items: center; }
 .sheet .bottle-head .slot { width: 54px; flex: none; }
+
+/* Confirmation: a small card, above the sheet too. */
+.ask { width: min(400px, calc(100% - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; border: 0; border-radius: 28px; padding: 24px 22px 22px; background: var(--bg-2); color: var(--ink); }
+.ask::backdrop { background: rgba(0,0,0,.55); }
+.ask h2 { margin: 0; font: 600 24px/1.15 var(--sans); letter-spacing: -.03em; }
+.ask p { margin: 10px 0 0; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.ask-list { list-style: none; margin: 16px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.ask-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ask-list :is(img, span) { width: 38px; height: 50px; flex: none; border-radius: 8px; object-fit: cover; display: grid; place-items: center; background: var(--card); }
+.ask-list b { display: block; font: 600 15px/1.2 var(--sans); letter-spacing: -.02em; }
+.ask-list small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.ask-list small b { display: inline; font-size: inherit; }
 
 .toast { position: fixed; left: 50%; bottom: calc(96px + var(--safe-b)); transform: translate(-50%, 20px); background: var(--primary); color: var(--on-primary); padding: 12px 20px; border-radius: 24px; width: max-content; font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: all .25s; z-index: 60; max-width: calc(100% - 32px); text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }

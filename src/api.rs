@@ -402,6 +402,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
             let seg: Vec<&str> = seg.iter().map(String::as_str).collect();
             Ok(match (method.as_str(), seg.as_slice()) {
                 ("POST", ["wines"]) => Some(db::insert_wine(c, &body)?),
+                ("POST", ["places"]) => db::suggest_places(c, &body)?,
                 ("PUT", ["taste"]) => Some(db::save_taste_prefs(c, &body)?),
                 ("POST", ["stock"]) => Some(db::insert_stock_rule(c, &body)?),
                 ("PUT", ["stock", i]) => match id(i) {
@@ -431,9 +432,13 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
                     Some(w) => Some(db::delete_wine(c, w)?),
                     None => None,
                 },
+                ("POST", ["wines", w, "merge"]) => match id(w) {
+                    Some(w) => db::merge_wines(c, w, &body)?,
+                    None => None,
+                },
                 ("POST", ["wines", w, "bottles"]) => match id(w) {
                     Some(w) => {
-                        db::add_bottles(c, w, db::quantity(&body)?, db::auto_place(&body))?;
+                        db::add_bottles(c, w, db::quantity(&body)?, &db::places(&body)?, db::auto_place(&body))?;
                         Some(json!({"ok": true}))
                     }
                     None => None,

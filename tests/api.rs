@@ -321,6 +321,180 @@ async fn wine_drunk_on_the_spot_never_enters_the_cellar() {
 }
 
 #[tokio::test]
+async fn bottles_go_to_the_chosen_slots() {
+    let a = app();
+    let at = |zone: i64, row: i64, col: i64| json!({"zone_id": zone, "row": row, "col": col});
+    let slots = |s: &Value| -> Vec<Value> {
+        let bottles = s["bottles"].as_array().expect("bottles");
+        bottles
+            .iter()
+            .map(|b| json!([b["zone_id"], b["row"], b["col"]]))
+            .collect()
+    };
+    // Chosen first, the rest in the free slots left (the first one is taken by hand).
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "A", "quantity": 3, "places": [at(1, 1, 2), at(1, 0, 0)]}),
+    )
+    .await;
+    let s = a.state().await;
+    assert_eq!(slots(&s), [json!([1, 1, 2]), json!([1, 0, 0]), json!([1, 0, 1])]);
+    // Without automatic placing, the rest stays to be placed.
+    a.ok(
+        "POST",
+        "/api/wines/1/bottles",
+        json!({"quantity": 2, "places": [at(1, 1, 0)], "auto_place": false}),
+    )
+    .await;
+    let s = a.state().await;
+    assert_eq!(slots(&s)[3..], [json!([1, 1, 0]), json!([null, null, null])]);
+    // Taken, outside the zone, twice the same, or malformed: nothing is saved.
+    for places in [
+        json!([at(1, 0, 0)]),
+        json!([at(1, 99, 0)]),
+        json!([at(1, 1, 1), at(1, 1, 1)]),
+        json!([{"zone_id": 1}]),
+        json!("A1"),
+    ] {
+        let body = json!({"producer": "B", "quantity": 2, "places": places});
+        let r = a.send("POST", "/api/wines", Some(body)).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(a.state().await["wines"].as_array().map(Vec::len), Some(1));
+}
+
+#[tokio::test]
+async fn suggested_places_are_the_ones_used() {
+    let a = app();
+    let red = json!({"producer": "R", "color": "red", "appellation": "Bandol", "quantity": 2});
+    let white = json!({"producer": "W", "color": "white", "quantity": 2, "vintage": ""});
+    a.ok("POST", "/api/wines", red).await;
+    let hint = a.ok("POST", "/api/places", white.clone()).await;
+    assert_eq!(hint["why"], json!(null));
+    // Asking saves nothing.
+    assert_eq!(a.state().await["wines"].as_array().map(Vec::len), Some(1));
+    let id = a.ok("POST", "/api/wines", white).await["id"].clone();
+    let s = a.state().await;
+    let bottles = s["bottles"].as_array().expect("bottles");
+    let got: Vec<Value> = bottles
+        .iter()
+        .filter(|b| b["wine_id"] == id)
+        .map(|b| json!({"zone_id": b["zone_id"], "row": b["row"], "col": b["col"]}))
+        .collect();
+    assert_eq!(hint["places"], json!(got));
+    // The whites are not in the row of the reds.
+    assert!(got.iter().all(|p| p["row"] != 0));
+
+    let same = a.ok("POST", "/api/places", json!({"wine_id": 1})).await;
+    assert_eq!(
+        same,
+        json!({"places": [{"zone_id": 1, "row": 0, "col": 2}], "why": "wine"})
+    );
+    let bandol = json!({"color": "red", "appellation": "bandol"});
+    assert_eq!(a.ok("POST", "/api/places", bandol).await["why"], "appellation");
+    let r = a.send("POST", "/api/places", Some(json!({"wine_id": 99}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn places_for_several_wines_do_not_overlap() {
+    let a = app();
+    a.ok("POST", "/api/wines", json!({"producer": "A", "color": "red"}))
+        .await;
+    let b2 = json!({"zone_id": 1, "row": 1, "col": 1});
+    let wines = json!([
+        {"producer": "B", "color": "red", "quantity": 3},
+        {"producer": "C", "color": "white", "quantity": 2, "places": [b2]},
+        {"wine_id": 1, "quantity": 2},
+    ]);
+    let r = a.ok("POST", "/api/places", json!({"wines": wines})).await;
+    let got: Vec<&Value> = r["wines"]
+        .as_array()
+        .expect("wines")
+        .iter()
+        .flat_map(|w| w["places"].as_array().expect("places"))
+        .collect();
+    // Three, one (the other is chosen), two; all different, none on a slot taken or chosen.
+    assert_eq!(got.len(), 6);
+    let taken = json!({"zone_id": 1, "row": 0, "col": 0});
+    for (i, p) in got.iter().enumerate() {
+        assert!(**p != b2 && **p != taken && !got[..i].contains(p), "{p}");
+    }
+    // The same slot chosen for two wines is refused.
+    let twice = json!({"wines": [{"color": "red", "places": [b2]}, {"color": "red", "places": [b2]}]});
+    let r = a.send("POST", "/api/places", Some(twice)).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        a.ok("POST", "/api/places", json!({"wines": []})).await,
+        json!({"wines": []})
+    );
+}
+
+#[tokio::test]
+async fn merging_keeps_bottles_tastings_and_notes() {
+    let a = app();
+    let wine = |extra: Value| {
+        let mut w = json!({"producer": "Petrus", "color": "red", "vintage": 2010});
+        for (k, v) in extra.as_object().expect("object") {
+            w[k] = v.clone();
+        }
+        w
+    };
+    a.ok(
+        "POST",
+        "/api/wines",
+        wine(json!({"quantity": 2, "notes": "a", "price": 10})),
+    )
+    .await;
+    let dup = json!({"quantity": 2, "notes": "b", "price": 20, "appellation": "Pomerol", "drink_from": 2020, "drink_until": 2040});
+    a.ok("POST", "/api/wines", wine(dup)).await;
+    a.ok("POST", "/api/bottles/3/drink", json!({"rating": 18})).await;
+    a.ok("POST", "/api/stock", json!({"wine_id": 2, "min_qty": 3})).await;
+    let before = a.state().await;
+    let slots = |s: &Value| -> Vec<Value> {
+        let bottles = s["bottles"].as_array().expect("bottles");
+        bottles
+            .iter()
+            .map(|b| json!([b["id"], b["zone_id"], b["row"], b["col"]]))
+            .collect()
+    };
+    a.ok("POST", "/api/wines/1/merge", json!({"from": 2})).await;
+    let s = a.state().await;
+    assert_eq!(slots(&s), slots(&before));
+    assert_eq!(s["wines"].as_array().map(Vec::len), Some(1));
+    let w = &s["wines"][0];
+    assert_eq!(
+        (&w["id"], &w["in_cellar"], &w["drunk"]),
+        (&json!(1), &json!(3), &json!(1))
+    );
+    assert_eq!((&w["notes"], &w["price"]), (&json!("a\nb"), &json!(10.0)));
+    assert_eq!((&w["appellation"], &w["drink_from"]), (&json!("Pomerol"), &json!(2020)));
+    assert_eq!(s["tastings"][0]["wine_id"], 1);
+    assert_eq!(
+        (&s["stock"][0]["wine_id"], &s["stock"][0]["have"]),
+        (&json!(1), &json!(3))
+    );
+
+    // Another year, colour or size is another wine; nothing changes.
+    for other in [
+        json!({"vintage": 2011}),
+        json!({"vintage": ""}),
+        json!({"color": "white"}),
+        json!({"size_ml": 1500}),
+    ] {
+        let id = a.ok("POST", "/api/wines", wine(other)).await["id"].clone();
+        let r = a.send("POST", "/api/wines/1/merge", Some(json!({"from": id}))).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
+    let r = a.send("POST", "/api/wines/1/merge", Some(json!({"from": 1}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = a.send("POST", "/api/wines/1/merge", Some(json!({"from": 99}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(a.state().await["wines"].as_array().map(Vec::len), Some(5));
+}
+
+#[tokio::test]
 async fn zones_resize_delete_and_autoplace() {
     let a = app();
     a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 8}))
