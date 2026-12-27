@@ -321,6 +321,50 @@ async fn wine_drunk_on_the_spot_never_enters_the_cellar() {
 }
 
 #[tokio::test]
+async fn bottles_go_to_the_chosen_slots() {
+    let a = app();
+    let at = |zone: i64, row: i64, col: i64| json!({"zone_id": zone, "row": row, "col": col});
+    let slots = |s: &Value| -> Vec<Value> {
+        let bottles = s["bottles"].as_array().expect("bottles");
+        bottles
+            .iter()
+            .map(|b| json!([b["zone_id"], b["row"], b["col"]]))
+            .collect()
+    };
+    // Chosen first, the rest in the free slots left (the first one is taken by hand).
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "A", "quantity": 3, "places": [at(1, 1, 2), at(1, 0, 0)]}),
+    )
+    .await;
+    let s = a.state().await;
+    assert_eq!(slots(&s), [json!([1, 1, 2]), json!([1, 0, 0]), json!([1, 0, 1])]);
+    // Without automatic placing, the rest stays to be placed.
+    a.ok(
+        "POST",
+        "/api/wines/1/bottles",
+        json!({"quantity": 2, "places": [at(1, 1, 0)], "auto_place": false}),
+    )
+    .await;
+    let s = a.state().await;
+    assert_eq!(slots(&s)[3..], [json!([1, 1, 0]), json!([null, null, null])]);
+    // Taken, outside the zone, twice the same, or malformed: nothing is saved.
+    for places in [
+        json!([at(1, 0, 0)]),
+        json!([at(1, 99, 0)]),
+        json!([at(1, 1, 1), at(1, 1, 1)]),
+        json!([{"zone_id": 1}]),
+        json!("A1"),
+    ] {
+        let body = json!({"producer": "B", "quantity": 2, "places": places});
+        let r = a.send("POST", "/api/wines", Some(body)).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(a.state().await["wines"].as_array().map(Vec::len), Some(1));
+}
+
+#[tokio::test]
 async fn zones_resize_delete_and_autoplace() {
     let a = app();
     a.ok("POST", "/api/wines", json!({"producer": "A", "quantity": 8}))

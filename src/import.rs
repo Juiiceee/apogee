@@ -45,7 +45,7 @@ pub fn import_wines(conn: &Connection, rows: &[Value]) -> Result<Value, ApiError
             let q = if q.is_null() { 1 } else { py_int(q)?.clamp(0, 120) };
             let wid = insert_wine_row(conn, obj, Sql::Text(now()))?;
             if q > 0 {
-                add_bottles(conn, wid, q, true)?;
+                add_bottles(conn, wid, q, &[], true)?;
             }
             Ok(q)
         })()

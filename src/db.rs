@@ -447,7 +447,7 @@ pub fn insert_wine(conn: &Connection, body: &Map<String, Value>) -> Result<Value
     if let Some(tasting) = get(body, "tasting").as_object() {
         taste_wine(conn, wid, tasting)?;
     } else {
-        add_bottles(conn, wid, quantity(body)?, auto_place(body))?;
+        add_bottles(conn, wid, quantity(body)?, &places(body)?, auto_place(body))?;
     }
     Ok(json!({"id": wid}))
 }
@@ -460,7 +460,7 @@ pub fn taste_wine(conn: &Connection, wine_id: i64, body: &Map<String, Value>) ->
     if exists.is_none() {
         return Ok(None);
     }
-    add_bottles(conn, wine_id, 1, false)?;
+    add_bottles(conn, wine_id, 1, &[], false)?;
     drink_bottle(conn, conn.last_insert_rowid(), body)
 }
 
@@ -494,13 +494,50 @@ pub fn auto_place(body: &Map<String, Value>) -> bool {
     body.get("auto_place").is_none_or(truthy)
 }
 
-pub fn add_bottles(conn: &Connection, wine_id: i64, qty: i64, auto_place: bool) -> Result<(), ApiError> {
-    let slots = if auto_place {
+/// `places`: the slots chosen by hand (`[{zone_id, row, col}]`), for the first bottles.
+pub fn places(body: &Map<String, Value>) -> Result<Vec<Slot>, ApiError> {
+    let invalid = || ApiError::bad("emplacement invalide");
+    let list = match get(body, "places") {
+        Value::Null => return Ok(Vec::new()),
+        v => v.as_array().ok_or_else(invalid)?,
+    };
+    let at = |p: &Value, k: &str| p.get(k).and_then(coord).ok_or_else(invalid);
+    list.iter()
+        .map(|p| {
+            Ok(Slot {
+                zone_id: at(p, "zone_id")?,
+                row: at(p, "row")?,
+                col: at(p, "col")?,
+            })
+        })
+        .collect()
+}
+
+/// The first bottles go to the `chosen` slots, the others to free slots if `auto_place`, else unplaced.
+pub fn add_bottles(
+    conn: &Connection,
+    wine_id: i64,
+    qty: i64,
+    chosen: &[Slot],
+    auto_place: bool,
+) -> Result<(), ApiError> {
+    let mut free = if auto_place || !chosen.is_empty() {
         free_slots(conn, None)?
     } else {
         Vec::new()
     };
-    let mut slots = slots.into_iter();
+    for slot in chosen {
+        // Also refuses the same slot twice.
+        let i = free
+            .iter()
+            .position(|s| s == slot)
+            .ok_or_else(|| ApiError::bad("cette place n'est plus libre"))?;
+        free.remove(i);
+    }
+    if !auto_place {
+        free.clear();
+    }
+    let mut slots = chosen.iter().copied().chain(free);
     let added = now();
     for _ in 0..domain::clamp_quantity(qty) {
         let [z, r, c] = place(slots.next());

@@ -433,7 +433,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
                 },
                 ("POST", ["wines", w, "bottles"]) => match id(w) {
                     Some(w) => {
-                        db::add_bottles(c, w, db::quantity(&body)?, db::auto_place(&body))?;
+                        db::add_bottles(c, w, db::quantity(&body)?, &db::places(&body)?, db::auto_place(&body))?;
                         Some(json!({"ok": true}))
                     }
                     None => None,
