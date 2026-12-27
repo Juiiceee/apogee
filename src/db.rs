@@ -443,9 +443,25 @@ pub fn insert_wine(conn: &Connection, body: &Map<String, Value>) -> Result<Value
         params_from_iter(w.iter().map(|(_, v)| v)),
     )?;
     let wid = conn.last_insert_rowid();
-    let qty = quantity(body)?;
-    add_bottles(conn, wid, qty, auto_place(body))?;
+    // Drunk on the spot (at a restaurant): the bottle goes straight to the journal, never to a slot.
+    if let Some(tasting) = get(body, "tasting").as_object() {
+        taste_wine(conn, wid, tasting)?;
+    } else {
+        add_bottles(conn, wid, quantity(body)?, auto_place(body))?;
+    }
     Ok(json!({"id": wid}))
+}
+
+/// Records a bottle drunk without having been in the cellar.
+pub fn taste_wine(conn: &Connection, wine_id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let exists = conn
+        .query_row("SELECT 1 FROM wines WHERE id = ?", [wine_id], |_| Ok(()))
+        .optional()?;
+    if exists.is_none() {
+        return Ok(None);
+    }
+    add_bottles(conn, wine_id, 1, false)?;
+    drink_bottle(conn, conn.last_insert_rowid(), body)
 }
 
 pub fn update_wine(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Value, ApiError> {

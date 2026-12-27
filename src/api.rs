@@ -438,6 +438,10 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
                     }
                     None => None,
                 },
+                ("POST", ["wines", w, "tastings"]) => match id(w) {
+                    Some(w) => db::taste_wine(c, w, &body)?,
+                    None => None,
+                },
                 ("POST", ["bottles", b, "move"]) => match id(b) {
                     Some(b) => db::move_bottle(c, b, &body)?,
                     None => None,
