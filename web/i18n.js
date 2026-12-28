@@ -175,6 +175,7 @@ const EN = {
   "En attente": "Waiting",
   "À compléter": "To fill in",
   "L'étiquette n'a pas pu être lue.": "The label could not be read.",
+  "Photo pas envoyée": "Photo not sent", "Touche pour réessayer.": "Tap to try again.",
   "déjà dans ta cave": "already in your cellar",
   "Photographie tes étiquettes à la suite. Tu vérifies et tu ranges tout à la fin.": "Take photos of your labels one after another. You check and put everything away at the end.",
   "Ajouter des photos": "Add photos",

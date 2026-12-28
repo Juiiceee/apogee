@@ -822,6 +822,39 @@ async fn ai_label_uses_photo_and_sanitizes_color() {
     );
 }
 
+/// An AI that takes its time.
+struct SlowAi;
+
+impl AiProvider for SlowAi {
+    fn complete(&self, _: AiRequest) -> AiFuture {
+        Box::pin(async {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            Err(AiError::Failed("panne".into()))
+        })
+    }
+}
+
+#[tokio::test]
+async fn busy_ai_is_told_apart_from_a_broken_one() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let opts = Options {
+        ai: Some(Arc::new(SlowAi)),
+        auth: AuthMode::None,
+        ..Options::default()
+    };
+    let state = AppState::open(dir.path().to_path_buf(), opts).expect("open");
+    let a = App {
+        router: api::router(state),
+        ..app()
+    };
+    a.ok("POST", "/api/wines", json!({"producer": "P"})).await;
+    let ask = || a.send("POST", "/api/ai/pairing", Some(json!({"dish": "magret"})));
+    let (first, second) = tokio::join!(ask(), ask());
+    let mut got = [first.status, second.status];
+    got.sort();
+    assert_eq!(got, [StatusCode::TOO_MANY_REQUESTS, StatusCode::SERVICE_UNAVAILABLE]);
+}
+
 #[tokio::test]
 async fn ai_pairing_filters_picks() {
     let a = app();
