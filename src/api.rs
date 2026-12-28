@@ -879,7 +879,7 @@ async fn run_ai(st: &Shared, req: AiRequest) -> Result<String, ApiError> {
     let _guard = st
         .ai_lock
         .try_lock()
-        .map_err(|_| ApiError::Unavailable("Une demande à l'IA est déjà en cours.".into()))?;
+        .map_err(|_| ApiError::TooManyRequests("Une demande à l'IA est déjà en cours.".into()))?;
     Ok(ai.complete(req).await?)
 }
 

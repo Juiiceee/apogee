@@ -24,7 +24,7 @@ pub enum ApiError {
     /// 403: admins only.
     #[error("réservé aux administrateurs")]
     Forbidden,
-    /// 429: too many sign-in attempts.
+    /// 429: too many sign-in attempts, or the AI is already busy with another request (worth trying again, unlike a 503).
     #[error("{0}")]
     TooManyRequests(String),
     /// 500: unexpected error (the Python version dropped the connection without a response).

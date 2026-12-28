@@ -545,7 +545,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
 .ser-wine b { display: flex; align-items: center; gap: 8px; font: 600 17px/1.2 var(--sans); letter-spacing: -.02em; }
 .ser-wine small { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
 .ser-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
-.ser-foot .link { min-height: 44px; text-align: left; }
+.ser-foot .link { min-width: 0; min-height: 44px; text-align: left; }
+.ser-foot .stepper { flex: none; }
 .ser-drop { width: 36px; height: 44px; padding: 0; display: grid; place-items: center; margin-top: -10px; }
 .ser-drop svg { width: 16px; height: 16px; stroke: var(--muted); fill: none; stroke-width: 2; stroke-linecap: round; }
 .ser-bar { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 0; background: var(--bg-2); }
