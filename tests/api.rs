@@ -205,7 +205,7 @@ async fn unknown_routes_are_404_json() {
         ("POST", "/api/wines/1"),
         ("GET", "/x.html"),
     ] {
-        let r = a.send(m, p, None).await;
+        let r = a.send(m, p, (m == "POST").then(|| json!({}))).await;
         assert_eq!(
             (r.status, r.json()),
             (StatusCode::NOT_FOUND, json!({"error": "introuvable"})),

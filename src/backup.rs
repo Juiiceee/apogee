@@ -44,6 +44,8 @@ pub fn run(conn: &Connection, data_dir: &Path, date: &str) -> Result<Option<Path
     let partial = dir.join(".partial.tar");
     let _ = std::fs::remove_file(&snapshot);
     conn.execute("VACUUM INTO ?1", [snapshot.to_string_lossy()])?;
+    // No sessions in the archive: restoring it must not sign anyone back in.
+    Connection::open(&snapshot)?.execute("DELETE FROM sessions", [])?;
 
     let result = write_archive(&snapshot, &data_dir.join("photos"), &partial);
     let _ = std::fs::remove_file(&snapshot);
@@ -149,6 +151,11 @@ mod tests {
         let conn = crate::db::open(&data.join("cave.db")).unwrap();
         conn.execute("INSERT INTO zones (name, rows, cols) VALUES ('Test', 1, 1)", [])
             .unwrap();
+        conn.execute_batch(
+            "INSERT INTO users(id, username, password_hash, created_at) VALUES (1, 'lou', 'x', '2026');
+             INSERT INTO sessions(token_hash, user_id, created_at, expires_at) VALUES ('h', 1, '2026', '2099');",
+        )
+        .unwrap();
 
         let first = run(&conn, data, "2026-12-01").unwrap().unwrap();
         assert_eq!(entries(&first), vec!["cave.db".to_string(), format!("photos/{photo}")]);
@@ -164,6 +171,13 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM zones", [], |r| r.get(0))
             .unwrap();
         assert_eq!(zones, 2); // default zone + Test
+        // The accounts are kept, not the open sessions; the live database is not touched.
+        let count = |c: &Connection, t: &str| -> i64 {
+            c.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!((count(&restored, "users"), count(&restored, "sessions")), (1, 0));
+        assert_eq!(count(&conn, "sessions"), 1);
 
         for d in 2..=9 {
             run(&conn, data, &format!("2026-12-{d:02}")).unwrap();
