@@ -1,11 +1,11 @@
 //! Import: wines from a spreadsheet (CellarTracker, Vivino, generic CSV, already converted by the
-//! front end) and Apogee's native JSON export (`/api/state`). Everything runs in one transaction:
+//! front end) and Apogee's native JSON export (`/api/export`). Everything runs in one transaction:
 //! an invalid row cancels the whole import, and the message gives its number.
 
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::types::Value as Sql;
-use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
+use rusqlite::{Connection, params, params_from_iter};
 use serde_json::{Map, Value, json};
 
 use crate::compat::{get, py_int};
@@ -59,8 +59,9 @@ fn int(v: &Value) -> Option<i64> {
     v.as_i64().or_else(|| v.as_f64().map(|f| f as i64))
 }
 
-/// Native export (`/api/state`) added to the existing cellar: zones (reused if same name),
-/// wines, bottles in the cellar (in their slot if it is free), tastings, taste preferences and shopping lists.
+/// Native export (`/api/export`, or an older `/api/state`) added to the existing cellar: zones (reused if same name),
+/// wines, bottles in the cellar (in their slot if it is free), bottles already gone, tastings, taste preferences,
+/// shopping lists and minimum stock rules.
 /// Photos missing from the folder are ignored (`photo_exists`).
 pub fn import_native(
     conn: &Connection,
@@ -73,7 +74,8 @@ pub fn import_native(
         return Err(ApiError::bad("fichier vide ou qui n'est pas un export Apogee"));
     }
 
-    // Zones: same name → same zone.
+    // Zones: same name → same zone, but two zones of the export never end up in one. An empty zone found here
+    // (the default one of a new cellar) takes the size of the export's, so that every bottle keeps its slot.
     let mut zone_map: HashMap<i64, (i64, i64, i64)> = HashMap::new();
     for (i, z) in zones.iter().enumerate() {
         let z = z
@@ -81,18 +83,33 @@ pub fn import_native(
             .ok_or_else(|| ApiError::bad(format!("zone {} invalide", i + 1)))?;
         let name = get(z, "name").as_str().unwrap_or_default().trim().to_owned();
         let existing: Option<(i64, i64, i64)> = conn
-            .query_row("SELECT id, rows, cols FROM zones WHERE name = ?", [&name], |r| {
+            .prepare("SELECT id, rows, cols FROM zones WHERE name = ? ORDER BY sort, id")?
+            .query_map([&name], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .find(|t| !zone_map.values().any(|used| used.0 == t.0));
+        let read = |id: i64| {
+            conn.query_row("SELECT id, rows, cols FROM zones WHERE id = ?", [id], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
             })
-            .optional()?;
+        };
         let target = match existing {
-            Some(t) => t,
+            Some(t) => {
+                let empty: bool = conn.query_row(
+                    "SELECT NOT EXISTS (SELECT 1 FROM bottles WHERE zone_id = ?)",
+                    [t.0],
+                    |r| r.get(0),
+                )?;
+                if empty {
+                    db::update_zone(conn, t.0, z).map_err(|e| at_line(i, e))?;
+                    read(t.0)?
+                } else {
+                    t
+                }
+            }
             None => {
                 db::insert_zone(conn, z).map_err(|e| at_line(i, e))?;
-                let id = conn.last_insert_rowid();
-                conn.query_row("SELECT id, rows, cols FROM zones WHERE id = ?", [id], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-                })?
+                read(conn.last_insert_rowid())?
             }
         };
         if let Some(old) = int(get(z, "id")) {
@@ -157,6 +174,26 @@ pub fn import_native(
         placed_bottles += 1;
     }
 
+    // Bottles already drunk or given away: the new id is kept to link them to their tasting.
+    let mut gone_map: HashMap<i64, i64> = HashMap::new();
+    for b in list("gone_bottles").iter().filter_map(Value::as_object) {
+        let Some(&wine_id) = int(get(b, "wine_id")).and_then(|w| wine_map.get(&w)) else {
+            continue;
+        };
+        let status = match get(b, "status").as_str() {
+            Some(s @ ("drunk" | "gifted")) => s,
+            _ => continue,
+        };
+        let added = get(b, "added_at").as_str().map_or_else(now, str::to_owned);
+        conn.execute(
+            "INSERT INTO bottles(wine_id, status, added_at, removed_at) VALUES (?,?,?,?)",
+            params![wine_id, status, added, get(b, "removed_at").as_str()],
+        )?;
+        if let Some(old) = int(get(b, "id")) {
+            gone_map.insert(old, conn.last_insert_rowid());
+        }
+    }
+
     let mut tasting_count = 0;
     for t in tastings.iter().filter_map(Value::as_object) {
         let Some(&wine_id) = int(get(t, "wine_id")).and_then(|w| wine_map.get(&w)) else {
@@ -167,9 +204,10 @@ pub fn import_native(
         };
         let text = |k: &str| get(t, k).as_str().map(str::to_owned);
         conn.execute(
-            "INSERT INTO tastings(wine_id, date, rating, notes, occasion, food) VALUES (?,?,?,?,?,?)",
+            "INSERT INTO tastings(wine_id, bottle_id, date, rating, notes, occasion, food) VALUES (?,?,?,?,?,?,?)",
             params![
                 wine_id,
+                int(get(t, "bottle_id")).and_then(|b| gone_map.get(&b)),
                 date,
                 get(t, "rating").as_f64(),
                 text("notes"),
@@ -190,6 +228,26 @@ pub fn import_native(
             // A malformed block in the file is not worth failing the whole import: it is skipped.
             let _skipped = crate::db::save_taste_prefs(conn, prefs);
         }
+    }
+    // Minimum stock rules, except a style that already has the same one here. A malformed rule is skipped too.
+    for r in list("stock").iter().filter_map(Value::as_object) {
+        let mut r = r.clone();
+        if let Some(old) = int(get(&r, "wine_id")) {
+            let Some(&wine_id) = wine_map.get(&old) else { continue };
+            r.insert("wine_id".into(), json!(wine_id));
+        } else {
+            let text = |k: &str| get(&r, k).as_str().map(str::to_owned);
+            let known: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM stock_rules
+                 WHERE wine_id IS NULL AND appellation IS ? AND region IS ? AND color IS ?)",
+                params![text("appellation"), text("region"), text("color")],
+                |q| q.get(0),
+            )?;
+            if known {
+                continue;
+            }
+        }
+        let _skipped = db::insert_stock_rule(conn, &r);
     }
     // Shopping lists, oldest first so they keep their order; bought items stay linked to their wine.
     let mut lists = list("shopping");

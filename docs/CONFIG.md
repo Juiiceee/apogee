@@ -130,6 +130,6 @@ Widget `customapi` de [gethomepage](https://gethomepage.dev) :
 
 Réglages → « Importer » accepte :
 - un CSV (séparateur `,`, `;` ou tabulation) : les colonnes de CellarTracker et de Vivino sont reconnues, les autres s'associent à la main. Pour un fichier Excel, l'enregistrer d'abord en CSV ; l'export Vivino est un `.zip` à décompresser ;
-- un export Apogee (`/api/state`, bouton « Exporter toutes les données ») : ajouté à la cave existante.
+- un export Apogee (`/api/export`, bouton « Exporter toutes les données ») : ajouté à la cave existante, avec les bouteilles déjà bues et les règles de stock. Il ne contient ni les photos ni les comptes : pour tout garder, voir les sauvegardes.
 
 Une ligne invalide annule tout l'import et le message donne son numéro.

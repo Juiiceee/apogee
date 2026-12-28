@@ -321,6 +321,9 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
             v["ai_web"] = Value::Bool(st.ai.as_ref().is_some_and(|a| a.web_search()));
             return Ok(json_response(StatusCode::OK, &v));
         }
+        "/api/export" => {
+            return with_tx(st, db::export).await.map(|v| json_response(StatusCode::OK, &v));
+        }
         "/api/stats" => {
             return with_tx(st, db::stats).await.map(|v| json_response(StatusCode::OK, &v));
         }
