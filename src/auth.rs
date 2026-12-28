@@ -143,27 +143,20 @@ struct Failures {
 }
 
 impl Throttle {
-    pub fn check(&self, username: &str) -> Result<(), ApiError> {
-        let map = self
+    /// Counts a failure before the password is checked, so that attempts sent together cannot all get through:
+    /// the right password then calls `forget`. Refused while the name is locked.
+    pub fn attempt(&self, username: &str) -> Result<(), ApiError> {
+        let mut map = self
             .0
             .lock()
             .map_err(|_| ApiError::Internal("verrou empoisonné".into()))?;
-        match map.get(&username.to_lowercase()) {
-            Some(Failures { until: Some(until), .. }) if Instant::now() < *until => Err(ApiError::TooManyRequests(
-                "Trop de tentatives, réessaie dans une minute.".into(),
-            )),
-            _ => Ok(()),
-        }
-    }
-
-    pub fn record(&self, username: &str, success: bool) {
-        let Ok(mut map) = self.0.lock() else { return };
         let key = username.to_lowercase();
-        if success {
-            map.remove(&key);
-            return;
-        }
         let now = Instant::now();
+        if map.get(&key).and_then(|f| f.until).is_some_and(|until| now < until) {
+            return Err(ApiError::TooManyRequests(
+                "Trop de tentatives, réessaie dans une minute.".into(),
+            ));
+        }
         if map.len() >= MAX_TRACKED && !map.contains_key(&key) {
             let locked = |f: &Failures| f.until.is_some_and(|u| now < u);
             map.retain(|_, f| locked(f) || now.duration_since(f.last) < FORGET_AFTER);
@@ -188,6 +181,14 @@ impl Throttle {
         entry.last = now;
         if entry.count >= MAX_FAILURES {
             entry.until = Some(now + LOCKOUT);
+        }
+        Ok(())
+    }
+
+    /// Signed in: the failures before that no longer count.
+    pub fn forget(&self, username: &str) {
+        if let Ok(mut map) = self.0.lock() {
+            map.remove(&username.to_lowercase());
         }
     }
 
@@ -341,28 +342,34 @@ mod tests {
     #[test]
     fn throttle_locks_after_five_failures() {
         let t = Throttle::default();
-        for _ in 0..4 {
-            t.record("Bob", false);
+        for _ in 0..5 {
+            assert!(t.attempt("Bob").is_ok());
         }
-        assert!(t.check("bob").is_ok());
-        t.record("bob", false);
-        assert!(matches!(t.check("BOB"), Err(ApiError::TooManyRequests(_))));
-        assert!(t.check("alice").is_ok());
+        assert!(matches!(t.attempt("BOB"), Err(ApiError::TooManyRequests(_))));
+        assert!(t.attempt("alice").is_ok());
+    }
+
+    #[test]
+    fn signing_in_clears_the_failures() {
+        let t = Throttle::default();
+        for _ in 0..20 {
+            assert!(t.attempt("bob").is_ok());
+            t.forget("Bob");
+        }
     }
 
     #[test]
     fn throttle_stays_bounded() {
         let t = Throttle::default();
-        t.record("victim", false);
-        for _ in 0..4 {
-            t.record("victim", false);
+        for _ in 0..5 {
+            assert!(t.attempt("victim").is_ok());
         }
         // A flood of made-up names: the map never grows past its cap, and the locked name stays locked.
         for i in 0..(MAX_TRACKED + 500) {
-            t.record(&format!("u{i}"), false);
+            assert!(t.attempt(&format!("u{i}")).is_ok());
         }
         assert!(t.len() <= MAX_TRACKED);
-        assert!(matches!(t.check("victim"), Err(ApiError::TooManyRequests(_))));
+        assert!(matches!(t.attempt("victim"), Err(ApiError::TooManyRequests(_))));
     }
 
     #[test]

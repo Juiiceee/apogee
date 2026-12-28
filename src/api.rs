@@ -24,6 +24,10 @@ use crate::shopping;
 
 /// Maximum request body size (base64 photo included).
 pub const MAX_BODY: usize = 12_000_000;
+/// Same for the sign-in and account routes, open to anyone: parsed JSON takes many times its size in memory.
+const MAX_AUTH_BODY: usize = 16_384;
+/// Passwords hashed or checked at once (about 19 MB of memory each); the other requests wait for their turn.
+static HASHING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 #[derive(rust_embed::Embed)]
 #[folder = "web/"]
@@ -182,12 +186,17 @@ async fn route_request(State(st): State<Shared>, req: Request) -> Response {
             Err(e) => return e.into_response(),
         }
     }
+    // Another website can make the browser POST a form or plain text here, but not JSON (nor PUT or DELETE).
+    // It matters most without sign-in.
+    if method == Method::POST && !is_json(req.headers()) {
+        return ApiError::bad("« Content-Type: application/json » attendu").into_response();
+    }
     let result = match method {
         Method::GET | Method::HEAD => {
             let inm = req.headers().get(header::IF_NONE_MATCH).cloned();
             get_route(&st, &path).await.map(|r| not_modified(r, inm.as_ref()))
         }
-        Method::POST | Method::PUT | Method::DELETE => match read_body(req, &method).await {
+        Method::POST | Method::PUT | Method::DELETE => match read_body(req, &method, MAX_BODY).await {
             Ok(body) => api_route(st, &method, &path, body)
                 .await
                 .map(|v| json_response(StatusCode::OK, &v)),
@@ -198,8 +207,15 @@ async fn route_request(State(st): State<Shared>, req: Request) -> Response {
     result.unwrap_or_else(IntoResponse::into_response)
 }
 
+fn is_json(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.trim_start().to_ascii_lowercase().starts_with("application/json"))
+}
+
 /// JSON body (object). Empty → `{}`. Ignored for DELETE, as in Python.
-async fn read_body(req: Request, method: &Method) -> Result<Map<String, Value>, ApiError> {
+async fn read_body(req: Request, method: &Method, max: usize) -> Result<Map<String, Value>, ApiError> {
     if *method == Method::DELETE {
         return Ok(Map::new());
     }
@@ -209,10 +225,10 @@ async fn read_body(req: Request, method: &Method) -> Result<Map<String, Value>, 
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<usize>().ok());
-    if declared.is_some_and(|n| n > MAX_BODY) {
+    if declared.is_some_and(|n| n > max) {
         return Err(too_big());
     }
-    let bytes = to_bytes(req.into_body(), MAX_BODY).await.map_err(|_| too_big())?;
+    let bytes = to_bytes(req.into_body(), max).await.map_err(|_| too_big())?;
     if bytes.is_empty() {
         return Ok(Map::new());
     }
@@ -706,10 +722,20 @@ fn with_cookie(body: &Value, cookie: String) -> Response {
     resp
 }
 
+/// Runs `work` away from the async threads, once a `HASHING` slot is free. The slot is held until the work is over,
+/// even if the client has gone meanwhile.
+async fn hashing<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, ApiError> {
+    let slot = HASHING.acquire().await.map_err(|e| ApiError::Internal(e.to_string()))?;
+    tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        work()
+    })
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))
+}
+
 async fn hash(password: String) -> Result<String, ApiError> {
-    tokio::task::spawn_blocking(move || auth::hash_password(&password))
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?
+    hashing(move || auth::hash_password(&password)).await?
 }
 
 /// Dummy hash: an unknown user name costs as much computation as a wrong password.
@@ -717,12 +743,11 @@ static DUMMY_HASH: std::sync::LazyLock<String> =
     std::sync::LazyLock::new(|| auth::hash_password("apogee-dummy-password").unwrap_or_default());
 
 async fn verify(password: String, hash: Option<String>) -> Result<bool, ApiError> {
-    tokio::task::spawn_blocking(move || {
+    hashing(move || {
         let ok = auth::verify_password(&password, hash.as_deref().unwrap_or(&DUMMY_HASH));
         ok && hash.is_some()
     })
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))
 }
 
 /// Opens a session and returns the response that sets the cookie.
@@ -744,7 +769,7 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
     let path = req.uri().path().to_owned();
     let headers = req.headers().clone();
     let body = match method {
-        Method::POST | Method::PUT | Method::DELETE => read_body(req, &method).await?,
+        Method::POST | Method::PUT | Method::DELETE => read_body(req, &method, MAX_AUTH_BODY).await?,
         _ => Map::new(),
     };
     let ok = |v: Value| Ok(json_response(StatusCode::OK, &v));
@@ -775,7 +800,7 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
             if username.chars().count() > auth::MAX_USERNAME || password.len() > auth::MAX_PASSWORD {
                 return Err(ApiError::bad("nom d'utilisateur ou mot de passe incorrect"));
             }
-            st.throttle.check(&username)?;
+            st.throttle.attempt(&username)?;
             let name = username.clone();
             let found = with_tx(st, move |c| auth::find_for_login(c, &name)).await?;
             let (user, stored) = match found {
@@ -783,7 +808,9 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
                 None => (None, None),
             };
             let valid = verify(password, stored).await?;
-            st.throttle.record(&username, valid);
+            if valid {
+                st.throttle.forget(&username);
+            }
             match user.filter(|_| valid) {
                 Some(user) => open_session(st, user).await,
                 None => Err(ApiError::bad("nom d'utilisateur ou mot de passe incorrect")),

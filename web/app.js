@@ -548,7 +548,7 @@ function tastingHTML(t, withWine = true) {
   const w = wineById(t.wine_id);
   const tag = withWine ? "a" : "div";
   return `<${tag} class="tasting"${withWine ? ` href="#/vin/${t.wine_id}"` : ""}>
-    <div class="th"><b>${withWine && w ? esc(wineTitle(w)) + (w.vintage ? " " + w.vintage : "") : fmtDate(t.date)}</b>${t.rating != null ? `<span class="score">${t.rating}/20</span>` : ""}</div>
+    <div class="th"><b>${withWine && w ? esc(wineTitle(w)) + (w.vintage ? " " + w.vintage : "") : fmtDate(t.date)}</b>${t.rating != null ? `<span class="score">${esc(t.rating)}/20</span>` : ""}</div>
     ${t.notes ? `<p>${esc(t.notes)}</p>` : ""}
     <div class="meta">${[withWine ? fmtDate(t.date) : null, t.food, t.occasion].filter(Boolean).map(esc).join(" · ")}</div>${withWine ? "" : editTastingButton(t.id)}</${tag}>`;
 }
