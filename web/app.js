@@ -641,13 +641,12 @@ function openStockRule(rule) {
       $$("[data-c]", f).forEach((x) => { x.classList.toggle("on", x.dataset.c === color); x.setAttribute("aria-pressed", x.dataset.c === color); });
     });
     const done = async (msg) => { await reload(); closeSheet(); route(); toast(t(msg)); };
-    f.onsubmit = async (e) => {
+    f.onsubmit = (e) => {
       e.preventDefault();
       const body = forWine ? { wine_id: r.wine_id, min_qty: qty }
         : { appellation: f.appellation.value, region: f.region.value, color: color || null, ready_only: f.ready.checked, min_qty: qty };
       if (!forWine && !body.appellation.trim() && !body.region.trim() && !body.color) return toast(t("Choisis au moins une couleur, une appellation ou une région"), true);
-      try { await api(r.id ? `/api/stock/${r.id}` : "/api/stock", r.id ? "PUT" : "POST", body); await done("Règle enregistrée"); }
-      catch (err) { toast(err.message, true); }
+      send($("[type=submit]", f), async () => { await api(r.id ? `/api/stock/${r.id}` : "/api/stock", r.id ? "PUT" : "POST", body); await done("Règle enregistrée"); });
     };
     $("#stockDel", f)?.addEventListener("click", (e) => send(e.currentTarget, async () => { await api(`/api/stock/${r.id}`, "DELETE"); await done("Règle supprimée"); }));
   });
@@ -887,7 +886,7 @@ function renderSettings() {
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
   <h2 class="section">${t("Données")}</h2>
   <div class="actions"><button class="btn ghost wide" id="exportCsv">${t("Exporter la cave (CSV, tableur)")}</button>
-    <a class="btn ghost wide" href="/api/state" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
+    <a class="btn ghost wide" href="/api/export" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
     <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
   <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
   <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden></div>`;
@@ -1068,6 +1067,14 @@ function downloadCSV() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// Excel often saves a CSV in the Windows encoding, or in UTF-16: read as UTF-8, its accents would be lost.
+async function fileText(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder("windows-1252").decode(bytes); }
+}
 function parseCSV(text) {
   text = text.replace(/^\uFEFF/, "");
   const head = text.split(/\r?\n/, 1)[0];
@@ -1126,7 +1133,7 @@ const IMPORT_NORM = {
 };
 
 async function startImport(file) {
-  const text = await file.text();
+  const text = await fileText(file);
   if (/\.json$/i.test(file.name) || text.trimStart().startsWith("{")) {
     let data;
     try { data = JSON.parse(text); } catch { return toast(t("Fichier JSON illisible"), true); }
@@ -1364,13 +1371,12 @@ function openCaveSetup() {
 function refreshCaveSetup() { $("#sheetBody").innerHTML = caveSetupHTML(); bindCaveSetup($("#sheetBody")); }
 function bindCaveSetup(el) {
   $$("[data-zedit]", el).forEach(bindZoneEdit);
-  $("#addZone", el).onclick = async () => {
-    try { await api("/api/zones", "POST", { name: t("Cave électrique"), kind: "shelves", rows: 8, cols: 12 }); }
-    catch (e) { return toast(e.message, true); }
+  $("#addZone", el).onclick = (e) => send(e.currentTarget, async () => {
+    await api("/api/zones", "POST", { name: t("Cave électrique"), kind: "shelves", rows: 8, cols: 12 });
     await reload(); refreshCaveSetup(); renderBehind();
     $$("[data-zedit]").pop()?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     toast(t("Zone ajoutée"));
-  };
+  });
 }
 function bindZoneEdit(sec) {
   const z = S.zones.find((x) => x.id === Number(sec.dataset.zedit));
