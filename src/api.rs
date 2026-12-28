@@ -303,6 +303,8 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
             v["ai_error"] = st.ai_error.clone().map_or(Value::Null, Value::String);
             // « Nouveautés » needs a provider that can search the web.
             v["ai_web"] = Value::Bool(st.ai.as_ref().is_some_and(|a| a.web_search()));
+            // Shown at the bottom of the settings.
+            v["version"] = env!("CARGO_PKG_VERSION").into();
             return Ok(json_response(StatusCode::OK, &v));
         }
         "/api/stats" => {
