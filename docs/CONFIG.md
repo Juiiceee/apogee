@@ -8,7 +8,7 @@ L'image `ghcr.io/juiiceee/kve` (amd64 et arm64) ne contient que le binaire : pas
 
 - Avec un volume Docker (`kve-data:/data`), rien à faire. Avec un dossier de la machine (`./data:/data`), il doit appartenir à l'utilisateur de l'image : `sudo chown 65532:65532 data`. On peut aussi lancer le conteneur avec son propre utilisateur (`user: "1000:1000"`).
 - Le conteneur est à l'heure UTC : la date des sauvegardes et l'année utilisée pour la maturité suivent l'UTC.
-- `claude_cli` n'est pas disponible dans l'image officielle : utilise l'image [apogee-claude](https://github.com/Juiiceee/apogee-claude), qui contient Claude Code.
+- `claude_cli` n'est pas disponible dans l'image officielle : utilise l'image [kve-claude](https://github.com/Juiiceee/kve-claude), qui contient Claude Code.
 
 ## Général
 
@@ -67,7 +67,7 @@ Les photos et la liste de la cave ne partent vers le fournisseur qu'au moment o�
 
 ### `claude_cli` (réglage avancé)
 
-Kve lance le programme `claude` (Claude Code) déjà installé sur la machine, auquel l'utilisateur s'est connecté lui-même. Kve ne demande, ne stocke et ne transmet aucun identifiant Claude. Ce mode n'est pas disponible dans l'image Docker officielle. L'image [apogee-claude](https://github.com/Juiiceee/apogee-claude) contient Claude Code et active ce mode : on s'y connecte une fois avec `docker exec -it apogee claude`, puis `/login`.
+Kve lance le programme `claude` (Claude Code) déjà installé sur la machine, auquel l'utilisateur s'est connecté lui-même. Kve ne demande, ne stocke et ne transmet aucun identifiant Claude. Ce mode n'est pas disponible dans l'image Docker officielle. L'image [kve-claude](https://github.com/Juiiceee/kve-claude) contient Claude Code et active ce mode : on s'y connecte une fois avec `docker exec -it kve claude`, puis `/login`.
 
 | Variable | Défaut | Rôle |
 |---|---|---|

@@ -115,13 +115,13 @@ Data is sent to the provider only when you press a button: the label photo for *
 
 ## Using Claude Code instead of an API key
 
-Already signed in to [Claude Code](https://docs.claude.com/en/docs/claude-code) with your Claude subscription? Use the **[apogee-claude](https://github.com/Juiiceee/apogee-claude)** image instead: the same Kve, with Claude Code inside.
+Already signed in to [Claude Code](https://docs.claude.com/en/docs/claude-code) with your Claude subscription? Use the **[kve-claude](https://github.com/Juiiceee/kve-claude)** image instead: the same Kve, with Claude Code inside.
 
 ```yaml
-    image: ghcr.io/juiiceee/apogee-claude:latest
+    image: ghcr.io/juiiceee/kve-claude:latest
 ```
 
-You sign in once inside the container (`docker exec -it apogee claude`, then `/login`), and the session is kept in a volume. The image is rebuilt automatically from every Kve release. Setup and details are in [its README](https://github.com/Juiiceee/apogee-claude#readme).
+You sign in once inside the container (`docker exec -it kve claude`, then `/login`), and the session is kept in a volume. The image is rebuilt automatically from every Kve release. Setup and details are in [its README](https://github.com/Juiiceee/kve-claude#readme).
 
 ## Configuration
 
@@ -235,7 +235,7 @@ No. Without one, the scan, pairing and sommelier are hidden, and drinking window
 In the `/data` volume on your machine: a SQLite database and the photos. Nothing leaves it, except what an AI feature sends to the provider you configured, at the moment you use it (see [Enabling the AI](#enabling-the-ai-optional)).
 
 **Can I use my Claude subscription instead of an API key?**
-Yes, with the [apogee-claude](https://github.com/Juiiceee/apogee-claude) image (see [Using Claude Code](#using-claude-code-instead-of-an-api-key)). You sign in yourself, inside the container; Kve never asks for, stores or handles Claude credentials. With the bare binary, the `claude_cli` provider in `docs/CONFIG.md` uses the Claude Code already installed on the machine. Ollama is the free alternative.
+Yes, with the [kve-claude](https://github.com/Juiiceee/kve-claude) image (see [Using Claude Code](#using-claude-code-instead-of-an-api-key)). You sign in yourself, inside the container; Kve never asks for, stores or handles Claude credentials. With the bare binary, the `claude_cli` provider in `docs/CONFIG.md` uses the Claude Code already installed on the machine. Ollama is the free alternative.
 
 **What hardware does it need?**
 Any 64-bit Linux box with a few tens of MB of RAM: a Raspberry Pi Zero 2 W is enough for a household.
