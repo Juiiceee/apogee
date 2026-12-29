@@ -173,6 +173,11 @@ async fn handle(st: State<Shared>, req: Request) -> Response {
 async fn route_request(State(st): State<Shared>, req: Request) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
+    // Another website can make the browser POST a form or plain text here, but not JSON (nor PUT or DELETE).
+    // Checked before any route, the account ones included.
+    if method == Method::POST && !is_json(req.headers()) {
+        return ApiError::bad("« Content-Type: application/json » attendu").into_response();
+    }
     if path == "/api/auth" || path.starts_with("/api/auth/") || path == "/api/users" || path.starts_with("/api/users/")
     {
         return auth_route(&st, req).await.unwrap_or_else(IntoResponse::into_response);
@@ -185,11 +190,6 @@ async fn route_request(State(st): State<Shared>, req: Request) -> Response {
             Ok(None) => return ApiError::Unauthorized.into_response(),
             Err(e) => return e.into_response(),
         }
-    }
-    // Another website can make the browser POST a form or plain text here, but not JSON (nor PUT or DELETE).
-    // It matters most without sign-in.
-    if method == Method::POST && !is_json(req.headers()) {
-        return ApiError::bad("« Content-Type: application/json » attendu").into_response();
     }
     let result = match method {
         Method::GET | Method::HEAD => {

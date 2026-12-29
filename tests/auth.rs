@@ -174,7 +174,7 @@ async fn first_launch_setup_then_login() {
     let second = session(&r);
 
     // Sign-out: that session stops working, the other one still works.
-    let r = a.as_user(&second, "POST", "/api/auth/logout", None).await;
+    let r = a.as_user(&second, "POST", "/api/auth/logout", Some(json!({}))).await;
     assert!(r.cookie.unwrap_or_default().contains("Max-Age=0"));
     assert_eq!(
         a.as_user(&second, "GET", "/api/state", None).await.status,
@@ -522,4 +522,28 @@ async fn changes_need_a_json_content_type() {
         .await
         .expect("response");
     assert_eq!(ok.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn account_routes_need_a_json_content_type() {
+    let a = app(AuthMode::Local);
+    for path in [
+        "/api/auth/setup",
+        "/api/auth/login",
+        "/api/auth/logout",
+        "/api/auth/password",
+        "/api/users",
+    ] {
+        for ct in [None, Some("text/plain"), Some("application/x-www-form-urlencoded")] {
+            let mut req = Request::builder().method("POST").uri(path);
+            if let Some(ct) = ct {
+                req = req.header(header::CONTENT_TYPE, ct);
+            }
+            let body = Body::from(r#"{"username": "test", "password": "motdepasse-test"}"#);
+            let r = a.router.clone().oneshot(req.body(body).expect("request")).await;
+            assert_eq!(r.expect("response").status(), StatusCode::BAD_REQUEST, "{path} {ct:?}");
+        }
+    }
+    // Nothing was created: the first account can still be.
+    assert_eq!(a.call("GET", "/api/auth", None, &[]).await.json["setup"], true);
 }
