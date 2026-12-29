@@ -41,7 +41,7 @@ COPY --from=build /kve /kve
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /rootfs/ /
-# The path keeps the old name of Kve: the apogee-claude image copies the binary from there.
+# The path keeps the old name of Kve: the kve-claude image copies the binary from there.
 COPY --from=build /kve /apogee
 USER 65532:65532
 EXPOSE 8096
