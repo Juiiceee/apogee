@@ -136,6 +136,7 @@ async fn fresh_db_has_default_zone_and_empty_cellar() {
     assert_eq!(s["wines"], json!([]));
     assert_eq!(s["ai"], json!(true));
     assert_eq!(s["year"], json!(year()));
+    assert_eq!(s["version"], json!(env!("CARGO_PKG_VERSION")));
     let r = a.send("GET", "/api/stats", None).await;
     assert_eq!(r.content_type, "application/json; charset=utf-8");
     assert_eq!(r.cache, "no-store");

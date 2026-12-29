@@ -889,7 +889,8 @@ function renderSettings() {
     <a class="btn ghost wide" href="/api/export" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
     <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
   <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
-  <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden></div>`;
+  <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
+  <p class="sub mt">Apogee, version ${esc(S.version)}</p></div>`;
 }
 
 // Account photo, or the initial on the wine colour.
