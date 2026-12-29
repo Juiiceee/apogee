@@ -1,5 +1,5 @@
 //! Import: wines from a spreadsheet (CellarTracker, Vivino, generic CSV, already converted by the
-//! front end) and Apogee's native JSON export (`/api/export`). Everything runs in one transaction:
+//! front end) and Kve's native JSON export (`/api/export`). Everything runs in one transaction:
 //! an invalid row cancels the whole import, and the message gives its number.
 
 use std::collections::{HashMap, HashSet};
@@ -71,7 +71,7 @@ pub fn import_native(
     let list = |k: &str| get(data, k).as_array().cloned().unwrap_or_default();
     let (zones, wines, bottles, tastings) = (list("zones"), list("wines"), list("bottles"), list("tastings"));
     if wines.is_empty() && zones.is_empty() {
-        return Err(ApiError::bad("fichier vide ou qui n'est pas un export Apogee"));
+        return Err(ApiError::bad("fichier vide ou qui n'est pas un export Kve"));
     }
 
     // Zones: same name → same zone, but two zones of the export never end up in one. An empty zone found here

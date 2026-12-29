@@ -1,47 +1,47 @@
-# Apogee: docker compose up -d, then open http://<machine>:8096
+# Kve: docker compose up -d, then open http://<machine>:8096
 # Every variable is described in README.md and docs/CONFIG.md.
 services:
-  apogee:
-    image: ghcr.io/juiiceee/apogee:latest
-    container_name: apogee
+  kve:
+    image: ghcr.io/juiiceee/kve:latest
+    container_name: kve
     restart: unless-stopped
     ports:
       - "8096:8096"
     volumes:
       # Docker volume: works as is.
-      - apogee-data:/data
+      - kve-data:/data
       # Or a folder on this machine, which must belong to the image's user 65532:
       #   mkdir -p data && sudo chown 65532:65532 data
       # - ./data:/data
     environment:
-      APOGEE_LANG: fr                                # fr or en
-      # APOGEE_BASE_URL: https://cave.example.org    # behind an HTTPS proxy (Secure cookie)
+      KVE_LANG: fr                                # fr or en
+      # KVE_BASE_URL: https://cave.example.org    # behind an HTTPS proxy (Secure cookie)
 
-      # Sign-in: Apogee accounts by default. Use "none" only if access is already restricted (VPN, Tailscale).
-      # APOGEE_AUTH: local
+      # Sign-in: Kve accounts by default. Use "none" only if access is already restricted (VPN, Tailscale).
+      # KVE_AUTH: local
 
       # Token for the homepage widget (GET /api/stats):
-      # APOGEE_STATS_TOKEN: change-me
+      # KVE_STATS_TOKEN: change-me
 
       # ─── AI (optional): label scan and food pairing ───────────────────────────────────────
       # Without AI, everything else works. To enable it, uncomment ONE of the blocks below
       # (all of its lines), put your key in it, then run again: docker compose up -d
-      # If the configuration is wrong, Apogee starts without AI and explains why in Settings.
+      # If the configuration is wrong, Kve starts without AI and explains why in Settings.
 
       # A. Anthropic API (Claude) — key from console.anthropic.com
-      # APOGEE_AI_PROVIDER: anthropic
-      # APOGEE_AI_API_KEY: sk-ant-...
+      # KVE_AI_PROVIDER: anthropic
+      # KVE_AI_API_KEY: sk-ant-...
 
       # B. DeepSeek — key from platform.deepseek.com
-      # APOGEE_AI_PROVIDER: openai_compat
-      # APOGEE_AI_BASE_URL: https://api.deepseek.com
-      # APOGEE_AI_MODEL: deepseek-flash
-      # APOGEE_AI_API_KEY: sk-...
+      # KVE_AI_PROVIDER: openai_compat
+      # KVE_AI_BASE_URL: https://api.deepseek.com
+      # KVE_AI_MODEL: deepseek-flash
+      # KVE_AI_API_KEY: sk-...
 
       # C. Ollama on this machine (free, no key) — also uncomment extra_hosts below
-      # APOGEE_AI_PROVIDER: openai_compat
-      # APOGEE_AI_BASE_URL: http://host.docker.internal:11434/v1
-      # APOGEE_AI_MODEL: qwen2.5vl
+      # KVE_AI_PROVIDER: openai_compat
+      # KVE_AI_BASE_URL: http://host.docker.internal:11434/v1
+      # KVE_AI_MODEL: qwen2.5vl
 
       # D. Any other OpenAI-compatible API (OpenRouter, Mistral…): like B, with that service's URL, model and key.
 
@@ -50,4 +50,4 @@ services:
     #   - "host.docker.internal:host-gateway"
 
 volumes:
-  apogee-data:
+  kve-data:

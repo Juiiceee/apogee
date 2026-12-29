@@ -2,13 +2,13 @@
 
 use std::sync::{Arc, Mutex};
 
-use apogee::ai::{AiError, AiFuture, AiProvider, AiRequest};
-use apogee::api::{self, AppState, Options};
-use apogee::auth::AuthMode;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
+use kve::ai::{AiError, AiFuture, AiProvider, AiRequest};
+use kve::api::{self, AppState, Options};
+use kve::auth::AuthMode;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -122,7 +122,7 @@ impl App {
 }
 
 fn year() -> i64 {
-    apogee::db::current_year()
+    kve::db::current_year()
 }
 
 #[tokio::test]
@@ -618,7 +618,7 @@ async fn photo_upload_and_serving() {
         .as_str()
         .unwrap_or_default()
         .to_owned();
-    assert!(apogee::photos::is_photo_name(&photo));
+    assert!(kve::photos::is_photo_name(&photo));
     let r = a.send("GET", &format!("/photos/{photo}"), None).await;
     assert_eq!(
         (r.status, r.content_type.as_str(), r.cache.as_str()),
@@ -908,7 +908,7 @@ async fn ai_disabled() {
                 dir.path().to_path_buf(),
                 Options {
                     auth: AuthMode::None,
-                    ai_error: Some("APOGEE_AI_MODEL manque".into()),
+                    ai_error: Some("KVE_AI_MODEL manque".into()),
                     ..Options::default()
                 },
             )
@@ -928,7 +928,7 @@ async fn ai_disabled() {
     // The app still starts and says why the AI is missing.
     let st = a.send("GET", "/api/state", None).await.json();
     assert_eq!(st["ai"], json!(false));
-    assert_eq!(st["ai_error"], json!("APOGEE_AI_MODEL manque"));
+    assert_eq!(st["ai_error"], json!("KVE_AI_MODEL manque"));
 }
 
 #[tokio::test]

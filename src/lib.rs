@@ -1,4 +1,4 @@
-//! Apogee — self-hosted wine cellar manager (Rust port of « Cave »).
+//! Kve — self-hosted wine cellar manager (Rust port of « Cave »).
 
 pub mod ai;
 pub mod api;

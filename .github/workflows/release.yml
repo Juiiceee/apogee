@@ -22,7 +22,10 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/apogee
+          # Also under the old name, so that existing installs keep getting the updates.
+          images: |
+            ghcr.io/${{ github.repository_owner }}/kve
+            ghcr.io/${{ github.repository_owner }}/apogee
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -55,7 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir dist
-          cp out/linux_amd64/apogee dist/apogee-x86_64-linux
-          cp out/linux_arm64/apogee dist/apogee-aarch64-linux
-          (cd dist && sha256sum apogee-* > SHA256SUMS)
+          cp out/linux_amd64/kve dist/kve-x86_64-linux
+          cp out/linux_arm64/kve dist/kve-aarch64-linux
+          (cd dist && sha256sum kve-* > SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --verify-tag

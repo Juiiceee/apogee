@@ -7,8 +7,8 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use apogee::api::{self, AppState, Options};
-use apogee::auth::AuthMode;
+use kve::api::{self, AppState, Options};
+use kve::auth::AuthMode;
 
 struct App {
     router: Router,

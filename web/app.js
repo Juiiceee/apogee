@@ -1,4 +1,4 @@
-/* Apogee — UI (vanilla JS, no dependencies) */
+/* Kve — UI (vanilla JS, no dependencies) */
 "use strict";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -31,7 +31,7 @@ let AUTH = { mode: "none", setup: false, user: null };
 async function api(path, method = "GET", body) {
   // fetch() rejects with a TypeError when the server cannot be reached at all: say that in words.
   const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
-    .catch(() => { throw new Error(t("Le serveur ne répond pas. Vérifie qu'Apogee tourne et que tu es sur le bon réseau.")); });
+    .catch(() => { throw new Error(t("Le serveur ne répond pas. Vérifie que Kve tourne et que tu es sur le bon réseau.")); });
   const data = await r.json().catch(() => ({}));
   // Session expired or revoked: back to the sign-in screen.
   if (r.status === 401 && !path.startsWith("/api/auth")) { AUTH.user = null; showAuth(); }
@@ -624,7 +624,7 @@ function openStockRule(rule) {
   const forWine = !!r.wine_id;
   let qty = r.min_qty, color = r.color || "";
   openSheet(`<div class="eyebrow">${t("Stock minimum")}</div><h2>${forWine ? esc(stockLabel({ ...r, ready_only: false })) : t(r.id ? "Modifier la règle" : "Nouvelle règle")}</h2>
-    <div class="sub">${t("Apogee te prévient sur l'accueil quand la cave passe en dessous.")}</div>
+    <div class="sub">${t("Kve te prévient sur l'accueil quand la cave passe en dessous.")}</div>
     <form class="form mt" id="stockForm">
       ${forWine ? "" : `<div class="fieldset-title">${t("Couleur")}</div>
       <div class="seg">${Object.entries(COLORS).map(([k, v]) => `<button type="button" data-c="${k}" aria-pressed="${color === k}" class="${color === k ? "on" : ""}"><i class="dot" style="--wc:${v.css}"></i>${v.label}</button>`).join("")}</div>
@@ -873,7 +873,7 @@ function renderSettings() {
   <div class="top"><div><h1 class="title">${t("Réglages")}</h1></div></div>
   ${S.ai_error ? `<div class="card mt" style="border-color:var(--m-soon)"><b>${t("IA désactivée")}</b>
     <p class="sub" style="margin:6px 0 0">${esc(S.ai_error)}</p>
-    <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.")}</p></div>` : ""}
+    <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Kve.")}</p></div>` : ""}
   ${renderAccount()}
   <h2 class="section">${t("La cave")}</h2>
   <p class="sub">${t("Les casiers et les clayettes se règlent depuis la page de la cave, avec un aperçu en direct.")}</p>
@@ -886,11 +886,11 @@ function renderSettings() {
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
   <h2 class="section">${t("Données")}</h2>
   <div class="actions"><button class="btn ghost wide" id="exportCsv">${t("Exporter la cave (CSV, tableur)")}</button>
-    <a class="btn ghost wide" href="/api/export" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
+    <a class="btn ghost wide" href="/api/export" download="kve-export.json">${t("Exporter toutes les données (JSON)")}</a>
     <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
-  <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
+  <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Kve.")}</p>
   <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
-  <p class="sub mt">Apogee, version ${esc(S.version)}</p></div>`;
+  <p class="sub mt">Kve, version ${esc(S.version)}</p></div>`;
 }
 
 // Account photo, or the initial on the wine colour.
@@ -1063,7 +1063,7 @@ function cellarCSV(wines) {
 function downloadCSV() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([cellarCSV(S.wines)], { type: "text/csv;charset=utf-8" }));
-  a.download = `apogee-${today()}.csv`;
+  a.download = `kve-${today()}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -2087,7 +2087,7 @@ function openAddChooser() {
       ${choice("chTaste", "À déguster", "Je la bois maintenant et je la note")}
       ${S.ai ? choice("chManual", "Saisir à la main", "Sans photo, pour ma cave") : ""}</div>
     ${S.ai ? `<p class="sub mt">${t("L'IA lit l'étiquette sur ta photo. Tu vérifies avant d'enregistrer.")}</p>` : ""}
-    ${S.ai && isDesktop() ? `<p class="sub">${t("Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Apogee.")}</p>` : ""}`, (el) => {
+    ${S.ai && isDesktop() ? `<p class="sub">${t("Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.")}</p>` : ""}`, (el) => {
     const from = { tasting: true };
     $("#chCellar", el).onclick = () => { if (!S.ai) return openWineForm(null); closeSheet(); startScan(); };
     $("#chTaste", el).onclick = () => { if (!S.ai) return openWineForm(null, null, null, from); closeSheet(); startScan(from); };
@@ -2108,7 +2108,7 @@ document.addEventListener("paste", (e) => {
   const file = imageIn(e.clipboardData?.files);
   if (file) { e.preventDefault(); takeImage(file); }
 });
-// Without this, dropping an image into the window would open it instead of Apogee.
+// Without this, dropping an image into the window would open it instead of Kve.
 document.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
 document.addEventListener("drop", (e) => {
   if (!e.dataTransfer?.types.includes("Files")) return;
@@ -2136,7 +2136,7 @@ async function boot() {
   await reload(); route();
 }
 boot().catch((e) => {
-  $("#view").innerHTML = `<div class="empty mt"><b>${t("Apogee injoignable")}</b><p>${esc(e.message)}</p>
+  $("#view").innerHTML = `<div class="empty mt"><b>${t("Kve injoignable")}</b><p>${esc(e.message)}</p>
     <button class="btn" id="retry">${t("Réessayer")}</button></div>`;
   $("#retry").addEventListener("click", () => location.reload());
 });

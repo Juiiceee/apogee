@@ -83,7 +83,7 @@ impl Default for Options {
 pub struct AppState {
     db: Mutex<Connection>,
     data_dir: PathBuf,
-    /// `None` when the AI is disabled (`APOGEE_AI_PROVIDER=none`).
+    /// `None` when the AI is disabled (`KVE_AI_PROVIDER=none`).
     ai: Option<Arc<dyn AiProvider>>,
     ai_error: Option<String>,
     /// One AI call at a time.
@@ -143,7 +143,7 @@ pub fn router_shared(state: Arc<AppState>) -> Router {
 
 type Shared = Arc<AppState>;
 
-/// Content-Security-Policy: everything comes from Apogee itself. Inline `style` attributes stay allowed
+/// Content-Security-Policy: everything comes from Kve itself. Inline `style` attributes stay allowed
 /// (the front end sets colours with them); inline scripts, plugins and framing do not.
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
 img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; \
@@ -745,7 +745,7 @@ async fn hash(password: String) -> Result<String, ApiError> {
 
 /// Dummy hash: an unknown user name costs as much computation as a wrong password.
 static DUMMY_HASH: std::sync::LazyLock<String> =
-    std::sync::LazyLock::new(|| auth::hash_password("apogee-dummy-password").unwrap_or_default());
+    std::sync::LazyLock::new(|| auth::hash_password("kve-dummy-password").unwrap_or_default());
 
 async fn verify(password: String, hash: Option<String>) -> Result<bool, ApiError> {
     hashing(move || {

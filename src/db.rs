@@ -189,7 +189,7 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
 }
 
 /// `GET /api/export`: everything in the state, plus the bottles no longer in the cellar. They have a list of their own:
-/// an older Apogee ignores it, instead of putting them back in the cellar.
+/// an older version ignores it, instead of putting them back in the cellar.
 pub fn export(conn: &Connection) -> Result<Value, ApiError> {
     let mut v = state(conn)?;
     v["gone_bottles"] = json!(query_json(

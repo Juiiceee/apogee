@@ -1,9 +1,9 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use apogee::ai::{self, AiProvider as Ai, ClaudeCli, HttpFlavor, HttpProvider};
-use apogee::api::{self, AppState, Options};
-use apogee::config::{AiProvider, Config};
+use kve::ai::{self, AiProvider as Ai, ClaudeCli, HttpFlavor, HttpProvider};
+use kve::api::{self, AppState, Options};
+use kve::config::{AiProvider, Config};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -48,7 +48,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(daily_backups(Arc::clone(&state)));
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await?;
     tracing::info!(
-        "Apogee sur :{} (données : {}, IA : {:?}, auth : {:?})",
+        "Kve sur :{} (données : {}, IA : {:?}, auth : {:?})",
         cfg.port,
         cfg.data_dir.display(),
         cfg.ai_provider,
@@ -60,7 +60,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Waits for Ctrl+C or SIGTERM (`docker stop`): in a container Apogee is process 1,
+/// Waits for Ctrl+C or SIGTERM (`docker stop`): in a container Kve is process 1,
 /// and the kernel ignores SIGTERM unless it is handled.
 async fn shutdown() {
     let ctrl_c = tokio::signal::ctrl_c();
@@ -110,7 +110,7 @@ fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, String> {
             let key = cfg
                 .ai_api_key
                 .clone()
-                .ok_or("APOGEE_AI_API_KEY manque : l'API Anthropic demande une clé (console.anthropic.com).")?;
+                .ok_or("KVE_AI_API_KEY manque : l'API Anthropic demande une clé (console.anthropic.com).")?;
             Arc::new(
                 HttpProvider::new(
                     HttpFlavor::Anthropic,
@@ -125,13 +125,13 @@ fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, String> {
             HttpProvider::new(
                 HttpFlavor::OpenAiCompat,
                 cfg.ai_base_url.clone().ok_or(
-                    "APOGEE_AI_BASE_URL manque pour openai_compat. Exemples : https://api.deepseek.com (DeepSeek), \
+                    "KVE_AI_BASE_URL manque pour openai_compat. Exemples : https://api.deepseek.com (DeepSeek), \
                      http://host.docker.internal:11434/v1 (Ollama sur la même machine).",
                 )?,
                 cfg.ai_api_key.clone(),
                 cfg.ai_model
                     .clone()
-                    .ok_or("APOGEE_AI_MODEL manque pour openai_compat (par ex. deepseek-flash, qwen2.5vl).")?,
+                    .ok_or("KVE_AI_MODEL manque pour openai_compat (par ex. deepseek-flash, qwen2.5vl).")?,
             )
             .map_err(|e| e.to_string())?,
         ),

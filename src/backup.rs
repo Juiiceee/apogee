@@ -1,7 +1,7 @@
-//! Daily backup: `backups/apogee-YYYY-MM-DD.tar` (database + photos), 7 days kept.
+//! Daily backup: `backups/kve-YYYY-MM-DD.tar` (database + photos), 7 days kept.
 //!
 //! The database is copied with `VACUUM INTO` (consistent snapshot, even while in use).
-//! To restore: stop Apogee, extract the archive into the data folder, start again.
+//! To restore: stop Kve, extract the archive into the data folder, start again.
 //!
 //! The same daily pass deletes photos that no wine and no account refers to any more (wine
 //! deleted, photo replaced, form abandoned after a scan) once they are older than `KEEP` days: by then every
@@ -16,7 +16,9 @@ use crate::photos;
 
 /// Number of backups kept.
 pub const KEEP: usize = 7;
-const PREFIX: &str = "apogee-";
+const PREFIX: &str = "kve-";
+/// Archives made before the change of name: still counted, and deleted in their turn.
+const OLD_PREFIX: &str = "apogee-";
 const SUFFIX: &str = ".tar";
 
 #[derive(Debug, thiserror::Error)]
@@ -109,7 +111,7 @@ fn write_archive(db: &Path, photos_dir: &Path, out: &Path) -> Result<(), BackupE
     Ok(())
 }
 
-/// Keeps the `KEEP` most recent archives (the name holds the date, so alphabetical order works).
+/// Keeps the `KEEP` most recent archives (the name holds the date, and the old prefix comes first, so alphabetical order works).
 fn rotate(dir: &Path) -> Result<(), BackupError> {
     let mut archives: Vec<PathBuf> = std::fs::read_dir(dir)?
         .filter_map(Result::ok)
@@ -117,7 +119,7 @@ fn rotate(dir: &Path) -> Result<(), BackupError> {
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with(PREFIX) && n.ends_with(SUFFIX))
+                .is_some_and(|n| (n.starts_with(PREFIX) || n.starts_with(OLD_PREFIX)) && n.ends_with(SUFFIX))
         })
         .collect();
     archives.sort();
@@ -179,6 +181,7 @@ mod tests {
         assert_eq!((count(&restored, "users"), count(&restored, "sessions")), (1, 0));
         assert_eq!(count(&conn, "sessions"), 1);
 
+        std::fs::write(backups_dir(data).join("apogee-2026-11-30.tar"), "").unwrap();
         for d in 2..=9 {
             run(&conn, data, &format!("2026-12-{d:02}")).unwrap();
         }
@@ -188,8 +191,8 @@ mod tests {
             .collect();
         left.sort();
         assert_eq!(left.len(), KEEP);
-        assert_eq!(left.first().map(String::as_str), Some("apogee-2026-12-03.tar"));
-        assert_eq!(left.last().map(String::as_str), Some("apogee-2026-12-09.tar"));
+        assert_eq!(left.first().map(String::as_str), Some("kve-2026-12-03.tar"));
+        assert_eq!(left.last().map(String::as_str), Some("kve-2026-12-09.tar"));
     }
 
     #[test]

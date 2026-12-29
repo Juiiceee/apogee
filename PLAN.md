@@ -1,5 +1,7 @@
 # Apogee — portage Rust et distribution auto-hébergée
 
+> Fin décembre 2026, Apogee devient **Kve** : d'autres applis de cave à vin portaient déjà ce nom. Ce plan garde l'ancien.
+
 ## Contexte
 
 Cave est une appli web de gestion de cave à vin, aujourd'hui en Python (stdlib uniquement) + SQLite, qui tourne sur un Raspberry Pi (`~/cave/`, service systemd `cave`, port 8096, photos dans `data/`). Front mobile (PWA) + version desktop. Claude est appelé uniquement sur action : scan d'étiquette et accord « Ce soir ».
