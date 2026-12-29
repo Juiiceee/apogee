@@ -1,10 +1,10 @@
 [package]
-name = "apogee"
+name = "kve"
 version = "0.4.2"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Self-hosted wine cellar manager"
-repository = "https://github.com/Juiiceee/apogee"
+repository = "https://github.com/Juiiceee/kve"
 
 [dependencies]
 argon2 = { version = "0.5", features = ["std"] }

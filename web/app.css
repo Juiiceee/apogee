@@ -601,8 +601,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px;
     padding: 26px 16px; background: var(--bg); border-right: 1px solid var(--line);
   }
   .tabbar .brand { display: flex; align-items: center; gap: 11px; padding: 0 12px; margin-bottom: 26px; color: var(--ink); font: 600 27px var(--sans); letter-spacing: -.04em; }
-  /* The moon stands in for the "o", at Geist's x-height. */
-  .tabbar .brand-o { display: inline-block; stroke: none; width: .55em; height: .55em; margin: 0 .05em 0 .06em; vertical-align: -.012em; }
+  /* The moon stands before the name, as tall as its "K". */
+  .tabbar .brand-o { display: inline-block; stroke: none; width: .71em; height: .71em; margin-right: .3em; }
   .tabbar a { display: flex; align-items: center; gap: 13px; justify-items: start; padding: 12px 14px; font-size: 15px; color: var(--ink-2); border-radius: var(--r); }
   .tabbar a svg { width: 21px; height: 21px; }
   .tabbar a:hover { color: var(--ink); }

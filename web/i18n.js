@@ -1,4 +1,4 @@
-/* Apogee — translations. French is the key: a string missing from the dictionary stays in French. */
+/* Kve — translations. French is the key: a string missing from the dictionary stays in French. */
 "use strict";
 
 let LANG = "fr";
@@ -74,7 +74,7 @@ const EN = {
   "Proposer six vins": "Suggest six wines", "Voir le vin": "See the wine", "Listes précédentes": "Earlier lists", "Remplacer les {n} vins écartés": "Replace the {n} rejected wines", "Remplacer le vin écarté": "Replace the rejected wine", "Réessayer": "Try again", "Copier": "Copy", "Copié": "Copied", "Partager la fiche": "Share this wine", "Copier la fiche": "Copy this wine", "Fiche copiée": "Wine copied", "Cépages : {g}": "Grapes: {g}", "À boire de {a} à {b}": "Drink from {a} to {b}", "Ma note : {n}/20": "My rating: {n}/20", "Sélectionne le texte et copie-le": "Select the text and copy it", "{a} sur {b} achetés": "{a} of {b} bought", "Partager la liste": "Share the list", "Copier la liste": "Copy the list", "Liste copiée": "List copied", "Pas pour moi": "Not for me", "Sommelier : {w}": "Sommelier: {w}", "Je regarde ton carnet…": "Looking through your journal…",
   // Minimum stock
   "{w}, prêts à boire": "{w}, ready to drink", "Stock minimum": "Minimum stock", "Modifier la règle": "Edit the rule", "Nouvelle règle": "New rule",
-  "Apogee te prévient sur l'accueil quand la cave passe en dessous.": "Apogee tells you on the home page when the cellar falls below.",
+  "Kve te prévient sur l'accueil quand la cave passe en dessous.": "Kve tells you on the home page when the cellar falls below.",
   "Chablis": "Chablis", "Bourgogne": "Burgundy", "Seulement les bouteilles prêtes à boire": "Only bottles ready to drink",
   "Garder au moins": "Keep at least", "Moins": "Fewer", "Plus": "More", "Supprimer la règle": "Delete the rule",
   "Choisis au moins une couleur, une appellation ou une région": "Pick at least a colour, an appellation or a region",
@@ -111,11 +111,11 @@ const EN = {
   "Une zone = un casier (grille) ou une cave électrique (clayettes). Les places sont nommées A1, A2… (ligne, colonne).": "A zone is a rack (grid) or a wine fridge (shelves). Slots are named A1, A2… (row, column).",
   "Nom": "Name", "Casier (grille)": "Rack (grid)", "Clayettes": "Shelves", "Lignes": "Rows", "Bouteilles par clayette": "Bottles per shelf",
   "Colonnes": "Columns", "Enregistrer": "Save", "Supprimer": "Delete", "Ajouter une zone": "Add a zone",
-  "Exporter la cave (CSV, tableur)": "Export the cellar (CSV, spreadsheet)", "Exporter toutes les données (JSON)": "Export all data (JSON)", "Importer un fichier": "Import a file", "Import : CSV, CellarTracker, Vivino ou export Apogee.": "Import: CSV, CellarTracker, Vivino or an Apogee export.",
+  "Exporter la cave (CSV, tableur)": "Export the cellar (CSV, spreadsheet)", "Exporter toutes les données (JSON)": "Export all data (JSON)", "Importer un fichier": "Import a file", "Import : CSV, CellarTracker, Vivino ou export Kve.": "Import: CSV, CellarTracker, Vivino or a Kve export.",
   "« {z} » enregistrée": "“{z}” saved",
   "Cave électrique": "Wine fridge", "Zone ajoutée": "Zone added", "Langue": "Language",
   "IA désactivée": "AI disabled",
-  "Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Apogee.": "Fix the configuration (docker-compose.yml or environment variables), then restart Apogee.",
+  "Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Kve.": "Fix the configuration (docker-compose.yml or environment variables), then restart Kve.",
 
   // Sign-in and accounts
   "Bienvenue": "Welcome", "Connexion": "Sign in",
@@ -227,10 +227,10 @@ const EN = {
   "Une nouvelle fiche sera créée.": "A new page will be created.", "Créer une fiche séparée": "Create a separate page", "Utiliser la fiche existante": "Use the existing page", "Ajouter à ce vin": "Add to this wine",
   "Envoi de la photo…": "Uploading photo…", "Donne au moins un domaine, une cuvée ou une appellation": "Give at least a producer, wine name or appellation",
   "Fiche mise à jour": "Wine updated",
-  "Apogee injoignable": "Apogee unreachable", "Le serveur ne répond pas. Vérifie qu'Apogee tourne et que tu es sur le bon réseau.": "The server is not answering. Check that Apogee is running and that you are on the right network.", "Réessayer": "Try again", "Rechercher un vin": "Search wines", "Trier": "Sort", "Note sur 20": "Rating out of 20",
+  "Kve injoignable": "Kve unreachable", "Le serveur ne répond pas. Vérifie que Kve tourne et que tu es sur le bon réseau.": "The server is not answering. Check that Kve is running and that you are on the right network.", "Réessayer": "Try again", "Rechercher un vin": "Search wines", "Trier": "Sort", "Note sur 20": "Rating out of 20",
   "Importer une photo": "Upload a photo", "Scanner": "Scan",
   "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image.": "Add a photo of the label (optional): click, paste or drop an image.",
-  "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Apogee.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Apogee.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
+  "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Kve.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
 
   // Server errors
   "non connecté": "not signed in", "réservé aux administrateurs": "admins only", "introuvable": "not found", "erreur interne": "internal error",

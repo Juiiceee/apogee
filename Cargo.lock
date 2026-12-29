@@ -12,32 +12,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "apogee"
-version = "0.4.2"
-dependencies = [
- "argon2",
- "axum",
- "base64",
- "chrono",
- "getrandom 0.4.4",
- "http-body-util",
- "regex-lite",
- "reqwest",
- "rusqlite",
- "rust-embed",
- "serde_json",
- "sha2",
- "tar",
- "tempfile",
- "thiserror",
- "tokio",
- "tower",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
 name = "argon2"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -829,6 +803,32 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "kve"
+version = "0.4.2"
+dependencies = [
+ "argon2",
+ "axum",
+ "base64",
+ "chrono",
+ "getrandom 0.4.4",
+ "http-body-util",
+ "regex-lite",
+ "reqwest",
+ "rusqlite",
+ "rust-embed",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]

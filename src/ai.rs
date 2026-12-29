@@ -62,7 +62,7 @@ pub trait AiProvider: Send + Sync {
 
 // ---------- Claude Code CLI ----------
 
-/// `claude -p` on the host, signed in by the user themselves. Apogee never handles credentials.
+/// `claude -p` on the host, signed in by the user themselves. Kve never handles credentials.
 pub struct ClaudeCli {
     pub bin: PathBuf,
     /// Working directory without an image (the data folder, as in Python).

@@ -1,6 +1,6 @@
 # Photo credits
 
-The screenshots in this folder (and `docs/social-preview.png`) show a demo cellar. The bottle photos come from Wikimedia Commons and stay under their original licenses. Labels and wine names belong to their producers; they appear only to show what a real cellar looks like in Apogee.
+The screenshots in this folder (and `docs/social-preview.png`) show a demo cellar. The bottle photos come from Wikimedia Commons and stay under their original licenses. Labels and wine names belong to their producers; they appear only to show what a real cellar looks like in Kve.
 
 | Photo | Author | License |
 |---|---|---|
