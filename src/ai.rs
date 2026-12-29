@@ -103,7 +103,8 @@ impl AiProvider for ClaudeCli {
                     req.prompt
                 );
                 cmd.args(["-p", &prompt, "--model", "sonnet", "--output-format", "text"]);
-                cmd.args(["--allowedTools", "Read"]);
+                // This photo only: a label could carry instructions to read something else.
+                cmd.args(["--allowedTools", &format!("Read(./{name})")]);
                 cmd.current_dir(img.parent().unwrap_or(&self.workdir));
             }
             None => {
@@ -717,7 +718,7 @@ mod tests {
             .await
             .expect("output");
         let expected = format!(
-            "{}\n[-p]\n[Lis l'image a.jpg (étiquette de vin) avec l'outil Read.\nConsigne]\n[--model]\n[sonnet]\n[--output-format]\n[text]\n[--allowedTools]\n[Read]\n",
+            "{}\n[-p]\n[Lis l'image a.jpg (étiquette de vin) avec l'outil Read.\nConsigne]\n[--model]\n[sonnet]\n[--output-format]\n[text]\n[--allowedTools]\n[Read(./a.jpg)]\n",
             real(&photos)
         );
         assert_eq!(out, expected);

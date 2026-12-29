@@ -470,3 +470,56 @@ async fn account_photo_is_set_shown_and_removed() {
         .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn attempts_sent_together_are_all_counted() {
+    let a = app(AuthMode::Local);
+    let body = json!({"username": "lou", "password": "motdepasse"});
+    a.call("POST", "/api/auth/setup", Some(body), &[]).await;
+    let wrong = || {
+        a.call(
+            "POST",
+            "/api/auth/login",
+            Some(json!({"username": "lou", "password": "mauvais!"})),
+            &[],
+        )
+    };
+    let r = tokio::join!(wrong(), wrong(), wrong(), wrong(), wrong(), wrong(), wrong(), wrong());
+    let all = [r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7];
+    let refused = all.iter().filter(|r| r.status == StatusCode::TOO_MANY_REQUESTS).count();
+    assert_eq!(refused, 3);
+}
+
+#[tokio::test]
+async fn sign_in_routes_refuse_large_bodies() {
+    let a = app(AuthMode::Local);
+    let r = a
+        .call("POST", "/api/auth/login", Some(json!({"x": vec![0; 20_000]})), &[])
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.json["error"], "requête trop grosse");
+}
+
+#[tokio::test]
+async fn changes_need_a_json_content_type() {
+    let a = app(AuthMode::None);
+    let send = |ct: Option<&'static str>, body: &'static str| {
+        let mut req = Request::builder().method("POST").uri("/api/wines");
+        if let Some(ct) = ct {
+            req = req.header(header::CONTENT_TYPE, ct);
+        }
+        a.router.clone().oneshot(req.body(Body::from(body)).expect("request"))
+    };
+    let wine = r#"{"producer": "P"}"#;
+    // What a form or a script on another website can send without the browser asking first.
+    for ct in [None, Some("text/plain"), Some("application/x-www-form-urlencoded")] {
+        assert_eq!(
+            send(ct, wine).await.expect("response").status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let ok = send(Some("application/json; charset=utf-8"), wine)
+        .await
+        .expect("response");
+    assert_eq!(ok.status(), StatusCode::OK);
+}

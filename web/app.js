@@ -548,7 +548,7 @@ function tastingHTML(t, withWine = true) {
   const w = wineById(t.wine_id);
   const tag = withWine ? "a" : "div";
   return `<${tag} class="tasting"${withWine ? ` href="#/vin/${t.wine_id}"` : ""}>
-    <div class="th"><b>${withWine && w ? esc(wineTitle(w)) + (w.vintage ? " " + w.vintage : "") : fmtDate(t.date)}</b>${t.rating != null ? `<span class="score">${t.rating}/20</span>` : ""}</div>
+    <div class="th"><b>${withWine && w ? esc(wineTitle(w)) + (w.vintage ? " " + w.vintage : "") : fmtDate(t.date)}</b>${t.rating != null ? `<span class="score">${esc(t.rating)}/20</span>` : ""}</div>
     ${t.notes ? `<p>${esc(t.notes)}</p>` : ""}
     <div class="meta">${[withWine ? fmtDate(t.date) : null, t.food, t.occasion].filter(Boolean).map(esc).join(" · ")}</div>${withWine ? "" : editTastingButton(t.id)}</${tag}>`;
 }
@@ -641,13 +641,12 @@ function openStockRule(rule) {
       $$("[data-c]", f).forEach((x) => { x.classList.toggle("on", x.dataset.c === color); x.setAttribute("aria-pressed", x.dataset.c === color); });
     });
     const done = async (msg) => { await reload(); closeSheet(); route(); toast(t(msg)); };
-    f.onsubmit = async (e) => {
+    f.onsubmit = (e) => {
       e.preventDefault();
       const body = forWine ? { wine_id: r.wine_id, min_qty: qty }
         : { appellation: f.appellation.value, region: f.region.value, color: color || null, ready_only: f.ready.checked, min_qty: qty };
       if (!forWine && !body.appellation.trim() && !body.region.trim() && !body.color) return toast(t("Choisis au moins une couleur, une appellation ou une région"), true);
-      try { await api(r.id ? `/api/stock/${r.id}` : "/api/stock", r.id ? "PUT" : "POST", body); await done("Règle enregistrée"); }
-      catch (err) { toast(err.message, true); }
+      send($("[type=submit]", f), async () => { await api(r.id ? `/api/stock/${r.id}` : "/api/stock", r.id ? "PUT" : "POST", body); await done("Règle enregistrée"); });
     };
     $("#stockDel", f)?.addEventListener("click", (e) => send(e.currentTarget, async () => { await api(`/api/stock/${r.id}`, "DELETE"); await done("Règle supprimée"); }));
   });
@@ -887,7 +886,7 @@ function renderSettings() {
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
   <h2 class="section">${t("Données")}</h2>
   <div class="actions"><button class="btn ghost wide" id="exportCsv">${t("Exporter la cave (CSV, tableur)")}</button>
-    <a class="btn ghost wide" href="/api/state" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
+    <a class="btn ghost wide" href="/api/export" download="apogee-export.json">${t("Exporter toutes les données (JSON)")}</a>
     <button class="btn ghost wide" id="importBtn">${t("Importer un fichier")}</button></div>
   <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Apogee.")}</p>
   <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
@@ -1069,6 +1068,14 @@ function downloadCSV() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// Excel often saves a CSV in the Windows encoding, or in UTF-16: read as UTF-8, its accents would be lost.
+async function fileText(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder("windows-1252").decode(bytes); }
+}
 function parseCSV(text) {
   text = text.replace(/^\uFEFF/, "");
   const head = text.split(/\r?\n/, 1)[0];
@@ -1127,7 +1134,7 @@ const IMPORT_NORM = {
 };
 
 async function startImport(file) {
-  const text = await file.text();
+  const text = await fileText(file);
   if (/\.json$/i.test(file.name) || text.trimStart().startsWith("{")) {
     let data;
     try { data = JSON.parse(text); } catch { return toast(t("Fichier JSON illisible"), true); }
@@ -1365,13 +1372,12 @@ function openCaveSetup() {
 function refreshCaveSetup() { $("#sheetBody").innerHTML = caveSetupHTML(); bindCaveSetup($("#sheetBody")); }
 function bindCaveSetup(el) {
   $$("[data-zedit]", el).forEach(bindZoneEdit);
-  $("#addZone", el).onclick = async () => {
-    try { await api("/api/zones", "POST", { name: t("Cave électrique"), kind: "shelves", rows: 8, cols: 12 }); }
-    catch (e) { return toast(e.message, true); }
+  $("#addZone", el).onclick = (e) => send(e.currentTarget, async () => {
+    await api("/api/zones", "POST", { name: t("Cave électrique"), kind: "shelves", rows: 8, cols: 12 });
     await reload(); refreshCaveSetup(); renderBehind();
     $$("[data-zedit]").pop()?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     toast(t("Zone ajoutée"));
-  };
+  });
 }
 function bindZoneEdit(sec) {
   const z = S.zones.find((x) => x.id === Number(sec.dataset.zedit));
@@ -1690,17 +1696,20 @@ function sizeOptions(ml) {
   const all = SIZES.some(([v]) => v === size) ? SIZES : [...SIZES, [size, sizeLabel(size)]].sort((a, b) => a[0] - b[0]);
   return all.map(([v, l]) => `<option value="${v}" ${v === size ? "selected" : ""}>${t(l)}</option>`).join("");
 }
+// Bottle size read by the AI: any plausible one, else the usual bottle.
+const readSize = (ml) => (ml >= 100 && ml <= 30000 ? Math.round(ml) : 750);
 const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 // The AI may read « La Tâche » as the appellation one day, as the wine name too the next: without a name, the appellation is the name.
 function sameWine(x, r) {
-  const cru = (v) => norm(v).replace(/(grand|premier|1er)cru/g, "");
+  const cru = (v) => norm(plain(v).replace(/\b(aoc|aop|docg?|dop|igp|igt)\b/g, "")).replace(/(grand|premier|1er)cru/g, "");
   const [xn, rn, xa, ra] = [cru(x.name), cru(r.name), cru(x.appellation), cru(r.appellation)];
   return !!norm(x.producer) && norm(x.producer) === norm(r.producer) && Number(x.vintage || 0) === Number(r.vintage || 0)
     && (!x.color || !r.color || x.color === r.color) && Number(x.size_ml || 750) === Number(r.size_ml || 750)
-    && ((xn || xa) === (rn || ra) || (!xn && !rn && (!xa || !ra)));
+    && (((xn || xa) === (rn || ra) && !(xn && rn && xa && ra && xa !== ra)) || (!xn && !rn && (!xa || !ra)));
 }
 const findSame = (r) => S.wines.find((x) => sameWine(x, r));
-const twinsOf = (w) => S.wines.filter((x) => x.id !== w.id && sameWine(x, w));
+// Merging is final: a page without an appellation may match two wines that do not match each other, and then neither is offered.
+const twinsOf = (w) => S.wines.filter((x) => x.id !== w.id && sameWine(x, w)).filter((x, _, all) => all.every((y) => y === x || sameWine(x, y)));
 const named = (o) => o.producer || o.name || o.appellation;
 // `from.series`: a bottle of a series; saving goes back to the list, nothing is sent yet.
 // `from.tasting`: the wine is drunk now. The form is then about the note; the wine itself is folded away.
@@ -1790,7 +1799,7 @@ function openWineForm(w, place, scanFile, from) {
       try {
         const r = await api("/api/ai/label", "POST", { photo: d.photo, lang: LANG });
         ["producer", "name", "appellation", "vintage", "region", "country", "grapes", "drink_from", "drink_peak", "drink_until"].forEach((k) => { if (r[k] != null && r[k] !== "") f[k].value = r[k]; });
-        if (r.size_ml) f.size_ml.value = [375, 500, 750, 1500, 3000].includes(r.size_ml) ? r.size_ml : 750;
+        if (r.size_ml) f.size_ml.innerHTML = sizeOptions(readSize(r.size_ml));
         if (r.color) { d.color = r.color; $$("#colors button", el).forEach((x) => x.classList.toggle("on", x.dataset.c === r.color)); }
         if (r.drink_from) { d.garde_source = "ai"; gardeTouched = true; }
         preview();
@@ -1895,19 +1904,29 @@ function shrink(file, max) {
 /* ---------- Several bottles in a row ---------- */
 // Photos one after the other; the AI reads them meanwhile, one at a time (the server takes one request at once).
 // Nothing enters the cellar before « put away ». Kept on the device: a phone may reload the page while the camera is open.
-// Item: { id, photo, status: send | wait | read | ok | error, data (wine fields), qty, picks (slots chosen), hint (suggested) }
+// Item: { id, photo, status: send | unsent | wait | read | ok | error, data (wine fields), qty, picks (slots chosen), hint (suggested),
+//         sent (bottles of that wine before we sent ours, and how many we sent: see putSeriesAway) }
 let SERIES = (() => { try { return JSON.parse(localStorage.getItem("apogee.series")) || []; } catch { return []; } })();
 let SERIES_READING = false, SERIES_SAVING = false, SERIES_ASKED = 0;
 const seriesReady = () => SERIES.filter((it) => it.status === "ok" && named(it.data));
 const seriesPlaces = (it) => [...it.picks, ...(it.hint?.places || [])].slice(0, it.qty);
 function saveSeries() {
-  const kept = SERIES.filter((it) => it.photo).map(({ id, photo, status, data, qty, picks }) => ({ id, photo, status: status === "read" ? "wait" : status, data, qty, picks }));
+  const kept = SERIES.filter((it) => it.photo).map(({ id, photo, status, data, qty, picks, sent }) => ({ id, photo, status: status === "read" ? "wait" : status, data, qty, picks, sent }));
   try { localStorage.setItem("apogee.series", JSON.stringify(kept)); } catch { /* private browsing: the series lives in memory */ }
 }
-// Where all the bottles of the series would go, together.
+// Another tab changed the series: take it as it is there, except the photos this tab is still sending or reading.
+addEventListener("storage", (e) => {
+  if (e.key !== "apogee.series" || SERIES_SAVING) return;
+  const mine = (id) => SERIES.find((x) => x.id === id);
+  const kept = JSON.parse(e.newValue || "[]").map((k) => { const it = mine(k.id); return !it ? k : it.status === "read" ? it : Object.assign(it, k); });
+  SERIES = [...kept, ...SERIES.filter((x) => !x.photo)];
+  drawSeries();
+});
+const slotFree = (p) => S.zones.some((z) => z.id === p.zone_id && p.row < z.rows && p.col < z.cols) && !S.bottles.some((b) => b.zone_id === p.zone_id && b.row === p.row && b.col === p.col);
+// Where all the bottles of the series would go, together. `picks` is changed in place: the open plan holds the same array.
 async function askSeriesPlaces() {
   const n = ++SERIES_ASKED, items = seriesReady();
-  items.forEach((it) => (it.picks = it.picks.filter((p) => !S.bottles.some((b) => b.zone_id === p.zone_id && b.row === p.row && b.col === p.col)).slice(0, it.qty)));
+  items.forEach((it) => it.picks.splice(0, Infinity, ...it.picks.filter(slotFree).slice(0, it.qty)));
   const wines = items.map((it) => ({ ...(findSame(it.data) ? { wine_id: findSame(it.data).id } : it.data), quantity: it.qty, places: it.picks }));
   const r = wines.length ? await api("/api/places", "POST", { wines }).catch(() => null) : null;
   if (n === SERIES_ASKED) items.forEach((it, i) => (it.hint = r?.wines[i] || null));
@@ -1918,16 +1937,19 @@ async function addToSeries(files) {
   const items = files.map((file, i) => ({ id: `${Date.now()}-${i}`, file, url: URL.createObjectURL(file), status: "send", data: {}, qty: 1, picks: [] }));
   SERIES.push(...items);
   drawSeries();
-  for (const it of items) {
-    try {
-      it.photo = (await api("/api/photo", "POST", { data: await shrink(it.file, 1400) })).photo;
-      it.status = "wait";
-      URL.revokeObjectURL(it.url);
-    } catch (e) { SERIES = SERIES.filter((x) => x !== it); toast(e.message, true); }
+  for (const it of items) await sendSeriesPhoto(it);
+}
+async function sendSeriesPhoto(it) {
+  it.status = "send"; drawSeries();
+  const data = await shrink(it.file, 1400).catch((e) => { SERIES = SERIES.filter((x) => x !== it); toast(e.message, true); });
+  if (data) try {
+    it.photo = (await api("/api/photo", "POST", { data })).photo;
+    it.status = "wait";
+    URL.revokeObjectURL(it.url);
     delete it.file;
-    saveSeries(); drawSeries();
-    readSeries();
-  }
+  } catch (e) { it.status = "unsent"; toast(e.message, true); } // kept: a tap sends it again
+  saveSeries(); drawSeries();
+  readSeries();
 }
 async function readSeries() {
   if (SERIES_READING) return;
@@ -1937,14 +1959,13 @@ async function readSeries() {
     it.status = "read"; drawSeries();
     try {
       const r = await readLabel(it.photo);
-      const data = { color: "red", size_ml: 750, photo: it.photo };
+      const data = { color: "red", size_ml: readSize(r.size_ml), photo: it.photo };
       ["producer", "name", "appellation", "vintage", "region", "country", "grapes", "color", "drink_from", "drink_peak", "drink_until"].forEach((k) => { if (r[k] != null && r[k] !== "") data[k] = r[k]; });
-      if ([375, 500, 750, 1500, 3000].includes(r.size_ml)) data.size_ml = r.size_ml;
       data.garde_source = data.drink_from ? "ai" : "auto";
       if (!data.drink_from) Object.assign(data, guessGarde(data));
       it.data = data; it.status = named(data) ? "ok" : "error";
-      // The same label twice: one line, one more bottle.
-      const twin = SERIES.find((x) => x !== it && x.status === "ok" && sameWine(x.data, data));
+      // The same label twice: one line, one more bottle. Not while the series is being put away: that line may be gone already.
+      const twin = !SERIES_SAVING && SERIES.find((x) => x !== it && x.status === "ok" && sameWine(x.data, data));
       if (twin && SERIES.includes(it)) { twin.qty = Math.min(48, twin.qty + it.qty); SERIES = SERIES.filter((x) => x !== it); toast(t("Même vin : {n} bouteilles", { n: twin.qty })); }
     } catch (e) { it.status = "error"; it.data = { photo: it.photo }; toast(e.message, true); }
     await refreshSeries();
@@ -1955,7 +1976,7 @@ async function readSeries() {
 async function readLabel(photo) {
   for (let tries = 0; ; tries++) {
     try { return await api("/api/ai/label", "POST", { photo, lang: LANG }); }
-    catch (e) { if (e.status !== 503 || tries >= 30) throw e; }
+    catch (e) { if (e.status !== 429 || tries >= 30) throw e; }
     await new Promise((ok) => setTimeout(ok, 3000));
   }
 }
@@ -1970,8 +1991,8 @@ function openSeries() {
 }
 function seriesRow(it) {
   const ok = it.status === "ok", busy = ["send", "wait", "read"].includes(it.status), places = seriesPlaces(it);
-  const title = ok ? wineTitle(it.data) : t({ send: "Envoi de la photo…", wait: "En attente", read: "Lecture en cours…", error: "À compléter" }[it.status]);
-  const sub = ok ? [wineSub(it.data), findSame(it.data) ? t("déjà dans ta cave") : ""].filter(Boolean).join(" · ") : it.status === "error" ? t("L'étiquette n'a pas pu être lue.") : "";
+  const title = ok ? wineTitle(it.data) : t({ send: "Envoi de la photo…", wait: "En attente", read: "Lecture en cours…", error: "À compléter", unsent: "Photo pas envoyée" }[it.status]);
+  const sub = ok ? [wineSub(it.data), findSame(it.data) ? t("déjà dans ta cave") : ""].filter(Boolean).join(" · ") : it.status === "error" ? t("L'étiquette n'a pas pu être lue.") : it.status === "unsent" ? t("Touche pour réessayer.") : "";
   const where = places.length ? places.slice(0, 3).map(placeName).join(", ") + (it.qty > 3 ? ` + ${it.qty - 3}` : "") : t(it.hint ? "À ranger" : "Automatique");
   const key = (act) => `data-act="${act}" data-id="${it.id}"${SERIES_SAVING ? " disabled" : ""}`;
   return `<li><img src="${it.photo ? `/photos/${it.photo}` : it.url}" alt="">
@@ -1995,6 +2016,7 @@ function drawSeries() {
   $("#serGo", box)?.addEventListener("click", putSeriesAway);
   $$("[data-act]", box).forEach((b) => (b.onclick = async () => {
     const it = SERIES.find((x) => x.id === b.dataset.id), act = b.dataset.act;
+    if (it.status === "unsent" && act === "edit") return sendSeriesPhoto(it);
     if (act === "edit") { openWineForm(null, null, null, { prefill: { ...it.data, photo: it.photo }, series: it }); SHEET_BACK = openSeries; return; }
     if (act === "place") return openSeriesPlace(it);
     if (act === "drop") { if (!await ask(t("Retirer cette bouteille de la série ?"), "", t("Retirer"), { danger: true })) return; SERIES = SERIES.filter((x) => x !== it); }
@@ -2013,20 +2035,30 @@ function openSeriesPlace(it) {
 async function putSeriesAway() {
   if (SERIES_SAVING) return;
   SERIES_SAVING = true;
-  let n = 0;
+  let n = 0, current;
   try {
-    await askSeriesPlaces(); // the slots of the last change, if its answer is not there yet
+    await reload(); // slots taken and bottles added since, here or elsewhere
+    await askSeriesPlaces();
     drawSeries();
     for (const it of seriesReady()) {
-      const known = findSame(it.data), body = { quantity: it.qty, places: seriesPlaces(it) };
-      if (known) await api(`/api/wines/${known.id}/bottles`, "POST", body);
-      else await api("/api/wines", "POST", { ...it.data, ...body });
+      const known = findSame(it.data), have = known ? known.in_cellar + known.drunk : 0;
+      // An earlier try may have worked with its answer lost on the way: those bottles are not added twice.
+      const left = it.qty - (it.sent && have >= it.sent.have + it.sent.qty ? it.sent.qty : 0);
+      if (left > 0) {
+        const body = { quantity: left, places: seriesPlaces(it).slice(0, left) };
+        current = it; it.sent = { have, qty: left }; saveSeries();
+        if (known) await api(`/api/wines/${known.id}/bottles`, "POST", body);
+        else await api("/api/wines", "POST", { ...it.data, ...body });
+      }
       n += it.qty;
       SERIES = SERIES.filter((x) => x !== it); // saved: a failure on the next one keeps only the others
       saveSeries();
       await reload();
     }
-  } catch (e) { toast(e.message, true); }
+  } catch (e) {
+    if (e.status && current) delete current.sent; // refused: nothing was added
+    toast(e.message, true);
+  }
   SERIES_SAVING = false;
   if (!SERIES.length && $("#series")) closeSheet("#/cave"); else refreshSeries();
   route();

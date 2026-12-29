@@ -206,7 +206,7 @@ async fn unknown_routes_are_404_json() {
         ("POST", "/api/wines/1"),
         ("GET", "/x.html"),
     ] {
-        let r = a.send(m, p, None).await;
+        let r = a.send(m, p, (m == "POST").then(|| json!({}))).await;
         assert_eq!(
             (r.status, r.json()),
             (StatusCode::NOT_FOUND, json!({"error": "introuvable"})),
@@ -823,6 +823,39 @@ async fn ai_label_uses_photo_and_sanitizes_color() {
     );
 }
 
+/// An AI that takes its time.
+struct SlowAi;
+
+impl AiProvider for SlowAi {
+    fn complete(&self, _: AiRequest) -> AiFuture {
+        Box::pin(async {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            Err(AiError::Failed("panne".into()))
+        })
+    }
+}
+
+#[tokio::test]
+async fn busy_ai_is_told_apart_from_a_broken_one() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let opts = Options {
+        ai: Some(Arc::new(SlowAi)),
+        auth: AuthMode::None,
+        ..Options::default()
+    };
+    let state = AppState::open(dir.path().to_path_buf(), opts).expect("open");
+    let a = App {
+        router: api::router(state),
+        ..app()
+    };
+    a.ok("POST", "/api/wines", json!({"producer": "P"})).await;
+    let ask = || a.send("POST", "/api/ai/pairing", Some(json!({"dish": "magret"})));
+    let (first, second) = tokio::join!(ask(), ask());
+    let mut got = [first.status, second.status];
+    got.sort();
+    assert_eq!(got, [StatusCode::TOO_MANY_REQUESTS, StatusCode::SERVICE_UNAVAILABLE]);
+}
+
 #[tokio::test]
 async fn ai_pairing_filters_picks() {
     let a = app();
@@ -997,6 +1030,76 @@ async fn import_native_export_roundtrip() {
     assert_eq!(unplaced, Some(3));
     let r = dst.send("POST", "/api/import/apogee", Some(json!({"foo": 1}))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn full_export_keeps_gone_bottles_rules_and_slots() {
+    let src = app();
+    // The default zone made larger, and two zones with the same name.
+    src.ok(
+        "PUT",
+        "/api/zones/1",
+        json!({"name": "Casier", "kind": "grid", "rows": 9, "cols": 9}),
+    )
+    .await;
+    for _ in 0..2 {
+        src.ok(
+            "POST",
+            "/api/zones",
+            json!({"name": "Mur", "kind": "grid", "rows": 1, "cols": 1}),
+        )
+        .await;
+    }
+    let place = |z: i64, r: i64, c: i64| json!({"zone_id": z, "row": r, "col": c});
+    src.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "P", "quantity": 5, "places": [place(1, 8, 8), place(2, 0, 0), place(3, 0, 0)]}),
+    )
+    .await;
+    src.ok("POST", "/api/bottles/4/drink", json!({"rating": 15})).await;
+    src.ok("POST", "/api/bottles/5/drink", json!({"gifted": true})).await;
+    src.ok("POST", "/api/stock", json!({"wine_id": 1, "min_qty": 2})).await;
+    src.ok("POST", "/api/stock", json!({"color": "red", "min_qty": 6}))
+        .await;
+    let export = src.ok("GET", "/api/export", Value::Null).await;
+
+    let dst = app();
+    dst.ok("POST", "/api/wines", json!({"producer": "Local"})).await;
+    dst.ok("DELETE", "/api/bottles/1", Value::Null).await;
+    dst.ok("POST", "/api/import/apogee", export.clone()).await;
+    let s = dst.state().await;
+    let len = |v: &Value| v.as_array().map(Vec::len);
+    assert_eq!(len(&s["zones"]), Some(3));
+    assert_eq!(s["zones"][0]["rows"], 9);
+    let unplaced = s["bottles"]
+        .as_array()
+        .map(|b| b.iter().filter(|b| b["zone_id"].is_null()).count());
+    assert_eq!((len(&s["bottles"]), unplaced), (Some(3), Some(0)));
+    let wine = s["wines"]
+        .as_array()
+        .and_then(|w| w.iter().find(|w| w["producer"] == "P"))
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(wine["drunk"], 2);
+    assert_eq!(len(&s["stock"]), Some(2));
+    assert_eq!(s["stock"][0]["wine_id"], wine["id"]);
+    // Exported again: the same gone bottles, and the tasting still linked to its own.
+    let again = dst.ok("GET", "/api/export", Value::Null).await;
+    assert_eq!(again["gone_bottles"][0]["status"], "drunk");
+    assert_eq!(again["gone_bottles"][1]["status"], "gifted");
+    assert_eq!(
+        again["gone_bottles"][0]["removed_at"],
+        export["gone_bottles"][0]["removed_at"]
+    );
+    assert_eq!(again["tastings"][0]["bottle_id"], again["gone_bottles"][0]["id"]);
+
+    // Imported again: the rule about reds is not doubled.
+    dst.ok("POST", "/api/import/apogee", export).await;
+    let styles = dst.state().await["stock"]
+        .as_array()
+        .map(|r| r.iter().filter(|r| r["wine_id"].is_null()).count());
+    assert_eq!(styles, Some(1));
 }
 
 #[tokio::test]
