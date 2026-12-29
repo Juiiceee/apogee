@@ -991,7 +991,7 @@ async function bindAccount() {
     } catch (err) { toast(err.message, true); }
   };
   $("[data-noavatar]", acc)?.addEventListener("click", () => setAvatar(null).catch((err) => toast(err.message, true)));
-  $("[data-logout]", acc).onclick = async () => { await api("/api/auth/logout", "POST").catch(() => {}); AUTH.user = null; showAuth(); };
+  $("[data-logout]", acc).onclick = async () => { await api("/api/auth/logout", "POST", {}).catch(() => {}); AUTH.user = null; showAuth(); };
   $("[data-pw]", acc).onclick = async () => {
     try {
       await api("/api/auth/password", "POST", { current: $("[name=current]", acc).value, new: $("[name=new]", acc).value });
