@@ -273,9 +273,24 @@ async fn changing_currency_converts_the_prices() {
     assert_eq!((price(&s, "A"), price(&s, "B")), (json!(20.05), Value::Null));
     assert_eq!(s["taste"]["prefs"]["budget"], 15.0);
 
-    // From one currency to another, through the euro.
+    // The next conversion starts from the euro again, and coming back gives the first amounts.
+    assert_eq!((&s["reference"], &s["rate"]), (&json!("EUR"), &json!(0.5)));
+    assert_eq!(a.send("GET", "/api/rate/USD", json!({})).await.1, json!({"rate": 1.25}));
+    a.send("PUT", "/api/settings", json!({"currency": "USD", "rate": 1.25}))
+        .await;
+    assert_eq!(price(&state().await, "A"), 50.125);
+    a.send("PUT", "/api/settings", json!({"currency": "JPY", "rate": 171.239}))
+        .await;
+    a.send("PUT", "/api/settings", json!({"currency": "EUR"})).await;
+    let s = state().await;
+    assert_eq!(
+        (price(&s, "A"), &s["taste"]["prefs"]["budget"]),
+        (json!(40.1), &json!(30.0))
+    );
+
+    // Without a rate the amounts are kept, and the new currency becomes the reference.
+    a.send("PUT", "/api/settings", json!({"currency": "CHF"})).await;
+    let s = state().await;
+    assert_eq!((price(&s, "A"), &s["reference"]), (json!(40.1), &json!("CHF")));
     assert_eq!(a.send("GET", "/api/rate/USD", json!({})).await.1, json!({"rate": 2.5}));
-    // Without a rate, only the sign changes.
-    a.send("PUT", "/api/settings", json!({"currency": "PEN"})).await;
-    assert_eq!(price(&state().await, "A"), 20.05);
 }
