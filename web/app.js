@@ -1465,13 +1465,14 @@ async function openTidy() {
       const cls = x?.id === id ? "sel" : r === m.row && c === m.col ? "goal" : x && !movable.has(x.id) ? "dim" : "";
       return (x && movable.has(x.id) ? slotHTML(x, `type="button" data-take="${x.id}"`) : slotHTML(x, "", "span")).replace('class="slot', `class="slot ${cls}`);
     };
-    $("#sheetBody").innerHTML = `<div class="eyebrow">${t("Encore {n}", { n: moves.length })}</div><h2>${esc(wineTitle(w))} ${w.vintage || ""}</h2>
+    $("#sheetBody").innerHTML = `<div class="tidy-step"><div class="eyebrow">${t("Encore {n}", { n: moves.length })}</div><h2>${esc(wineTitle(w))} ${w.vintage || ""}</h2>
       <p>${t("Prends-la en {a}, pose-la en {b}.", { a: `<b>${placeOf(b)}</b>`, b: `<b>${placeOf(m)}</b>` })}
       ${other ? t("« {w} », qui s'y trouve, va en {a}.", { w: esc(wineTitle(wineById(other.wine_id))), a: `<b>${placeOf(b)}</b>` }) : ""}</p>
       <div class="tidy mt">${zoneHTML(z, S.bottles, cell)}</div>
       <p class="sub">${t("Tu peux toucher une autre bouteille pour commencer par elle.")}</p>
-      <div class="form mt"><button class="btn primary" type="button" id="tidyDone">${t("C'est fait")}</button>
-        <button class="btn ghost" type="button" id="tidyStop">${t("Continuer plus tard")}</button></div>`;
+      <div class="form tidy-foot"><button class="btn primary" type="button" id="tidyDone">${t("C'est fait")}</button>
+        <button class="btn ghost" type="button" id="tidyStop">${t("Continuer plus tard")}</button></div></div>`;
+    $("#sheet").scrollTop = 0;
     $$("[data-take]").forEach((s) => s.onclick = () => step(Number(s.dataset.take)));
     $("#tidyStop").onclick = () => closeSheet();
     $("#tidyDone").onclick = (e) => send(e.currentTarget, async () => {
@@ -1480,6 +1481,7 @@ async function openTidy() {
       ({ moves } = await api("/api/tidy"));
       route(true);
       moves.length ? step(moves[0].bottle_id) : plan(true);
+      $("#tidyDone")?.focus({ preventScroll: true });
       $("#sheet").scrollTop = 0;
     });
   }
