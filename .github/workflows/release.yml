@@ -2,6 +2,7 @@ name: Release
 
 # Every push to main updates the « release » pull request (version, CHANGELOG.md), from the commit messages:
 # `fix:` → patch, `feat:` or a breaking change (`!`) → minor, as long as the version is 0.x.
+# Its CI waits for « Approve workflows to run », as GitHub asks for a pull request opened by a bot.
 # Merging that pull request creates the tag and the GitHub release, then the jobs below publish the image and the binaries.
 on:
   push:
@@ -21,20 +22,12 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-      actions: write
     outputs:
       created: ${{ steps.rp.outputs.release_created }}
       tag: ${{ steps.rp.outputs.tag_name }}
     steps:
       - id: rp
         uses: googleapis/release-please-action@v5
-      # GitHub starts no workflow for a pull request opened with GITHUB_TOKEN, but main requires the CI: start it here.
-      - name: CI on the release pull request
-        if: steps.rp.outputs.prs_created == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ steps.rp.outputs.pr }}
-        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$(jq -r .headBranchName <<< "$PR")"
 
   image:
     needs: release-please
