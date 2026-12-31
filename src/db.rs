@@ -97,9 +97,12 @@ CREATE TABLE price_links (
   PRIMARY KEY (wine_id, url));
 ";
 
+/// v10 = settings of the household chosen in the app, one row per setting.
+const SCHEMA_V10: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
+
 /// Migrations in order: migration at index i goes from version i to i + 1.
 const MIGRATIONS: &[&str] = &[
-    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
+    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10,
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -209,7 +212,7 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
     let stock = stock_rules(conn)?;
     Ok(
         json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year(),
-              "taste": taste, "shopping": shopping, "stock": stock, "prices": prices_enabled(conn)?}),
+              "taste": taste, "shopping": shopping, "stock": stock, "prices": prices_enabled(conn)?, "currency": currency(conn)?}),
     )
 }
 
@@ -1267,6 +1270,10 @@ pub fn shopping_context(conn: &Connection, year: i64) -> Result<shopping::Contex
         Ok(v)
     };
     Ok(shopping::Context {
+        currency: match currency(conn)? {
+            c if c == "EUR" => "€".into(),
+            c => c,
+        },
         profile,
         cellar,
         gaps,
@@ -1411,6 +1418,28 @@ pub fn insert_shopping_list(
         insert_shopping_item(conn, list, i as i64, it)?;
     }
     Ok(list)
+}
+
+// ---------- Settings ----------
+
+/// ISO code of the currency of every price typed in the app.
+pub fn currency(conn: &Connection) -> Result<String, ApiError> {
+    let code = conn.query_row("SELECT value FROM settings WHERE key = 'currency'", [], |r| r.get(0));
+    Ok(code.optional()?.unwrap_or_else(|| "EUR".into()))
+}
+
+/// `PUT /api/settings`: `{"currency": "CHF"}`. Only the sign changes: the amounts are not converted.
+pub fn save_settings(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
+    let code = get(body, "currency")
+        .as_str()
+        .filter(|c| c.len() == 3 && c.bytes().all(|b| b.is_ascii_uppercase()))
+        .ok_or_else(|| ApiError::bad("devise invalide"))?;
+    conn.execute(
+        "INSERT INTO settings(key, value) VALUES ('currency', ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [code],
+    )?;
+    Ok(ok())
 }
 
 // ---------- Shop prices ----------

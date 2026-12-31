@@ -1497,3 +1497,33 @@ async fn shopping_list_refill_replaces_rejected() {
     let r = a.send("POST", "/api/shopping/999/refill", Some(json!({}))).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn currency_is_chosen_in_the_app() {
+    let a = app();
+    assert_eq!(a.state().await["currency"], "EUR");
+    for bad in [
+        json!({}),
+        json!({"currency": "chf"}),
+        json!({"currency": "CHFR"}),
+        json!({"currency": 3}),
+    ] {
+        assert_eq!(
+            a.send("PUT", "/api/settings", Some(bad)).await.status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    a.ok("PUT", "/api/settings", json!({"currency": "CHF"})).await;
+    assert_eq!(a.state().await["currency"], "CHF");
+    a.reply(&json!({"items": [{"appellation": "Fendant"}]}).to_string());
+    a.ok("POST", "/api/shopping", json!({"mode": "taste"})).await;
+    let prompt = a
+        .claude
+        .prompts
+        .lock()
+        .expect("lock")
+        .last()
+        .map(|p| p.0.clone())
+        .unwrap_or_default();
+    assert!(prompt.contains("25–35 CHF") && !prompt.contains('€'));
+}

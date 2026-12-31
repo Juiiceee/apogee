@@ -436,6 +436,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
             Ok(match (method.as_str(), seg.as_slice()) {
                 ("POST", ["wines"]) => Some(db::insert_wine(c, &body)?),
                 ("POST", ["places"]) => db::suggest_places(c, &body)?,
+                ("PUT", ["settings"]) => Some(db::save_settings(c, &body)?),
                 ("PUT", ["prices"]) => Some(db::save_prices_enabled(c, &body)?),
                 ("PUT", ["taste"]) => Some(db::save_taste_prefs(c, &body)?),
                 ("POST", ["stock"]) => Some(db::insert_stock_rule(c, &body)?),

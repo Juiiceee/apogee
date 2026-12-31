@@ -114,7 +114,10 @@ const wineSub = (w) => [w.producer ? w.name : null, w.appellation || w.region, w
 const badge = (w) => { const m = maturity(w); return `<span class="badge m-${m}">${MATURITY[m].label}</span>`; };
 const sizeLabel = (ml) => (ml >= 1000 ? `${(ml / 1000).toLocaleString(LOCALE())} L` : `${(ml / 10).toLocaleString(LOCALE())} cl`);
 const slotName = (z, r, c) => `${String.fromCharCode(65 + r)}${c + 1}`;
-const money = (v) => new Intl.NumberFormat(LOCALE(), { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v || 0);
+const currency = () => S.currency || "EUR";
+const money = (v) => new Intl.NumberFormat(LOCALE(), { style: "currency", currency: currency(), maximumFractionDigits: 0 }).format(v || 0);
+const currencySign = () => new Intl.NumberFormat(LOCALE(), { style: "currency", currency: currency() }).formatToParts(0).find((p) => p.type === "currency").value;
+// Shop prices come from a French shop: always in euros.
 const moneyExact = (v) => new Intl.NumberFormat(LOCALE(), { style: "currency", currency: "EUR" }).format(v);
 // A date without a time is a local day: `new Date("2027-01-01")` alone would be midnight UTC, the day before in America.
 const localDay = (d) => new Date(String(d).length === 10 ? `${d}T00:00:00` : d);
@@ -331,11 +334,14 @@ function bindApex() {
 }
 
 /* ---------- Shop prices ---------- */
+// Euros are not added to prices in another currency.
+const shopCounts = () => S.prices && currency() === "EUR";
 const priceAsk = (w) => S.prices && w.in_cellar > 0 && w.suggested_url;
 const pricePending = (w) => S.prices && w.in_cellar > 0 && !w.price_checked_at;
 function pricesLine(wines) {
   const found = wines.filter((w) => w.market_price).length, wait = wines.filter(pricePending).length, ask = wines.filter(priceAsk);
-  return t("Prix en magasin trouvé pour {a} vins sur {b}. Pour les autres : prix d'achat, s'il est connu.", { a: found, b: wines.length })
+  return t(shopCounts() ? "Prix en magasin trouvé pour {a} vins sur {b}. Pour les autres : prix d'achat, s'il est connu."
+    : "Prix en magasin trouvé pour {a} vins sur {b}. Ils sont en euros : ils ne comptent pas dans la valeur de la cave.", { a: found, b: wines.length })
     + (wait ? ` ${t("Encore {n} à chercher.", { n: wait })}` : "")
     + (ask.length ? ` <a class="link" href="#/vin/${ask[0].id}">${pl(ask.length, "{n} vin à confirmer", "{n} vins à confirmer")}</a>` : "");
 }
@@ -355,7 +361,7 @@ function followPrices() {
 function renderHome() {
   const inCellar = S.wines.filter((w) => w.in_cellar > 0);
   const total = inCellar.reduce((s, w) => s + w.in_cellar, 0);
-  const value = inCellar.reduce((s, w) => s + ((S.prices && w.market_price) || w.price || 0) * w.in_cellar, 0);
+  const value = inCellar.reduce((s, w) => s + ((shopCounts() && w.market_price) || w.price || 0) * w.in_cellar, 0);
   const prio = inCellar.filter((w) => ["past", "soon", "peak"].includes(maturity(w))).sort((a, b) => PRIORITY[maturity(a)] - PRIORITY[maturity(b)] || (a.drink_until || 9999) - (b.drink_until || 9999));
   const next = inCellar.filter((w) => maturity(w) === "wait").sort((a, b) => a.drink_from - b.drink_from).slice(0, 6);
   const h = new Date().getHours();
@@ -880,7 +886,7 @@ function openTaste() {
     <form class="form mt" id="tasteForm">
       <div class="fieldset-title">${t("Couleurs préférées")}</div>
       <div class="seg">${Object.entries(COLORS).map(([k, v]) => `<button type="button" data-c="${k}" aria-pressed="${colors.has(k)}" class="${colors.has(k) ? "on" : ""}"><i class="dot" style="--wc:${v.css}"></i>${v.label}</button>`).join("")}</div>
-      <label class="f">${t("Budget par bouteille (€)")}<input type="number" name="budget" inputmode="decimal" min="0" step="1" value="${pr.budget ?? ""}" placeholder="${t("Sans limite")}"></label>
+      <label class="f">${t("Budget par bouteille ({c})", { c: currencySign() })}<input type="number" name="budget" inputmode="decimal" min="0" step="1" value="${pr.budget ?? ""}" placeholder="${t("Sans limite")}"></label>
       <div class="fieldset-title">${t("Plutôt…")}</div>
       <div class="seg two">${[["classic", "Classique"], ["adventurous", "Aventureux"]].map(([k, l]) => `<button type="button" data-s="${k}" aria-pressed="${style === k}" class="${style === k ? "on" : ""}">${t(l)}</button>`).join("")}</div>
       <label class="f">${t("J'aime (appellations, cépages, régions)")}<input type="text" name="likes" value="${esc((pr.likes || []).join(", "))}" placeholder="${t("Syrah, Jura, Champagne")}"></label>
@@ -906,6 +912,11 @@ function openTaste() {
 }
 
 /* ---------- Settings ---------- */
+function currencies() {
+  const codes = new Set([...(Intl.supportedValuesOf?.("currency") || ["EUR", "CHF", "GBP", "USD", "CAD", "AUD", "SEK", "NOK", "DKK", "JPY"]), currency()]);
+  const names = new Intl.DisplayNames([LOCALE()], { type: "currency" });
+  return [...codes].map((c) => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], LOCALE()));
+}
 function renderSettings() {
   return `<div class="narrow">
   <div class="top"><div><h1 class="title">${t("Réglages")}</h1></div></div>
@@ -924,6 +935,9 @@ function renderSettings() {
   <p class="sub">${t("Kve cherche le prix de tes vins sur wineandco.com, à chaque ajout puis chaque semaine. Seules les pages de tes vins sont consultées.")}</p>
   <label class="toggle mt">${t("Chercher les prix")}<input type="checkbox" id="pricesOn" ${S.prices ? "checked" : ""}></label>
   ${S.prices ? `<p class="sub hint">${pricesLine(S.wines.filter((w) => w.in_cellar > 0))}</p>` : ""}
+  <h2 class="section">${t("Devise")}</h2>
+  <p class="sub">${t("Celle des prix que tu saisis. En changer ne convertit rien : 40 € deviennent 40 CHF.")}</p>
+  <select id="currency" class="mt" aria-label="${t("Devise")}">${currencies().map(([c, name]) => `<option value="${c}" ${c === currency() ? "selected" : ""}>${esc(name)} (${c})</option>`).join("")}</select>
   <h2 class="section">${t("Langue")}</h2>
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
   <h2 class="section">${t("Données")}</h2>
@@ -1311,6 +1325,10 @@ function bindView(name, arg) {
     bindAccount();
     $("#exportCsv").onclick = downloadCSV;
     $("#addRule").onclick = () => openStockRule({});
+    $("#currency").onchange = (e) => send(e.target, async () => {
+      try { await api("/api/settings", "PUT", { currency: e.target.value }); } catch (err) { e.target.value = currency(); throw err; }
+      await reload(); route(true); toast(t("C'est noté"));
+    });
     $("#pricesOn").onchange = (e) => {
       const box = e.target;
       box.blur();
@@ -1796,7 +1814,7 @@ function openWineForm(w, place, scanFile, from) {
     <div class="garde" id="gardePreview"></div>
 
     <div class="fieldset-title">${t("Achat")}</div>
-    <div class="grid2">${field("price", "Prix (€ / btl)", "number", 'inputmode="decimal" step="0.01"')}
+    <div class="grid2">${field("price", t("Prix ({c} / btl)", { c: currencySign() }), "number", 'inputmode="decimal" step="0.01"')}
       <label class="f">${t("Format")}<select name="size_ml">${sizeOptions(d.size_ml)}</select></label></div>
     <div class="grid2">${field("purchased_from", "Où")}${field("purchased_at", "Quand", "date")}</div>
     ${tasting ? `</div><div class="form hide" id="known"></div>${tastingFields()}` : `<label class="f">${t("Notes")}<textarea name="notes" placeholder="${t("Conseil du caviste, occasion prévue…")}">${esc(d.notes || "")}</textarea></label>`}
