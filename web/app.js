@@ -382,7 +382,7 @@ function renderHome() {
   ${total === 0 ? "" : apexHTML(inCellar, total, `<div class="stats">
     <div class="stat"><b>${total}</b><span>${pl(total, "bouteille", "bouteilles")}</span></div>
     <div class="stat"><b>${inCellar.length}</b><span>${pl(inCellar.length, "référence", "références")}</span></div>
-    <div class="stat"><b>${money(value)}</b><span>${t("valeur estimée")}</span></div>
+    <div class="stat"><b>${money(value)}</b><span>${t(inCellar.some((w) => S.prices && w.market_price) ? "valeur estimée" : "prix d'achat")}</span></div>
   </div>`)}
   ${S.prices && total ? `<p class="sub hint">${pricesLine(inCellar)}</p>` : ""}
 

@@ -18,7 +18,7 @@ const EN = {
 
   // Home
   "bouteille": "bottle", "bouteilles": "bottles", "Année": "Year", "Voir ces vins": "See these wines", "À boire avant {y}": "Drink before {y}", "Leur fenêtre de garde se ferme avant.": "Their drinking window closes before then.", "Aucune bouteille prête cette année-là.": "No bottle ready that year.", "prête à boire en": "ready to drink in", "prêtes à boire en": "ready to drink in", "À leur apogée : {l}": "At their peak: {l}", "Aucun vin à son apogée cette année-là.": "No wine at its peak that year.", "référence": "wine", "références": "wines",
-  "valeur estimée": "estimated value", "Ta cave est vide": "Your cellar is empty",
+  "valeur estimée": "estimated value", "prix d'achat": "purchase price", "Ta cave est vide": "Your cellar is empty",
   "Scanne l'étiquette de ta première bouteille": "Scan the label of your first bottle",
   "Ajoute ta première bouteille": "Add your first bottle", "avec le bouton": "with the button",
   "Scanner une étiquette": "Scan a label", "Saisir à la main": "Enter manually",
