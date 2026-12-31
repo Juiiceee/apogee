@@ -382,7 +382,7 @@ function renderHome() {
   ${total === 0 ? "" : apexHTML(inCellar, total, `<div class="stats">
     <div class="stat"><b>${total}</b><span>${pl(total, "bouteille", "bouteilles")}</span></div>
     <div class="stat"><b>${inCellar.length}</b><span>${pl(inCellar.length, "référence", "références")}</span></div>
-    <div class="stat"><b>${money(value)}</b><span>${t("valeur estimée")}</span></div>
+    <div class="stat"><b>${money(value)}</b><span>${t(inCellar.some((w) => shopCounts() && w.market_price) ? "valeur estimée" : "prix d'achat")}</span></div>
   </div>`)}
   ${S.prices && total ? `<p class="sub hint">${pricesLine(inCellar)}</p>` : ""}
 
@@ -912,6 +912,15 @@ function openTaste() {
 }
 
 /* ---------- Settings ---------- */
+// The rate to convert the prices to `to`: null to leave the amounts as they are, false if the user gives up.
+async function askRate(to) {
+  if (!S.wines.some((w) => w.price) && !S.taste?.prefs?.budget) return null;
+  const { rate } = await api(`/api/rate/${to}`);
+  const yes = await ask(t("Convertir tes prix en {c} ?", { c: to }),
+    t(rate ? "Taux du jour de la Banque centrale européenne. Vide le champ pour garder les montants tels quels." : "Pas de taux connu pour cette devise : saisis-le, ou laisse vide pour garder les montants tels quels."), t("Changer"),
+    { more: `<label class="f">${t("1 {a} en {b}", { a: currency(), b: to })}<input type="number" id="askRate" inputmode="decimal" step="any" min="0" value="${rate ? Number(rate.toPrecision(6)) : ""}"></label>` });
+  return yes ? Number($("#askRate").value) || null : false;
+}
 function currencies() {
   const codes = new Set([...(Intl.supportedValuesOf?.("currency") || ["EUR", "CHF", "GBP", "USD", "CAD", "AUD", "SEK", "NOK", "DKK", "JPY"]), currency()]);
   const names = new Intl.DisplayNames([LOCALE()], { type: "currency" });
@@ -941,7 +950,7 @@ function renderSettings() {
   <label class="toggle mt">${t("Chercher les prix")}<input type="checkbox" id="pricesOn" ${S.prices ? "checked" : ""}></label>
   ${S.prices ? `<p class="sub hint">${pricesLine(S.wines.filter((w) => w.in_cellar > 0))}</p>` : ""}
   <h2 class="section">${t("Devise")}</h2>
-  <p class="sub">${t("Celle des prix que tu saisis. En changer ne convertit rien : 40 € deviennent 40 CHF.")}</p>
+  <p class="sub">${t("Celle des prix que tu saisis. Quand tu en changes, Kve les convertit au taux du jour.")}</p>
   <select id="currency" class="mt" aria-label="${t("Devise")}">${currencies().map(([c, name]) => `<option value="${c}" ${c === currency() ? "selected" : ""}>${esc(name)} (${c})</option>`).join("")}</select>
   <h2 class="section">${t("Langue")}</h2>
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -1380,7 +1389,12 @@ function bindView(name, arg) {
     $("#addRule").onclick = () => openStockRule({});
     $("#aiSetup")?.addEventListener("click", openAiSetup);
     $("#currency").onchange = (e) => send(e.target, async () => {
-      try { await api("/api/settings", "PUT", { currency: e.target.value }); } catch (err) { e.target.value = currency(); throw err; }
+      const to = e.target.value;
+      try {
+        const rate = await askRate(to);
+        if (rate === false) { e.target.value = currency(); return; }
+        await api("/api/settings", "PUT", { currency: to, rate });
+      } catch (err) { e.target.value = currency(); throw err; }
       await reload(); route(true); toast(t("C'est noté"));
     });
     $("#pricesOn").onchange = (e) => {
