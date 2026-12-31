@@ -747,24 +747,58 @@ fn wine_kind(conn: &Connection, id: i64) -> Result<Option<Kind>, ApiError> {
 }
 
 fn placed_bottles(conn: &Connection) -> Result<Vec<Placed>, ApiError> {
+    Ok(bottles_in_place(conn)?.into_iter().map(|(_, p)| p).collect())
+}
+
+/// The same with the id of each bottle.
+fn bottles_in_place(conn: &Connection) -> Result<Vec<(i64, Placed)>, ApiError> {
     Ok(conn
         .prepare(
-            "SELECT w.id, w.color, w.appellation, w.region, w.drink_until, b.zone_id, b.row, b.col
+            "SELECT w.id, w.color, w.appellation, w.region, w.drink_until, b.zone_id, b.row, b.col, b.id
              FROM bottles b JOIN wines w ON w.id = b.wine_id
              WHERE b.status = 'in' AND b.zone_id IS NOT NULL AND b.row IS NOT NULL AND b.col IS NOT NULL
              ORDER BY b.id",
         )?
         .query_map([], |r| {
-            Ok(Placed {
+            let placed = Placed {
                 kind: kind(r.get(0)?, [&r.get(1)?, &r.get(2)?, &r.get(3)?, &r.get(4)?]),
                 slot: Slot {
                     zone_id: r.get(5)?,
                     row: r.get(6)?,
                     col: r.get(7)?,
                 },
-            })
+            };
+            Ok((r.get(8)?, placed))
         })?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+/// `GET /api/tidy`: the moves that put each zone in its best order. A bottle never changes zone: the one it is in
+/// may have been chosen (a wine fridge), and the bottles « to place » have their own button.
+pub fn tidy(conn: &Connection) -> Result<Value, ApiError> {
+    let zones = conn
+        .prepare("SELECT id, rows, cols FROM zones ORDER BY sort, id")?
+        .query_map([], |r| {
+            Ok(ZoneDims {
+                id: r.get(0)?,
+                rows: r.get(1)?,
+                cols: r.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let bottles = bottles_in_place(conn)?;
+    let mut moves = Vec::new();
+    for zone in zones {
+        let here: Vec<_> = bottles
+            .iter()
+            .filter(|(_, p)| p.slot.zone_id == zone.id)
+            .cloned()
+            .collect();
+        for (id, to) in domain::tidy(zone, &here) {
+            moves.push(json!({"bottle_id": id, "zone_id": to.zone_id, "row": to.row, "col": to.col}));
+        }
+    }
+    Ok(json!({"moves": moves}))
 }
 
 /// Free slots, optionally limited to one zone (filter applied as received, as in Python).

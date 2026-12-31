@@ -514,6 +514,15 @@ label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-
 .place-line small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .place-line svg { width: 18px; height: 18px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
 .place-line[aria-expanded=true] svg { transform: rotate(180deg); }
+.slot.goal { outline: 3px solid var(--brass); outline-offset: 2px; }
+.sheet .tidy .zone-head h2 { font-size: 18px; margin: 0; }
+/* The buttons stay at the bottom of the panel, whatever the length of the text: « Done » can be pressed again and again. */
+#sheetBody:has(.tidy-step) { height: 100%; }
+.tidy-step { display: flex; flex-direction: column; min-height: 100%; }
+/* The close button floats: without this, the whole step would be squeezed beside it. */
+.sheet:has(.tidy-step) .sheet-close { margin-bottom: -44px; }
+.tidy-step > .eyebrow, .tidy-step > h2 { padding-right: 56px; }
+.tidy-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding-top: 12px; background: var(--bg-2); box-shadow: 0 60px 0 var(--bg-2); }
 .slot.picked { background: var(--ink); }
 .slot.picked .yr { color: var(--bg); }
 

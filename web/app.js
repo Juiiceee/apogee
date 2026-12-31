@@ -453,7 +453,8 @@ function renderCave() {
     <div class="tray-list">${loose.map((b) => slotHTML(b, `data-bottle="${b.id}"`).replace('class="slot', `class="slot ${ui.moving === b.id ? "sel" : ""}`)).join("")}</div>
     <p class="sub" style="margin:10px 0 0">${t("Touche une bouteille puis sa place.")}</p></div>` : ""}
   <div class="zones">${S.zones.map((z) => zoneHTML(z, placed)).join("")}</div>
-  <div class="legend-m">${["wait", "ready", "peak", "soon", "past"].map((m) => `<span class="m-${m}"><i></i>${MATURITY[m].short}</span>`).join("")}</div>`;
+  <div class="legend-m">${["wait", "ready", "peak", "soon", "past"].map((m) => `<span class="m-${m}"><i></i>${MATURITY[m].short}</span>`).join("")}</div>
+  ${placed.length > 1 ? `<div class="actions"><button class="btn ghost wide" id="tidy">${t("Remettre la cave en ordre")}</button></div>` : ""}`;
 }
 // `cell(r, c, b)`: draws a slot in place of the default one (the slot picker).
 function zoneHTML(z, placed, cell) {
@@ -1364,6 +1365,7 @@ function bindView(name, arg) {
     // #/cave/config (from the settings page) opens the panel straight away.
     if (arg === "config") { history.replaceState(null, "", "#/cave"); openCaveSetup(); }
     $$("[data-filter]").forEach((c) => c.onclick = () => { ui.caveFilter = c.dataset.filter; route(); });
+    $("#tidy")?.addEventListener("click", (e) => send(e.currentTarget, openTidy));
     $("#cancelMove")?.addEventListener("click", () => { ui.moving = null; route(); });
     $("#autoPlace")?.addEventListener("click", (e) => send(e.currentTarget, async () => { await api("/api/bottles/autoplace", "POST", {}); await reload(); route(); toast(t("Bouteilles rangées")); }));
     $$(".slot", v).forEach((s) => s.onclick = () => { hidePeek(); onSlot(s); });
@@ -1466,6 +1468,66 @@ async function onSlot(el) {
   if (bid && !hasPlace) { ui.moving = bid; return route(); } // « to place » tray
   if (bid) return openBottle(S.bottles.find((b) => b.id === bid));
   openWineForm(null, { zone_id: Number(el.dataset.zone), row: Number(el.dataset.r), col: Number(el.dataset.c) });
+}
+
+/* ---------- Guided tidy-up ---------- */
+// Each move is saved as soon as it is made, and the server works out what is left from where the bottles are:
+// stopping and coming back later needs nothing more.
+async function openTidy() {
+  let { moves } = await api("/api/tidy");
+  const placeOf = (b) => { const z = S.zones.find((x) => x.id === b.zone_id); return `${slotName(z, b.row, b.col)}${S.zones.length > 1 ? ` (${esc(z.name)})` : ""}`; };
+  const bottle = (id) => S.bottles.find((b) => b.id === id);
+  const at = (m) => S.bottles.find((b) => b.zone_id === m.zone_id && b.row === m.row && b.col === m.col);
+  const still = (r, c, b) => slotHTML(b, "", "span");
+  const good = () => `<h2>${t("Ta cave est en ordre")}</h2><div class="sub">${t("Les bouteilles qui vont ensemble sont côte à côte.")}</div>
+    <div class="form mt"><button class="btn primary" type="button" id="tidyEnd">${t("Fermer")}</button></div>`;
+
+  function plan(after) {
+    const target = new Map(moves.map((m) => [m.bottle_id, m]));
+    const shown = after ? S.bottles.map((b) => ({ ...b, ...target.get(b.id) })) : S.bottles;
+    const zones = S.zones.filter((z) => moves.some((m) => m.zone_id === z.id));
+    $("#sheetBody").innerHTML = !moves.length ? good() : `<h2>${t("Remettre la cave en ordre")}</h2>
+      <div class="sub">${moves.length} ${pl(moves.length, "bouteille à déplacer", "bouteilles à déplacer")}. ${t("Rien ne change tant que tu ne commences pas.")}</div>
+      <div class="seg two mt">${[[false, "Avant"], [true, "Après"]].map(([k, l]) => `<button type="button" data-after="${k ? 1 : ""}" aria-pressed="${after === k}" class="${after === k ? "on" : ""}">${t(l)}</button>`).join("")}</div>
+      <div class="tidy mt">${zones.map((z) => zoneHTML(z, shown, still)).join("")}</div>
+      <p class="sub">${t("Chaque bouteille reste dans sa zone.")}</p>
+      <div class="form mt"><button class="btn primary" type="button" id="tidyGo">${t("Commencer")}</button></div>`;
+    $$("[data-after]").forEach((b) => b.onclick = () => plan(!!b.dataset.after));
+    $("#tidyGo")?.addEventListener("click", () => step(moves[0].bottle_id));
+    $("#tidyEnd")?.addEventListener("click", () => closeSheet());
+  }
+
+  function step(id) {
+    const m = moves.find((x) => x.bottle_id === id), b = bottle(id), other = at(m);
+    const z = S.zones.find((x) => x.id === m.zone_id), w = wineById(b.wine_id);
+    const movable = new Set(moves.map((x) => x.bottle_id));
+    const cell = (r, c, x) => {
+      const cls = x?.id === id ? "sel" : r === m.row && c === m.col ? "goal" : x && !movable.has(x.id) ? "dim" : "";
+      return (x && movable.has(x.id) ? slotHTML(x, `type="button" data-take="${x.id}"`) : slotHTML(x, "", "span")).replace('class="slot', `class="slot ${cls}`);
+    };
+    $("#sheetBody").innerHTML = `<div class="tidy-step"><div class="eyebrow">${t("Encore {n}", { n: moves.length })}</div><h2>${esc(wineTitle(w))} ${w.vintage || ""}</h2>
+      <p>${t("Prends-la en {a}, pose-la en {b}.", { a: `<b>${placeOf(b)}</b>`, b: `<b>${placeOf(m)}</b>` })}
+      ${other ? t("« {w} », qui s'y trouve, va en {a}.", { w: esc(wineTitle(wineById(other.wine_id))), a: `<b>${placeOf(b)}</b>` }) : ""}</p>
+      <div class="tidy mt">${zoneHTML(z, S.bottles, cell)}</div>
+      <p class="sub">${t("Tu peux toucher une autre bouteille pour commencer par elle.")}</p>
+      <div class="form tidy-foot"><button class="btn primary" type="button" id="tidyDone">${t("C'est fait")}</button>
+        <button class="btn ghost" type="button" id="tidyStop">${t("Continuer plus tard")}</button></div></div>`;
+    $("#sheet").scrollTop = 0;
+    $$("[data-take]").forEach((s) => s.onclick = () => step(Number(s.dataset.take)));
+    $("#tidyStop").onclick = () => closeSheet();
+    $("#tidyDone").onclick = (e) => send(e.currentTarget, async () => {
+      await api(`/api/bottles/${id}/move`, "POST", { zone_id: m.zone_id, row: m.row, col: m.col });
+      await reload();
+      ({ moves } = await api("/api/tidy"));
+      route(true);
+      moves.length ? step(moves[0].bottle_id) : plan(true);
+      $("#tidyDone")?.focus({ preventScroll: true });
+      $("#sheet").scrollTop = 0;
+    });
+  }
+
+  openSheet("", () => plan(true));
+  $("#sheet").setAttribute("aria-label", t("Remettre la cave en ordre"));
 }
 
 /* ---------- Cellar setup (side panel) ---------- */
