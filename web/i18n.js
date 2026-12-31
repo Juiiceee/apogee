@@ -233,8 +233,8 @@ const EN = {
   "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Kve.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
 
   "Devise": "Currency", "Celle des prix que tu saisis. Quand tu en changes, Kve les convertit au taux du jour.": "The one of the prices you type. When you change it, Kve converts them at today's rate.", "taux invalide": "invalid rate",
-  "Convertir tes prix en {c} ?": "Convert your prices to {c}?", "Taux du jour de la Banque centrale européenne. Vide le champ pour garder les montants tels quels.": "Today's rate from the European Central Bank. Empty the field to keep the amounts as they are.",
-  "Pas de taux connu pour cette devise : saisis-le, ou laisse vide pour garder les montants tels quels.": "No known rate for this currency: type it, or leave it empty to keep the amounts as they are.", "Changer": "Change", "1 {a} en {b}": "1 {a} in {b}", "devise invalide": "invalid currency",
+  "Convertir tes prix en {c} ?": "Convert your prices to {c}?", "Taux du jour. Vide le champ pour garder les montants tels quels.": "Today's rate. Empty the field to keep the amounts as they are.",
+  "Taux introuvable pour le moment : saisis-le, ou laisse vide pour garder les montants tels quels.": "No rate found for now: type it, or leave it empty to keep the amounts as they are.", "Changer": "Change", "1 {a} en {b}": "1 {a} in {b}", "devise invalide": "invalid currency",
   "Prix en magasin trouvé pour {a} vins sur {b}. Ils sont en euros : ils ne comptent pas dans la valeur de la cave.": "Shop price found for {a} of {b} wines. They are in euros, so they do not count in the value of the cellar.",
 
   // Shop prices

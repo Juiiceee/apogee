@@ -12,8 +12,9 @@ use regex_lite::Regex;
 use serde_json::Value;
 
 pub const SHOP_URL: &str = "https://www.wineandco.com";
-/// Daily reference rates of the European Central Bank: units of each currency for one euro.
-pub const RATES_URL: &str = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
+/// Daily rates of every currency, free to use (CC0): units of each for one euro. The European Central Bank only
+/// follows about thirty.
+pub const RATES_URL: &str = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/eur.json";
 /// Pause between two pages.
 pub const PAUSE: Duration = Duration::from_secs(10);
 /// Days between two checks of the same wine, and between two downloads of the sitemap.
@@ -120,7 +121,7 @@ impl Shop {
     /// Today's exchange rate, from the file at `url` (`RATES_URL`).
     pub async fn rate(&self, url: &str, from: &str, to: &str) -> Result<Option<f64>, PriceError> {
         let body = self.get(url).await?.unwrap_or_default();
-        Ok(parse_rate(&String::from_utf8_lossy(&body), from, to))
+        Ok(parse_rate(&body, from, to))
     }
 
     pub async fn offer(&self, url: &str) -> Result<Option<Offer>, PriceError> {
@@ -129,15 +130,10 @@ impl Shop {
     }
 }
 
-/// How many `to` for one `from`, in the file of the ECB. `None` for a currency it does not follow.
-fn parse_rate(xml: &str, from: &str, to: &str) -> Option<f64> {
-    let per_euro = |code: &str| {
-        if code == "EUR" {
-            return Some(1.0);
-        }
-        let (_, rest) = xml.split_once(&format!("currency='{code}' rate='"))?;
-        rest.split('\'').next()?.parse::<f64>().ok().filter(|r| *r > 0.0)
-    };
+/// How many `to` for one `from`, in a file of units per euro. `None` for a currency it does not list.
+fn parse_rate(json: &[u8], from: &str, to: &str) -> Option<f64> {
+    let rates: Value = serde_json::from_slice(json).ok()?;
+    let per_euro = |code: &str| rates["eur"][code.to_lowercase()].as_f64().filter(|r| *r > 0.0);
     Some(per_euro(to)? / per_euro(from)?)
 }
 

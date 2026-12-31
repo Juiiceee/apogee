@@ -39,7 +39,7 @@ async fn app() -> App {
     let dir = tempfile::tempdir().expect("tempdir");
     let opts = Options {
         auth: AuthMode::None,
-        rates_url: format!("{base}/rates.xml"),
+        rates_url: format!("{base}/rates.json"),
         shop_url: base,
         ..Options::default()
     };
@@ -59,7 +59,7 @@ fn answer(fake: &Mutex<Fake>, base: &str, path: &str) -> Response {
     match path {
         "/sitemap.xml" => format!("<sitemapindex><loc>{base}/1.xml.gz</loc><loc>http://elsewhere.invalid/2.xml</loc></sitemapindex>")
             .into_response(),
-        "/rates.xml" => "<Cube currency='USD' rate='1.25'/><Cube currency='CHF' rate='0.5'/>".into_response(),
+        "/rates.json" => r#"{"date": "2026-12-30", "eur": {"eur": 1, "usd": 1.25, "chf": 0.5}}"#.into_response(),
         "/1.xml.gz" => {
             use std::io::Write;
             let xml = format!("<urlset><loc>{base}/chateau-exemple-2015/1</loc><loc>{base}/chateau-exemple-2016/2</loc><loc>{base}/chateau-voisin-la-parcelle-2022/3</loc><loc>{base}/chateau-voisin-la-tres-vieille-parcelle-2022/4</loc><loc>{base}/blog/</loc></urlset>");
