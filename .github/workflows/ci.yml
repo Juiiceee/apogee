@@ -8,6 +8,9 @@ on:
     branches: [main]
     paths-ignore: ["**.md", "docs/**", "licenses/**", "LICENSE"]
 
+  # Started by release.yml on the release pull request.
+  workflow_dispatch:
+
 permissions:
   contents: read
 
