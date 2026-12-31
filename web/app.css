@@ -427,8 +427,8 @@ h2.section .btn { letter-spacing: -.01em; background: var(--card); }
 .stock-count { font: 600 16px var(--sans); letter-spacing: -.02em; color: var(--m-soon); white-space: nowrap; }
 .stock-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 13px; color: var(--ink-2); margin: 12px 0 0; }
 .stock-line b { color: var(--m-soon); font-weight: 600; }
-button.link { color: var(--brass-2); font-weight: 600; font-size: 13px; padding: 4px 0; }
-button.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+button.link, a.link { color: var(--brass-2); font-weight: 600; font-size: 13px; padding: 4px 0; }
+button.link:hover, a.link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .stock-rules { margin-top: 12px; border-top: 1px solid var(--line); }
 .stock-rule { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 12px 0; border-bottom: 1px solid var(--line); font: 600 16px var(--sans); letter-spacing: -.02em; color: var(--ink); }
 .stock-rule span:last-child { font: 500 13px var(--sans); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }

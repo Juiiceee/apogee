@@ -58,6 +58,7 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 - **Tasting journal**: rating, dish, occasion and notes each time you open a bottle. *What you like* sums up your ratings, and you can add your own preferences (likes, dislikes, budget).
 - **Sommelier** (with the AI): a list of six wines to buy, matching your taste or for discovery, built from your cellar and your journal. Mark each one *Bought* or *Not for me*, replace the rejected ones, and share the list. With the Anthropic API or Claude Code it can also look up new releases on the web.
 - **Minimum stock**: keep at least N bottles of a wine or a style (say, two Champagnes ready to drink); the home page lists what to restock.
+- **Shop prices** (off by default): current prices from wineandco.com, looked up when you add a wine and then every week, to estimate what your cellar is worth. When it is not sure of a wine, it asks you once; the others count at their purchase price.
 - **Share a wine**: share or copy a wine's details as text, or tap the producer, appellation or grapes to copy them.
 - **Optional AI**: label scan (take a photo on your phone, or paste or drop an image on desktop) and food pairing, with Anthropic, Ollama or any OpenAI-compatible API. Without it, everything else works.
 - **Household accounts**: one shared cellar, several users, each with an optional photo. Or plug it behind your existing auth proxy.

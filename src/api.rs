@@ -20,6 +20,7 @@ use crate::compat::{get, strip_truncate};
 use crate::db;
 use crate::error::{ApiError, json_response};
 use crate::photos;
+use crate::prices::{self, Match, PriceError, Shop};
 use crate::shopping;
 
 /// Maximum request body size (base64 photo included).
@@ -65,6 +66,8 @@ pub struct Options {
     pub stats_token: Option<String>,
     /// Default UI language (`fr` or `en`).
     pub lang: String,
+    /// Where the current prices come from.
+    pub shop_url: String,
 }
 
 impl Default for Options {
@@ -76,6 +79,7 @@ impl Default for Options {
             secure_cookie: false,
             stats_token: None,
             lang: "fr".into(),
+            shop_url: prices::SHOP_URL.into(),
         }
     }
 }
@@ -93,6 +97,11 @@ pub struct AppState {
     stats_token: Option<String>,
     lang: String,
     throttle: Throttle,
+    shop: Shop,
+    /// The shop's product pages, and when they were listed.
+    products: tokio::sync::Mutex<Option<(std::time::Instant, Vec<String>)>>,
+    /// Something changed in the cellar: there may be a new wine to look up.
+    changed: tokio::sync::Notify,
 }
 
 impl AppState {
@@ -118,6 +127,9 @@ impl AppState {
             stats_token: opts.stats_token,
             lang: opts.lang,
             throttle: Throttle::default(),
+            shop: Shop::new(&opts.shop_url)?,
+            products: tokio::sync::Mutex::default(),
+            changed: tokio::sync::Notify::new(),
         })
     }
 
@@ -424,6 +436,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
             Ok(match (method.as_str(), seg.as_slice()) {
                 ("POST", ["wines"]) => Some(db::insert_wine(c, &body)?),
                 ("POST", ["places"]) => db::suggest_places(c, &body)?,
+                ("PUT", ["prices"]) => Some(db::save_prices_enabled(c, &body)?),
                 ("PUT", ["taste"]) => Some(db::save_taste_prefs(c, &body)?),
                 ("POST", ["stock"]) => Some(db::insert_stock_rule(c, &body)?),
                 ("PUT", ["stock", i]) => match id(i) {
@@ -447,6 +460,10 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
                 })?),
                 ("PUT", ["wines", w]) => match id(w) {
                     Some(w) => Some(db::update_wine(c, w, &body)?),
+                    None => None,
+                },
+                ("PUT", ["wines", w, "suggestion"]) => match id(w) {
+                    Some(w) => db::answer_suggestion(c, w, &body)?,
                     None => None,
                 },
                 ("DELETE", ["wines", w]) => match id(w) {
@@ -503,7 +520,72 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
         }
     })
     .await?;
+    st.changed.notify_one();
     found.ok_or(ApiError::NotFound)
+}
+
+// ---------- Shop prices ----------
+
+#[derive(Debug, PartialEq)]
+pub enum PriceStep {
+    /// Nothing to look up for now.
+    Idle,
+    /// One wine done. `asked`: a page of the shop was opened.
+    Done { asked: bool },
+}
+
+/// Looks up the price of the next wine that needs it.
+pub async fn price_step(st: &Shared) -> Result<PriceStep, PriceError> {
+    let failed = |e: ApiError| PriceError::Failed(e.to_string());
+    let Some(next) = with_tx(st, db::next_to_price).await.map_err(failed)? else {
+        return Ok(PriceStep::Idle);
+    };
+    let (url, sure) = match next.confirmed {
+        Some(url) => (Some(url), true),
+        None => {
+            let mut products = st.products.lock().await;
+            let max_age = std::time::Duration::from_secs(prices::EVERY_DAYS as u64 * 86_400);
+            if products.as_ref().is_none_or(|(at, _)| at.elapsed() > max_age) {
+                *products = Some((std::time::Instant::now(), st.shop.products().await?));
+            }
+            let list = products.as_ref().map_or(&[][..], |(_, list)| list);
+            match prices::find(&next.wine, list, &next.refused) {
+                Some(Match::Sure(u)) => (Some(u.to_owned()), true),
+                Some(Match::Maybe(u)) => (Some(u.to_owned()), false),
+                None => (None, false),
+            }
+        }
+    };
+    let offer = match &url {
+        Some(u) => st.shop.offer(u).await?,
+        None => None,
+    };
+    let asked = url.is_some();
+    with_tx(st, move |c| {
+        db::save_price(c, next.id, &next.wine, url.as_deref().zip(offer.as_ref()), sure)
+    })
+    .await
+    .map_err(failed)?;
+    Ok(PriceStep::Done { asked })
+}
+
+/// Keeps the prices up to date: as soon as a wine is added, then every week. Does nothing while the option is off.
+pub async fn watch_prices(st: Shared) {
+    const HOUR: std::time::Duration = std::time::Duration::from_secs(3600);
+    loop {
+        match price_step(&st).await {
+            Ok(PriceStep::Done { asked: true }) => tokio::time::sleep(prices::PAUSE).await,
+            Ok(PriceStep::Done { asked: false }) => {}
+            Ok(PriceStep::Idle) => {
+                let _ = tokio::time::timeout(HOUR, st.changed.notified()).await;
+            }
+            Err(e) => {
+                tracing::warn!("prix du marché : {e}");
+                let refused = matches!(e, PriceError::Refused(_));
+                tokio::time::sleep(if refused { 24 * HOUR } else { HOUR }).await;
+            }
+        }
+    }
 }
 
 // ---------- AI ----------

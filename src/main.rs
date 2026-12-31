@@ -43,9 +43,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             secure_cookie,
             stats_token: cfg.stats_token.clone(),
             lang: cfg.lang.clone(),
+            ..Options::default()
         },
     )?);
     tokio::spawn(daily_backups(Arc::clone(&state)));
+    tokio::spawn(api::watch_prices(Arc::clone(&state)));
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await?;
     tracing::info!(
         "Kve sur :{} (données : {}, IA : {:?}, auth : {:?})",

@@ -115,6 +115,7 @@ const badge = (w) => { const m = maturity(w); return `<span class="badge m-${m}"
 const sizeLabel = (ml) => (ml >= 1000 ? `${(ml / 1000).toLocaleString(LOCALE())} L` : `${(ml / 10).toLocaleString(LOCALE())} cl`);
 const slotName = (z, r, c) => `${String.fromCharCode(65 + r)}${c + 1}`;
 const money = (v) => new Intl.NumberFormat(LOCALE(), { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v || 0);
+const moneyExact = (v) => new Intl.NumberFormat(LOCALE(), { style: "currency", currency: "EUR" }).format(v);
 // A date without a time is a local day: `new Date("2027-01-01")` alone would be midnight UTC, the day before in America.
 const localDay = (d) => new Date(String(d).length === 10 ? `${d}T00:00:00` : d);
 const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-"); };
@@ -232,6 +233,7 @@ async function route(quiet = false) {
   strips().forEach((el, i) => { if (kept[i]) el.scrollLeft = kept[i]; });
   if (!quiet) { $("#view").style.animation = "none"; void $("#view").offsetHeight; $("#view").style.animation = ""; }
   bindView(name, arg);
+  followPrices();
 }
 window.addEventListener("hashchange", () => { SHEET_ENTRY = false; closeSheet(); route(); window.scrollTo(0, 0); });
 
@@ -328,11 +330,32 @@ function bindApex() {
   plot.onpointerleave = (e) => { if (e.pointerType === "mouse" && !$("#sheet").classList.contains("on")) show(S.year); };
 }
 
+/* ---------- Shop prices ---------- */
+const priceAsk = (w) => S.prices && w.in_cellar > 0 && w.suggested_url;
+const pricePending = (w) => S.prices && w.in_cellar > 0 && !w.price_checked_at;
+function pricesLine(wines) {
+  const found = wines.filter((w) => w.market_price).length, wait = wines.filter(pricePending).length, ask = wines.filter(priceAsk);
+  return t("Prix en magasin trouvé pour {a} vins sur {b}. Pour les autres : prix d'achat, s'il est connu.", { a: found, b: wines.length })
+    + (wait ? ` ${t("Encore {n} à chercher.", { n: wait })}` : "")
+    + (ask.length ? ` <a class="link" href="#/vin/${ask[0].id}">${pl(ask.length, "{n} vin à confirmer", "{n} vins à confirmer")}</a>` : "");
+}
+// While the server is still looking, the page fills in by itself, unless something is open or being typed.
+function followPrices() {
+  clearTimeout(followPrices.t);
+  if (!S.wines.some(pricePending)) return;
+  followPrices.t = setTimeout(async () => {
+    const busy = () => document.hidden || $("#sheet").classList.contains("on") || ui.moving || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+    if (busy()) return followPrices();
+    try { await reload(); } catch { return; }
+    if (busy()) followPrices(); else route(true);
+  }, 8000);
+}
+
 /* ---------- Home ---------- */
 function renderHome() {
   const inCellar = S.wines.filter((w) => w.in_cellar > 0);
   const total = inCellar.reduce((s, w) => s + w.in_cellar, 0);
-  const value = inCellar.reduce((s, w) => s + (w.price || 0) * w.in_cellar, 0);
+  const value = inCellar.reduce((s, w) => s + ((S.prices && w.market_price) || w.price || 0) * w.in_cellar, 0);
   const prio = inCellar.filter((w) => ["past", "soon", "peak"].includes(maturity(w))).sort((a, b) => PRIORITY[maturity(a)] - PRIORITY[maturity(b)] || (a.drink_until || 9999) - (b.drink_until || 9999));
   const next = inCellar.filter((w) => maturity(w) === "wait").sort((a, b) => a.drink_from - b.drink_from).slice(0, 6);
   const h = new Date().getHours();
@@ -355,6 +378,7 @@ function renderHome() {
     <div class="stat"><b>${inCellar.length}</b><span>${pl(inCellar.length, "référence", "références")}</span></div>
     <div class="stat"><b>${money(value)}</b><span>${t("valeur estimée")}</span></div>
   </div>`)}
+  ${S.prices && total ? `<p class="sub hint">${pricesLine(inCellar)}</p>` : ""}
 
   ${total === 0 ? `<div class="empty mt">${bottleArt(null, 64)}<b>${t("Ta cave est vide")}</b>${t(S.ai ? "Scanne l'étiquette de ta première bouteille" : "Ajoute ta première bouteille")} ${t("avec le bouton")} <b style="display:inline;font:inherit;color:var(--brass)">+</b>.
     <div class="actions" style="max-width:360px;margin:16px auto 0">${S.ai ? `<button class="btn primary" id="emptyScan">${t("Scanner une étiquette")}</button>` : ""}<button class="btn${S.ai ? "" : " primary"}" id="emptyManual">${t("Saisir à la main")}</button></div></div>` : `
@@ -486,6 +510,19 @@ function rowWine(w) {
 }
 
 /* ---------- Wine page ---------- */
+function marketFact(w) {
+  const out = (v) => `<div><span>${t("Prix en magasin")}</span>${v}</div>`;
+  if (w.market_price) return out(`<b>${moneyExact(w.market_price)}</b> <a class="link" href="${esc(w.market_url)}" target="_blank" rel="noopener noreferrer">${t("Voir la page")}</a>
+    <span>${t(w.market_in_stock ? "relevé le {d}" : "épuisé, dernier prix relevé le {d}", { d: fmtDate(w.market_date) })}</span>`);
+  if (!w.in_cellar || priceAsk(w)) return "";
+  return out(`<b>${t(w.price_checked_at ? "Pas trouvé" : "Recherche en cours…")}</b>`);
+}
+function suggestionHTML(w) {
+  return `<section class="card mt"><div class="fieldset-title" style="margin:0 0 6px">${t("C'est celui-ci ?")}</div>
+    <p style="margin:0"><b>${esc(w.suggested_name || t("Vin sans nom"))}</b> · ${moneyExact(w.suggested_price)}</p>
+    <p class="sub" style="margin:4px 0 0">${t("Kve n'est pas sûr que ce soit ton vin.")} <a class="link" href="${esc(w.suggested_url)}" target="_blank" rel="noopener noreferrer">${t("Voir la page")}</a></p>
+    <div class="actions"><button class="btn primary" data-suggest="1">${t("Oui, c'est lui")}</button><button class="btn" data-suggest="">${t("Non")}</button></div></section>`;
+}
 function renderWine(id) {
   const w = wineById(Number(id));
   if (!w) return `<a class="back" href="#/vins">‹ ${t("Les vins")}</a><div class="empty">${t("Ce vin n'existe plus.")}</div>`;
@@ -530,10 +567,11 @@ function renderWine(id) {
   <section class="garde card mt"><div class="fieldset-title" style="margin:0 0 6px">${t("Fenêtre de garde")} <small class="muted" style="font:500 12px var(--sans)">${t(["ai", "claude"].includes(w.garde_source) ? "estimée par l'IA" : w.garde_source === "manual" ? "saisie" : "règle générale")}</small></div>
     ${gardeSVG(w)}<div class="garde-note">${verdict} ${w.drink_from ? t("Boire de <b>{a}</b> à <b>{b}</b>.", { a: w.drink_from, b: w.drink_until }) : ""}</div></section>
 
+  ${priceAsk(w) ? suggestionHTML(w) : ""}
   <div class="facts">
     ${fact("Domaine", w.producer, false, true)}${fact("Appellation", w.appellation, false, true)}${fact("Région", [w.region, w.country].filter(Boolean).join(", "), false, true)}
     ${fact("Cépages", w.grapes, false, true)}${fact("Format", sizeLabel(w.size_ml || 750))}
-    ${fact("Prix", w.price ? money(w.price) : null)}${fact("Acheté", [w.purchased_from, w.purchased_at && fmtDate(w.purchased_at)].filter(Boolean).join(" · "))}
+    ${fact(S.prices ? "Prix d'achat" : "Prix", w.price ? money(w.price) : null)}${S.prices ? marketFact(w) : ""}${fact("Acheté", [w.purchased_from, w.purchased_at && fmtDate(w.purchased_at)].filter(Boolean).join(" · "))}
     ${fact("Notes", w.notes, true)}
   </div>
   </div>
@@ -882,6 +920,10 @@ function renderSettings() {
   <p class="sub">${t("Ce que tu veux toujours avoir en cave. Quand il en manque, l'accueil te le dit.")}</p>
   ${(S.stock || []).length ? `<div class="stock-rules">${S.stock.map((r) => `<button type="button" class="stock-rule" data-rule="${r.id}"><span>${esc(stockLabel(r))}</span><span class="${r.have < r.min_qty ? "low" : ""}">${t("{a} sur {b}", { a: r.have, b: r.min_qty })}</span></button>`).join("")}</div>` : ""}
   <div class="actions"><button class="btn wide" id="addRule"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une règle")}</button></div>
+  <h2 class="section">${t("Prix en magasin")}</h2>
+  <p class="sub">${t("Kve cherche le prix de tes vins sur wineandco.com, à chaque ajout puis chaque semaine. Seules les pages de tes vins sont consultées.")}</p>
+  <label class="toggle mt">${t("Chercher les prix")}<input type="checkbox" id="pricesOn" ${S.prices ? "checked" : ""}></label>
+  ${S.prices ? `<p class="sub hint">${pricesLine(S.wines.filter((w) => w.in_cellar > 0))}</p>` : ""}
   <h2 class="section">${t("Langue")}</h2>
   <div class="seg" id="langs" style="grid-template-columns:1fr 1fr">${Object.entries(LANGS).map(([k, l]) => `<button type="button" data-lang="${k}" class="${LANG === k ? "on" : ""}">${l}</button>`).join("")}</div>
   <h2 class="section">${t("Données")}</h2>
@@ -1229,6 +1271,10 @@ function bindView(name, arg) {
   if (name === "vin") {
     const w = wineById(Number(arg));
     if (!w) return;
+    $$("[data-suggest]").forEach((b) => b.onclick = () => send(b, async () => {
+      await api(`/api/wines/${w.id}/suggestion`, "PUT", { url: w.suggested_url, ok: !!b.dataset.suggest });
+      await reload(); route(true); toast(t("C'est noté"));
+    }));
     $("#mergeWine")?.addEventListener("click", async (e) => {
       const btn = e.currentTarget, twins = twinsOf(w), all = [w, ...twins];
       const more = `<ul class="ask-list">${all.map((x) => `<li>${x.photo ? `<img src="/photos/${x.photo}" alt="">` : `<span>${bottleArt(x, 30)}</span>`}
@@ -1265,6 +1311,14 @@ function bindView(name, arg) {
     bindAccount();
     $("#exportCsv").onclick = downloadCSV;
     $("#addRule").onclick = () => openStockRule({});
+    $("#pricesOn").onchange = (e) => {
+      const box = e.target;
+      box.blur();
+      send(box, async () => {
+        try { await api("/api/prices", "PUT", { enabled: box.checked }); } catch (err) { box.checked = !box.checked; throw err; }
+        await reload(); route(true);
+      });
+    };
     $$("[data-rule]").forEach((b) => b.onclick = () => openStockRule(S.stock.find((r) => r.id === Number(b.dataset.rule))));
     $("#importBtn").onclick = () => { const i = $("#importFile"); i.value = ""; i.click(); };
     $("#importFile").onchange = (e) => e.target.files[0] && startImport(e.target.files[0]);
