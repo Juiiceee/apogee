@@ -90,7 +90,7 @@ To install it on your phone, open the address in Safari (iPhone) or Chrome (Andr
 
 ## Enabling the AI (optional)
 
-Open **Settings → Artificial intelligence**, pick a provider, paste your key, press *Test*, save. No restart. With Kve accounts, only an administrator can do it; with `KVE_AUTH=none` or `proxy`, anyone who can open Kve can.
+Open **Settings → AI**, pick a provider, paste your key, press *Test*, save. No restart. With Kve accounts, only an administrator can do it; with `KVE_AUTH=none` or `proxy`, anyone who can open Kve can.
 
 The key is kept in `ai.json`, in the data folder, readable by Kve only. It is never sent back to the browser, and it is not in the backups or the JSON export: after restoring on a new machine, type it again.
 

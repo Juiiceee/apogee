@@ -34,7 +34,7 @@ En mode `local` :
 
 ## IA (facultative)
 
-Le plus simple : **Réglages → Intelligence artificielle**, sans redémarrer. Avec les comptes Kve, c'est réservé à l'administrateur ; avec `KVE_AUTH=none` ou `proxy`, toute personne qui ouvre Kve peut le faire. La clé est gardée dans `ai.json`, dans le dossier de données (droits `0600`), hors des sauvegardes et de l'export.
+Le plus simple : **Réglages → IA**, sans redémarrer. Avec les comptes Kve, c'est réservé à l'administrateur ; avec `KVE_AUTH=none` ou `proxy`, toute personne qui ouvre Kve peut le faire. La clé est gardée dans `ai.json`, dans le dossier de données (droits `0600`), hors des sauvegardes et de l'export.
 
 Les variables ci-dessous gardent la main : dès que `KVE_AI_PROVIDER` est définie, l'IA ne se change plus dans les Réglages.
 

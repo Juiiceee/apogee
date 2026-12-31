@@ -240,7 +240,7 @@ const EN = {
   "C'est fait": "Done", "Continuer plus tard": "Continue later",
 
   // AI settings
-  "Intelligence artificielle": "Artificial intelligence", "Elle est activée : lecture des étiquettes, accords et sommelier.": "It is on: label reading, pairings and sommelier.",
+  "IA": "AI", "Elle est activée : lecture des étiquettes, accords et sommelier.": "It is on: label reading, pairings and sommelier.",
   "Facultative : elle lit les étiquettes, propose des accords et des vins à acheter.": "Optional: it reads labels, suggests pairings and wines to buy.",
   "Configurée par le serveur (variables KVE_AI_…) : elle se change là-bas.": "Set up by the server (KVE_AI_… variables): change it there.", "Configurer l'IA": "Set up the AI",
   "Seul un administrateur peut la configurer.": "Only an administrator can set it up.", "Choisis de nouveau le fournisseur ci-dessous.": "Choose the provider again below.",
