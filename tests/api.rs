@@ -1645,3 +1645,56 @@ async fn ai_from_the_variables_is_read_only() {
     );
     assert!(!dir.path().join("ai.json").exists());
 }
+
+#[tokio::test]
+async fn tidy_guides_one_move_at_a_time() {
+    let a = app();
+    for (color, region) in [
+        ("red", "Bordeaux"),
+        ("white", "Loire"),
+        ("red", "Bordeaux"),
+        ("white", "Loire"),
+    ] {
+        a.ok(
+            "POST",
+            "/api/wines",
+            json!({"name": region, "color": color, "region": region, "quantity": 1}),
+        )
+        .await;
+    }
+    // Red and white one after the other, on the first row.
+    for id in 1..=4 {
+        a.ok("POST", &format!("/api/bottles/{id}/move"), json!({"zone_id": null}))
+            .await;
+    }
+    for id in 1..=4 {
+        a.ok(
+            "POST",
+            &format!("/api/bottles/{id}/move"),
+            json!({"zone_id": 1, "row": 0, "col": id - 1}),
+        )
+        .await;
+    }
+    let before = a.state().await["bottles"].clone();
+    let mut left = usize::MAX;
+    loop {
+        let plan = a.send("GET", "/api/tidy", None).await.json();
+        let moves = plan["moves"].as_array().expect("moves").clone();
+        if left == usize::MAX {
+            assert!(!moves.is_empty());
+            assert_eq!(a.state().await["bottles"], before, "looking at the plan moves nothing");
+        }
+        assert!(moves.len() < left);
+        left = moves.len();
+        let Some(m) = moves.first() else { break };
+        a.ok("POST", &format!("/api/bottles/{}/move", m["bottle_id"]), m.clone())
+            .await;
+    }
+    assert!(
+        a.state().await["bottles"]
+            .as_array()
+            .expect("bottles")
+            .iter()
+            .all(|b| b["zone_id"] == 1)
+    );
+}

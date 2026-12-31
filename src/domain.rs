@@ -392,6 +392,77 @@ pub fn choose_slots(free: &mut Vec<Slot>, placed: &mut Vec<Placed>, w: &Kind, n:
     out
 }
 
+/// How well a zone is arranged, by the rules of `choose_slots`: the higher, the closer the bottles that go together.
+fn layout_score(placed: &[Placed]) -> i64 {
+    let pairs = placed
+        .iter()
+        .enumerate()
+        .flat_map(|(i, a)| placed[..i].iter().map(move |b| (a, b)));
+    pairs
+        .filter_map(|(a, b)| {
+            let d = distance(a.slot, b.slot).filter(|&d| d > 0)?;
+            // More than any two different wines.
+            let score = if a.kind.wine == b.kind.wine {
+                4000
+            } else {
+                affinity(&a.kind, &b.kind)
+            };
+            Some(score / d)
+        })
+        .sum()
+}
+
+/// Moves (bottle, new slot) that put one zone in its best order; none if it is as good already.
+///
+/// The target depends on which bottles are there, not on where they are: moves made one at a time, and stopped
+/// at any point, lead to the same end.
+pub fn tidy(zone: ZoneDims, bottles: &[(i64, Placed)]) -> Vec<(i64, Slot)> {
+    let mut wines: Vec<(&Kind, usize)> = Vec::new();
+    for (_, p) in bottles {
+        match wines.iter_mut().find(|(k, _)| k.wine == p.kind.wine) {
+            Some((_, n)) => *n += 1,
+            None => wines.push((&p.kind, 1)),
+        }
+    }
+    let name = |v: &Option<String>| v.as_deref().unwrap_or_default().trim().to_lowercase();
+    wines.sort_by_cached_key(|(k, _)| {
+        (
+            k.color.clone(),
+            name(&k.region),
+            name(&k.appellation),
+            k.drink_until,
+            k.wine,
+        )
+    });
+    let (mut free, mut target) = (free_slots(&[zone], &HashSet::new()), Vec::new());
+    for (k, n) in wines {
+        choose_slots(&mut free, &mut target, k, n);
+    }
+    let now: Vec<Placed> = bottles.iter().map(|(_, p)| p.clone()).collect();
+    if layout_score(&now) >= layout_score(&target) {
+        return Vec::new();
+    }
+    // The bottles of a wine are interchangeable: those already on one of its slots stay.
+    let mut moving = Vec::new();
+    for (id, p) in bottles {
+        match target
+            .iter()
+            .position(|t| t.kind.wine == p.kind.wine && t.slot == p.slot)
+        {
+            Some(i) => drop(target.swap_remove(i)),
+            None => moving.push((*id, p.kind.wine)),
+        }
+    }
+    target.sort_by_key(|t| (t.slot.row, t.slot.col));
+    target
+        .iter()
+        .filter_map(|t| {
+            let i = moving.iter().position(|&(_, wine)| wine == t.kind.wine)?;
+            Some((moving.remove(i).0, t.slot))
+        })
+        .collect()
+}
+
 /// Why this slot: what the bottles around it have in common with `w`.
 pub fn slot_reason(placed: &[Placed], w: &Kind, slot: Slot) -> Option<&'static str> {
     let near = || {
@@ -440,6 +511,67 @@ pub fn plan_move(bottle: i64, from: Option<Slot>, to: Slot, occupant: Option<i64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A shuffled zone: bottle `i` of wine `wines[i]` on the i-th slot.
+    fn zone_of(zone: ZoneDims, wines: &[(i64, &str, &str)]) -> Vec<(i64, Placed)> {
+        let slots = free_slots(&[zone], &HashSet::new());
+        let placed = wines.iter().zip(slots).map(|(&(wine, color, region), slot)| Placed {
+            kind: Kind {
+                wine,
+                color: color.into(),
+                region: Some(region.into()),
+                ..Kind::default()
+            },
+            slot,
+        });
+        (1..).zip(placed).collect()
+    }
+
+    const MIXED: [(i64, &str, &str); 11] = [
+        (1, "red", "Bordeaux"),
+        (2, "white", "Loire"),
+        (3, "red", "Rhône"),
+        (1, "red", "Bordeaux"),
+        (4, "white", "Alsace"),
+        (5, "red", "Bordeaux"),
+        (2, "white", "Loire"),
+        (3, "red", "Rhône"),
+        (4, "white", "Alsace"),
+        (1, "red", "Bordeaux"),
+        (5, "red", "Bordeaux"),
+    ];
+
+    #[test]
+    fn tidy_can_stop_and_resume() {
+        let zone = ZoneDims {
+            id: 1,
+            rows: 3,
+            cols: 4,
+        };
+        // Whichever bottle the user takes first, every swap leads to the same end.
+        for pick in 0..3 {
+            let mut bottles = zone_of(zone, &MIXED);
+            let start: Vec<Placed> = bottles.iter().map(|(_, p)| p.clone()).collect();
+            let mut left = tidy(zone, &bottles);
+            assert!(!left.is_empty());
+            while let Some(&(id, to)) = left.get(pick % left.len().max(1)) {
+                let at = |s: Slot| move |(_, p): &(i64, Placed)| p.slot == s;
+                let i = bottles.iter().position(|b| b.0 == id).unwrap();
+                let from = bottles[i].1.slot;
+                if let Some(j) = bottles.iter().position(at(to)) {
+                    bottles[j].1.slot = from;
+                }
+                bottles[i].1.slot = to;
+                let next = tidy(zone, &bottles);
+                assert!(next.len() < left.len(), "a step never undoes another");
+                left = next;
+            }
+            let end: Vec<Placed> = bottles.iter().map(|(_, p)| p.clone()).collect();
+            assert!(layout_score(&end) > layout_score(&start));
+            let used: HashSet<Slot> = end.iter().map(|p| p.slot).collect();
+            assert_eq!(used.len(), MIXED.len());
+        }
+    }
 
     #[test]
     fn all_garde_rules_compile() {

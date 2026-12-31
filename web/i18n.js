@@ -232,6 +232,13 @@ const EN = {
   "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image.": "Add a photo of the label (optional): click, paste or drop an image.",
   "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Kve.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
 
+  // Guided tidy-up
+  "Remettre la cave en ordre": "Put the cellar in order", "Ta cave est en ordre": "Your cellar is in order", "Les bouteilles qui vont ensemble sont côte à côte.": "The bottles that go together are side by side.",
+  "bouteille à déplacer": "bottle to move", "bouteilles à déplacer": "bottles to move", "Rien ne change tant que tu ne commences pas.": "Nothing changes until you start.", "Avant": "Before", "Après": "After",
+  "Chaque bouteille reste dans sa zone.": "Each bottle stays in its zone.", "Commencer": "Start", "Encore {n}": "{n} left", "Prends-la en {a}, pose-la en {b}.": "Take it from {a}, put it in {b}.",
+  "« {w} », qui s'y trouve, va en {a}.": "“{w}”, which is there, goes to {a}.", "Tu peux toucher une autre bouteille pour commencer par elle.": "You can tap another bottle to start with it.",
+  "C'est fait": "Done", "Continuer plus tard": "Continue later",
+
   // AI settings
   "Intelligence artificielle": "Artificial intelligence", "Elle est activée : lecture des étiquettes, accords et sommelier.": "It is on: label reading, pairings and sommelier.",
   "Facultative : elle lit les étiquettes, propose des accords et des vins à acheter.": "Optional: it reads labels, suggests pairings and wines to buy.",

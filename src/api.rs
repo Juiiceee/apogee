@@ -376,6 +376,9 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
         "/api/export" => {
             return with_tx(st, db::export).await.map(|v| json_response(StatusCode::OK, &v));
         }
+        "/api/tidy" => {
+            return with_tx(st, db::tidy).await.map(|v| json_response(StatusCode::OK, &v));
+        }
         "/api/stats" => {
             return with_tx(st, db::stats).await.map(|v| json_response(StatusCode::OK, &v));
         }
