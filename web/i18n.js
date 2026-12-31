@@ -18,7 +18,7 @@ const EN = {
 
   // Home
   "bouteille": "bottle", "bouteilles": "bottles", "Année": "Year", "Voir ces vins": "See these wines", "À boire avant {y}": "Drink before {y}", "Leur fenêtre de garde se ferme avant.": "Their drinking window closes before then.", "Aucune bouteille prête cette année-là.": "No bottle ready that year.", "prête à boire en": "ready to drink in", "prêtes à boire en": "ready to drink in", "À leur apogée : {l}": "At their peak: {l}", "Aucun vin à son apogée cette année-là.": "No wine at its peak that year.", "référence": "wine", "références": "wines",
-  "valeur estimée": "estimated value", "Ta cave est vide": "Your cellar is empty",
+  "valeur estimée": "estimated value", "prix d'achat": "purchase price", "Ta cave est vide": "Your cellar is empty",
   "Scanne l'étiquette de ta première bouteille": "Scan the label of your first bottle",
   "Ajoute ta première bouteille": "Add your first bottle", "avec le bouton": "with the button",
   "Scanner une étiquette": "Scan a label", "Saisir à la main": "Enter manually",
@@ -256,7 +256,9 @@ const EN = {
   "fournisseur d'IA inconnu": "unknown AI provider", "l'adresse doit commencer par http:// ou https://": "the address must start with http:// or https://", "il manque la clé de l'API": "the API key is missing",
   "il manque l'adresse de l'API": "the API address is missing", "il manque le nom du modèle": "the model name is missing", "l'IA est configurée par le serveur": "the AI is set up by the server",
 
-  "Devise": "Currency", "Celle des prix que tu saisis. En changer ne convertit rien : 40 € deviennent 40 CHF.": "The one of the prices you type. Changing it converts nothing: €40 becomes CHF 40.", "devise invalide": "invalid currency",
+  "Devise": "Currency", "Celle des prix que tu saisis. Quand tu en changes, Kve les convertit au taux du jour.": "The one of the prices you type. When you change it, Kve converts them at today's rate.", "taux invalide": "invalid rate",
+  "Convertir tes prix en {c} ?": "Convert your prices to {c}?", "Taux du jour de la Banque centrale européenne. Vide le champ pour garder les montants tels quels.": "Today's rate from the European Central Bank. Empty the field to keep the amounts as they are.",
+  "Pas de taux connu pour cette devise : saisis-le, ou laisse vide pour garder les montants tels quels.": "No known rate for this currency: type it, or leave it empty to keep the amounts as they are.", "Changer": "Change", "1 {a} en {b}": "1 {a} in {b}", "devise invalide": "invalid currency",
   "Prix en magasin trouvé pour {a} vins sur {b}. Ils sont en euros : ils ne comptent pas dans la valeur de la cave.": "Shop price found for {a} of {b} wines. They are in euros, so they do not count in the value of the cellar.",
 
   // Shop prices

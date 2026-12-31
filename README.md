@@ -67,7 +67,7 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 - **Mobile first**: installable on your phone's home screen; full desktop layout too.
 - **French and English** interface.
 - **Put the cellar in order**: Kve works out the best place for every bottle, shows before and after, then guides you one bottle at a time. Stop whenever you like.
-- **Your currency**: pick it in the settings (euro by default). Amounts are not converted.
+- **Your currency**: pick it in the settings (euro by default). Your prices are converted at the day's rate of the European Central Bank (or one you type).
 - **Homepage widget**: a stable `/api/stats` endpoint for [gethomepage](https://gethomepage.dev).
 
 ## Quick start

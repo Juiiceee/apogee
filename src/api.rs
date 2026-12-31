@@ -74,6 +74,8 @@ pub struct Options {
     pub lang: String,
     /// Where the current prices come from.
     pub shop_url: String,
+    /// Where the exchange rates come from.
+    pub rates_url: String,
 }
 
 impl Default for Options {
@@ -89,6 +91,7 @@ impl Default for Options {
             stats_token: None,
             lang: "fr".into(),
             shop_url: prices::SHOP_URL.into(),
+            rates_url: prices::RATES_URL.into(),
         }
     }
 }
@@ -115,6 +118,7 @@ pub struct AppState {
     lang: String,
     throttle: Throttle,
     shop: Shop,
+    rates_url: String,
     /// The shop's product pages, and when they were listed.
     products: tokio::sync::Mutex<Option<(std::time::Instant, Vec<String>)>>,
     /// Something changed in the cellar: there may be a new wine to look up.
@@ -150,6 +154,7 @@ impl AppState {
             lang: opts.lang,
             throttle: Throttle::default(),
             shop: Shop::new(&opts.shop_url)?,
+            rates_url: opts.rates_url,
             products: tokio::sync::Mutex::default(),
             changed: tokio::sync::Notify::new(),
         })
@@ -378,6 +383,16 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
         }
         "/api/tidy" => {
             return with_tx(st, db::tidy).await.map(|v| json_response(StatusCode::OK, &v));
+        }
+        // Rate from the current currency to another; `null` if unknown or out of reach: the user types it.
+        p if p.starts_with("/api/rate/") => {
+            let to = p.trim_start_matches("/api/rate/");
+            let from = with_tx(st, db::currency).await?;
+            let rate = st.shop.rate(&st.rates_url, &from, to).await.unwrap_or_else(|e| {
+                tracing::warn!("taux de change : {e}");
+                None
+            });
+            return Ok(json_response(StatusCode::OK, &json!({"rate": rate})));
         }
         "/api/stats" => {
             return with_tx(st, db::stats).await.map(|v| json_response(StatusCode::OK, &v));

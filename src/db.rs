@@ -1462,17 +1462,36 @@ pub fn currency(conn: &Connection) -> Result<String, ApiError> {
     Ok(code.optional()?.unwrap_or_else(|| "EUR".into()))
 }
 
-/// `PUT /api/settings`: `{"currency": "CHF"}`. Only the sign changes: the amounts are not converted.
+/// `PUT /api/settings`: `{"currency": "CHF", "rate": 0.92}`. The prices typed and the budget are multiplied by `rate`;
+/// without it, only the sign changes.
 pub fn save_settings(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
     let code = get(body, "currency")
         .as_str()
         .filter(|c| c.len() == 3 && c.bytes().all(|b| b.is_ascii_uppercase()))
         .ok_or_else(|| ApiError::bad("devise invalide"))?;
+    let rate = match get(body, "rate") {
+        Value::Null => None,
+        v => Some(
+            v.as_f64()
+                .filter(|r| (1e-6..=1e6).contains(r))
+                .ok_or_else(|| ApiError::bad("taux invalide"))?,
+        ),
+    };
     conn.execute(
         "INSERT INTO settings(key, value) VALUES ('currency', ?)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         [code],
     )?;
+    if let Some(rate) = rate {
+        conn.execute(
+            "UPDATE wines SET price = ROUND(price * ?, 2) WHERE price IS NOT NULL",
+            [rate],
+        )?;
+        conn.execute(
+            "UPDATE taste_prefs SET budget = ROUND(budget * ?) WHERE budget IS NOT NULL",
+            [rate],
+        )?;
+    }
     Ok(ok())
 }
 
