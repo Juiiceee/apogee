@@ -970,7 +970,7 @@ function renderSettings() {
   <div class="top"><div><h1 class="title">${t("Réglages")}</h1></div></div>
   ${S.ai_error ? `<div class="card mt" style="border-color:var(--m-soon)"><b>${t("IA désactivée")}</b>
     <p class="sub" style="margin:6px 0 0">${esc(S.ai_error)}</p>
-    <p class="sub" style="margin:6px 0 0">${t("Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Kve.")}</p></div>` : ""}
+    <p class="sub" style="margin:6px 0 0">${t(S.ai_from_env ? "Corrige la configuration (docker-compose.yml ou variables d'environnement), puis redémarre Kve." : "Choisis de nouveau le fournisseur ci-dessous.")}</p></div>` : ""}
   ${renderAccount()}
   <h2 class="section">${t("La cave")}</h2>
   <p class="sub">${t("Les casiers et les clayettes se règlent depuis la page de la cave, avec un aperçu en direct.")}</p>
@@ -979,6 +979,11 @@ function renderSettings() {
   <p class="sub">${t("Ce que tu veux toujours avoir en cave. Quand il en manque, l'accueil te le dit.")}</p>
   ${(S.stock || []).length ? `<div class="stock-rules">${S.stock.map((r) => `<button type="button" class="stock-rule" data-rule="${r.id}"><span>${esc(stockLabel(r))}</span><span class="${r.have < r.min_qty ? "low" : ""}">${t("{a} sur {b}", { a: r.have, b: r.min_qty })}</span></button>`).join("")}</div>` : ""}
   <div class="actions"><button class="btn wide" id="addRule"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une règle")}</button></div>
+  <h2 class="section">${t("IA")}</h2>
+  <p class="sub">${t(S.ai ? "Elle est activée : lecture des étiquettes, accords et sommelier." : "Facultative : elle lit les étiquettes, propose des accords et des vins à acheter.")}</p>
+  ${S.ai_from_env ? `<p class="sub hint">${t("Configurée par le serveur (variables KVE_AI_…) : elle se change là-bas.")}</p>`
+    : AUTH.mode !== "local" || AUTH.user?.is_admin ? `<div class="actions"><button class="btn wide" id="aiSetup">${t(S.ai ? "Modifier" : "Configurer l'IA")}</button></div>`
+    : `<p class="sub hint">${t("Seul un administrateur peut la configurer.")}</p>`}
   <h2 class="section">${t("Prix en magasin")}</h2>
   <p class="sub">${t("Kve cherche le prix de tes vins sur wineandco.com, à chaque ajout puis chaque semaine. Seules les pages de tes vins sont consultées.")}</p>
   <label class="toggle mt">${t("Chercher les prix")}<input type="checkbox" id="pricesOn" ${S.prices ? "checked" : ""}></label>
@@ -995,6 +1000,54 @@ function renderSettings() {
   <p class="sub hint">${t("Import : CSV, CellarTracker, Vivino ou export Kve.")}</p>
   <input type="file" id="importFile" accept=".csv,.tsv,.txt,.json,text/csv,application/json" hidden>
   <p class="sub mt">Kve, version ${esc(S.version)}</p></div>`;
+}
+
+// `url`: address filled in for the user; `ask`: the fields to show.
+const AI_CHOICES = {
+  none: { label: "Aucune", provider: "none", ask: [] },
+  claude: { label: "Claude Code", provider: "claude_cli", ask: [], help: "Utilise le programme claude installé à côté de Kve, connecté à ton compte." },
+  anthropic: { label: "Anthropic (Claude)", provider: "anthropic", ask: ["key", "model"], help: "La clé se crée sur console.anthropic.com. Sans modèle, Kve prend celui par défaut." },
+  deepseek: { label: "DeepSeek", provider: "openai_compat", url: "https://api.deepseek.com", model: "deepseek-flash", ask: ["key", "model"], help: "La clé se crée sur platform.deepseek.com." },
+  ollama: { label: "Ollama", provider: "openai_compat", url: "http://host.docker.internal:11434/v1", model: "qwen2.5vl", ask: ["url", "model"], help: "Gratuit, sur ta machine. Sans Docker, remplace host.docker.internal par localhost." },
+  other: { label: "Autre (compatible OpenAI)", provider: "openai_compat", ask: ["url", "key", "model"], help: "OpenRouter, Mistral… : l'adresse, le modèle et la clé donnés par le service." },
+};
+function aiChoice(s) {
+  if (s.provider !== "openai_compat") return { none: "none", claude_cli: "claude" }[s.provider] || s.provider;
+  return s.base_url === AI_CHOICES.deepseek.url ? "deepseek" : /:11434\b/.test(s.base_url) ? "ollama" : "other";
+}
+async function openAiSetup() {
+  let saved;
+  try { saved = await api("/api/ai/settings"); } catch (e) { return toast(e.message, true); }
+  const current = aiChoice(saved);
+  const fields = (k) => {
+    const c = AI_CHOICES[k], mine = k === current, has = (f) => c.ask.includes(f);
+    return `${c.help ? `<p class="sub">${t(c.help)}</p>` : ""}
+      ${has("url") ? `<label class="f">${t("Adresse de l'API")}<input type="text" name="base_url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc((mine && saved.base_url) || c.url || "")}" placeholder="https://…/v1"></label>` : ""}
+      ${has("key") ? `<label class="f">${t("Clé de l'API")}<input type="password" name="api_key" autocomplete="off" placeholder="${mine && saved.key_hint != null ? esc(t("Enregistrée (…{k}). Vide : on la garde.", { k: saved.key_hint })) : ""}"></label>` : ""}
+      ${has("model") ? `<label class="f">${t("Modèle")}<input type="text" name="model" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc((mine && saved.model) || c.model || "")}" placeholder="${k === "anthropic" ? t("Par défaut") : ""}"></label>
+        <p class="sub hint">${t("Pour lire les étiquettes, le modèle doit accepter les images.")}</p>` : ""}`;
+  };
+  openSheet(`<h2>${t("IA")}</h2>
+    <div class="sub">${t("Une photo ou la liste de tes vins ne part vers le fournisseur que quand tu appuies sur un bouton.")}</div>
+    <form class="form mt" id="aiForm">
+      <label class="f">${t("Fournisseur")}<select name="choice">${Object.entries(AI_CHOICES).filter(([k]) => k !== "claude" || saved.claude || current === k).map(([k, c]) => `<option value="${k}" ${k === current ? "selected" : ""}>${t(c.label)}</option>`).join("")}</select></label>
+      <div class="form" id="aiFields">${fields(current)}</div>
+      <button class="btn ghost" type="button" id="aiTest">${t("Tester (un petit appel)")}</button>
+      <button class="btn primary" type="submit">${t("Enregistrer")}</button></form>`, (el) => {
+    const f = $("#aiForm", el), test = $("#aiTest", f);
+    const body = () => {
+      const c = AI_CHOICES[f.choice.value], v = (n) => f.elements[n]?.value.trim() || null;
+      return { provider: c.provider, base_url: v("base_url") || c.url || null, api_key: v("api_key"), model: v("model") };
+    };
+    const show = () => { $("#aiFields", f).innerHTML = fields(f.choice.value); test.hidden = f.choice.value === "none"; };
+    show();
+    f.choice.onchange = show;
+    test.onclick = () => send(test, async () => { toast(t("Test en cours…")); await api("/api/ai/settings/test", "POST", body()); toast(t("L'IA répond")); });
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      send($("[type=submit]", f), async () => { await api("/api/ai/settings", "PUT", body()); await reload(); closeSheet(); route(true); toast(t("C'est noté")); });
+    };
+  });
 }
 
 // Account photo, or the initial on the wine colour.
@@ -1374,6 +1427,7 @@ function bindView(name, arg) {
     bindAccount();
     $("#exportCsv").onclick = downloadCSV;
     $("#addRule").onclick = () => openStockRule({});
+    $("#aiSetup")?.addEventListener("click", openAiSetup);
     $("#currency").onchange = (e) => send(e.target, async () => {
       const to = e.target.value;
       try {

@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::ai_settings::AiSettings;
 use crate::auth::AuthMode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +13,23 @@ pub enum AiProvider {
     ClaudeCli,
 }
 
+impl AiProvider {
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::None, Self::Anthropic, Self::OpenAiCompat, Self::ClaudeCli]
+            .into_iter()
+            .find(|p| p.name() == s)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Anthropic => "anthropic",
+            Self::OpenAiCompat => "openai_compat",
+            Self::ClaudeCli => "claude_cli",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub port: u16,
@@ -20,6 +38,8 @@ pub struct Config {
     /// Public URL (absolute links), when the app sits behind a proxy.
     pub base_url: Option<String>,
     pub ai_provider: AiProvider,
+    /// `KVE_AI_PROVIDER` is set: the AI cannot be changed in the app.
+    pub ai_from_env: bool,
     pub ai_api_key: Option<String>,
     pub ai_base_url: Option<String>,
     pub ai_model: Option<String>,
@@ -31,6 +51,8 @@ pub struct Config {
     pub stats_token: Option<String>,
     /// Claude Code CLI for `claude_cli` (`KVE_CLAUDE_BIN`, else `~/.local/bin/claude` or the PATH).
     pub claude_bin: PathBuf,
+    /// `KVE_CLAUDE_BIN` is set.
+    pub claude_bin_set: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -57,12 +79,13 @@ impl Config {
             Some(p) => p.trim().parse().map_err(|_| ConfigError::Port(p))?,
             None => 8096,
         };
-        let (ai_provider, ai_error) = match var("KVE_AI_PROVIDER").as_deref().map(str::trim) {
-            None | Some("none") => (AiProvider::None, None),
-            Some("anthropic") => (AiProvider::Anthropic, None),
-            Some("openai_compat") => (AiProvider::OpenAiCompat, None),
-            Some("claude_cli") => (AiProvider::ClaudeCli, None),
-            Some(other) => (AiProvider::None, Some(provider_hint(other))),
+        let provider = var("KVE_AI_PROVIDER");
+        let (ai_provider, ai_error) = match provider.as_deref().map(str::trim) {
+            None => (AiProvider::None, None),
+            Some(p) => match AiProvider::parse(p) {
+                Some(known) => (known, None),
+                None => (AiProvider::None, Some(provider_hint(p))),
+            },
         };
         let lang = var("KVE_LANG").map_or_else(|| "fr".into(), |l| l.trim().to_lowercase());
         if !matches!(lang.as_str(), "fr" | "en") {
@@ -77,7 +100,9 @@ impl Config {
             Some(other) => return Err(ConfigError::Auth(other.into())),
         };
         // `claude` from the PATH, unless it is installed in Claude Code's default location (~/.local/bin).
-        let claude_bin = var("KVE_CLAUDE_BIN").map(PathBuf::from).unwrap_or_else(|| {
+        let claude_bin = var("KVE_CLAUDE_BIN");
+        let claude_bin_set = claude_bin.is_some();
+        let claude_bin = claude_bin.map(PathBuf::from).unwrap_or_else(|| {
             var("HOME")
                 .map(|h| PathBuf::from(h).join(".local/bin/claude"))
                 .filter(|p| p.is_file())
@@ -88,6 +113,7 @@ impl Config {
             data_dir: PathBuf::from(var("KVE_DATA_DIR").unwrap_or_else(|| "/data".into())),
             base_url: var("KVE_BASE_URL").map(|u| u.trim_end_matches('/').to_string()),
             ai_provider,
+            ai_from_env: provider.is_some(),
             ai_api_key: var("KVE_AI_API_KEY"),
             ai_base_url: var("KVE_AI_BASE_URL"),
             ai_model: var("KVE_AI_MODEL"),
@@ -96,7 +122,18 @@ impl Config {
             auth,
             stats_token: var("KVE_STATS_TOKEN"),
             claude_bin,
+            claude_bin_set,
         })
+    }
+
+    /// The AI described by the variables.
+    pub fn ai_settings(&self) -> AiSettings {
+        AiSettings {
+            provider: self.ai_provider,
+            api_key: self.ai_api_key.clone(),
+            base_url: self.ai_base_url.clone(),
+            model: self.ai_model.clone(),
+        }
     }
 }
 

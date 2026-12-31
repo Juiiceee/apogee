@@ -26,6 +26,21 @@ impl AiProvider for FakeClaude {
     }
 }
 
+/// An OpenAI-compatible API that records the `Authorization` headers and answers « OK ».
+async fn fake_api() -> (String, Arc<Mutex<Vec<String>>>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let base = format!("http://{}", listener.local_addr().expect("addr"));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let router = Router::new().fallback(move |headers: axum::http::HeaderMap| async move {
+        let auth = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok());
+        log.lock().expect("lock").push(auth.unwrap_or_default().to_owned());
+        axum::Json(json!({"choices": [{"message": {"content": "OK"}, "finish_reason": "stop"}]}))
+    });
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    (base, seen)
+}
+
 struct App {
     router: Router,
     claude: Arc<FakeClaude>,
@@ -1526,4 +1541,107 @@ async fn currency_is_chosen_in_the_app() {
         .map(|p| p.0.clone())
         .unwrap_or_default();
     assert!(prompt.contains("25–35 CHF") && !prompt.contains('€'));
+}
+
+#[tokio::test]
+async fn ai_is_set_up_in_the_app() {
+    const KEY: &str = "sk-very-secret-key-a1b2";
+    let a = app();
+    let (url, seen) = fake_api().await;
+    let settings = json!({"provider": "openai_compat", "base_url": url, "model": "m", "api_key": KEY});
+
+    // Testing saves nothing.
+    a.ok("POST", "/api/ai/settings/test", settings.clone()).await;
+    assert_eq!(*seen.lock().expect("lock"), [format!("Bearer {KEY}")]);
+    assert!(!a.dir.path().join("ai.json").exists());
+
+    let saved = a.ok("PUT", "/api/ai/settings", settings).await;
+    assert_eq!(saved["key_hint"], "a1b2");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::metadata(a.dir.path().join("ai.json")).expect("ai.json");
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+    }
+    // Used at once, without a restart: the AI of the start is not asked any more.
+    a.send("POST", "/api/shopping", Some(json!({"mode": "taste"}))).await;
+    assert_eq!(seen.lock().expect("lock").len(), 2);
+    assert!(a.claude.prompts.lock().expect("lock").is_empty());
+
+    // The key never comes back, nor does it go in the export or the backups.
+    for path in ["/api/ai/settings", "/api/state", "/api/export"] {
+        let r = a.send("GET", path, None).await;
+        assert_eq!(r.status, StatusCode::OK);
+        assert!(!String::from_utf8_lossy(&r.body).contains(KEY), "{path}");
+    }
+    let conn = rusqlite::Connection::open(a.dir.path().join("cave.db")).expect("db");
+    let tar = kve::backup::run(&conn, a.dir.path(), "2026-01-01")
+        .expect("backup")
+        .expect("archive");
+    let tar = std::fs::read(tar).expect("tar");
+    assert!(!tar.windows(KEY.len()).any(|w| w == KEY.as_bytes()));
+
+    // An empty key keeps the saved one, for the same address only.
+    a.ok(
+        "PUT",
+        "/api/ai/settings",
+        json!({"provider": "openai_compat", "base_url": url, "model": "m2"}),
+    )
+    .await;
+    let (elsewhere, seen) = fake_api().await;
+    a.ok(
+        "POST",
+        "/api/ai/settings/test",
+        json!({"provider": "openai_compat", "base_url": elsewhere, "model": "m"}),
+    )
+    .await;
+    assert_eq!(*seen.lock().expect("lock"), [""]);
+    let loaded = kve::ai_settings::AiSettings::load(a.dir.path())
+        .expect("load")
+        .expect("settings");
+    assert_eq!(
+        (loaded.api_key.as_deref(), loaded.model.as_deref()),
+        (Some(KEY), Some("m2"))
+    );
+
+    for bad in [
+        json!({}),
+        json!({"provider": "deepseek"}),
+        json!({"provider": "anthropic"}),
+        json!({"provider": "openai_compat", "model": "m"}),
+        json!({"provider": "openai_compat", "base_url": "file:///etc", "model": "m"}),
+        json!({"provider": "openai_compat", "base_url": url}),
+    ] {
+        assert_eq!(
+            a.send("PUT", "/api/ai/settings", Some(bad)).await.status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    a.ok("PUT", "/api/ai/settings", json!({"provider": "none"})).await;
+    assert_eq!(a.state().await["ai"], json!(false));
+    assert!(
+        !std::fs::read_to_string(a.dir.path().join("ai.json"))
+            .expect("ai.json")
+            .contains(KEY)
+    );
+}
+
+#[tokio::test]
+async fn ai_from_the_variables_is_read_only() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let opts = Options {
+        auth: AuthMode::None,
+        ai_from_env: true,
+        ..Options::default()
+    };
+    let router = api::router(AppState::open(dir.path().to_path_buf(), opts).expect("open"));
+    let req = Request::put("/api/ai/settings")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(r#"{"provider": "none"}"#))
+        .expect("request");
+    assert_eq!(
+        router.oneshot(req).await.expect("response").status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert!(!dir.path().join("ai.json").exists());
 }

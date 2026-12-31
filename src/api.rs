@@ -4,7 +4,7 @@
 //! on edge cases: an unknown route or a wrong method gives a JSON 404, never a 405.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use axum::Router;
 use axum::body::to_bytes;
@@ -15,6 +15,7 @@ use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
 use crate::ai::{self, AiProvider, AiRequest};
+use crate::ai_settings::{self, AiSettings};
 use crate::auth::{self, AuthMode, Throttle, User};
 use crate::compat::{get, strip_truncate};
 use crate::db;
@@ -59,6 +60,11 @@ pub struct Options {
     pub ai: Option<Arc<dyn AiProvider>>,
     /// Why the AI is disabled although it was requested (shown in the settings).
     pub ai_error: Option<String>,
+    /// The AI comes from the variables: read-only in the settings.
+    pub ai_from_env: bool,
+    /// What `ai` was built from.
+    pub ai_settings: AiSettings,
+    pub claude_bin: PathBuf,
     pub auth: AuthMode,
     /// `Secure` cookie (app served over HTTPS).
     pub secure_cookie: bool,
@@ -77,6 +83,9 @@ impl Default for Options {
         Self {
             ai: None,
             ai_error: None,
+            ai_from_env: false,
+            ai_settings: AiSettings::NONE,
+            claude_bin: "claude".into(),
             auth: AuthMode::Local,
             secure_cookie: false,
             stats_token: None,
@@ -87,12 +96,20 @@ impl Default for Options {
     }
 }
 
+struct CurrentAi {
+    /// `None` when the AI is disabled.
+    provider: Option<Arc<dyn AiProvider>>,
+    error: Option<String>,
+    settings: AiSettings,
+}
+
 pub struct AppState {
     db: Mutex<Connection>,
     data_dir: PathBuf,
-    /// `None` when the AI is disabled (`KVE_AI_PROVIDER=none`).
-    ai: Option<Arc<dyn AiProvider>>,
-    ai_error: Option<String>,
+    /// Replaced when the AI is changed in the settings.
+    ai: RwLock<CurrentAi>,
+    ai_from_env: bool,
+    claude_bin: PathBuf,
     /// One AI call at a time.
     ai_lock: tokio::sync::Mutex<()>,
     auth: AuthMode,
@@ -123,8 +140,13 @@ impl AppState {
         Ok(Self {
             db: Mutex::new(conn),
             data_dir,
-            ai: opts.ai,
-            ai_error: opts.ai_error,
+            ai: RwLock::new(CurrentAi {
+                provider: opts.ai,
+                error: opts.ai_error,
+                settings: opts.ai_settings,
+            }),
+            ai_from_env: opts.ai_from_env,
+            claude_bin: opts.claude_bin,
             ai_lock: tokio::sync::Mutex::new(()),
             auth: opts.auth,
             secure_cookie: opts.secure_cookie,
@@ -142,6 +164,15 @@ impl AppState {
     pub fn backup(&self) -> Result<Option<PathBuf>, Box<dyn std::error::Error + Send + Sync>> {
         let conn = self.db.lock().map_err(|_| "verrou de la base empoisonné")?;
         Ok(crate::backup::run(&conn, &self.data_dir, &db::today())?)
+    }
+
+    /// Nothing panics while holding this lock; if it happened, the value would still be whole.
+    fn current_ai(&self) -> std::sync::RwLockReadGuard<'_, CurrentAi> {
+        self.ai.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn ai(&self) -> Option<Arc<dyn AiProvider>> {
+        self.current_ai().provider.clone()
     }
 
     fn photos_dir(&self) -> PathBuf {
@@ -194,6 +225,11 @@ async fn route_request(State(st): State<Shared>, req: Request) -> Response {
     // Checked before any route, the account ones included.
     if method == Method::POST && !is_json(req.headers()) {
         return ApiError::bad("« Content-Type: application/json » attendu").into_response();
+    }
+    if path == "/api/ai/settings" || path == "/api/ai/settings/test" {
+        return ai_settings_route(&st, req)
+            .await
+            .unwrap_or_else(IntoResponse::into_response);
     }
     if path == "/api/auth" || path.starts_with("/api/auth/") || path == "/api/users" || path.starts_with("/api/users/")
     {
@@ -332,10 +368,12 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
         "/api/state" => {
             let mut v = with_tx(st, db::state).await?;
             // The front end hides the scan and « Tonight » when the AI is disabled.
-            v["ai"] = Value::Bool(st.ai.is_some());
-            v["ai_error"] = st.ai_error.clone().map_or(Value::Null, Value::String);
+            let ai = st.ai();
+            v["ai"] = Value::Bool(ai.is_some());
+            v["ai_from_env"] = st.ai_from_env.into();
+            v["ai_error"] = st.current_ai().error.clone().map_or(Value::Null, Value::String);
             // « Nouveautés » needs a provider that can search the web.
-            v["ai_web"] = Value::Bool(st.ai.as_ref().is_some_and(|a| a.web_search()));
+            v["ai_web"] = Value::Bool(ai.as_ref().is_some_and(|a| a.web_search()));
             // Shown at the bottom of the settings.
             v["version"] = env!("CARGO_PKG_VERSION").into();
             return Ok(json_response(StatusCode::OK, &v));
@@ -540,6 +578,57 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
     found.ok_or(ApiError::NotFound)
 }
 
+// ---------- AI settings ----------
+
+/// `GET`/`PUT /api/ai/settings`, and `POST /api/ai/settings/test` which tries the settings sent without saving them.
+/// For the admin; without Kve accounts, for whoever gets in.
+async fn ai_settings_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
+    let method = req.method().clone();
+    let test = req.uri().path().ends_with("/test");
+    let me = current_user(st, req.headers()).await?.ok_or(ApiError::Unauthorized)?;
+    if st.auth == AuthMode::Local && !me.is_admin {
+        return Err(ApiError::Forbidden);
+    }
+    let ok = |v: Value| Ok(json_response(StatusCode::OK, &v));
+    let public = || {
+        let mut v = st.current_ai().settings.public();
+        v["from_env"] = st.ai_from_env.into();
+        v["claude"] = ai_settings::claude_installed(&st.claude_bin).into();
+        v
+    };
+    if method == Method::GET && !test {
+        return ok(public());
+    }
+    if method != (if test { Method::POST } else { Method::PUT }) {
+        return Err(ApiError::NotFound);
+    }
+    if st.ai_from_env {
+        return Err(ApiError::bad("l'IA est configurée par le serveur"));
+    }
+    let body = read_body(req, &method, MAX_AUTH_BODY).await?;
+    let settings = AiSettings::from_body(&body, Some(&st.current_ai().settings))?;
+    let provider = settings
+        .build(&st.claude_bin, &st.data_dir)
+        .map_err(ApiError::BadRequest)?;
+    if test {
+        let ai = provider.ok_or_else(|| ApiError::bad("fournisseur d'IA inconnu"))?;
+        let req = AiRequest {
+            prompt: "Réponds seulement : OK".into(),
+            image: None,
+            web_search: false,
+        };
+        ask_ai(st, ai.as_ref(), req).await?;
+        return ok(json!({"ok": true}));
+    }
+    settings.save(&st.data_dir)?;
+    *st.ai.write().unwrap_or_else(std::sync::PoisonError::into_inner) = CurrentAi {
+        provider,
+        error: None,
+        settings,
+    };
+    ok(public())
+}
+
 // ---------- Shop prices ----------
 
 #[derive(Debug, PartialEq)]
@@ -668,8 +757,7 @@ async fn shopping_list(st: &Shared, body: &Map<String, Value>) -> Result<Value, 
     };
     let novelties = crate::compat::truthy(get(body, "novelties"));
     let ai = st
-        .ai
-        .clone()
+        .ai()
         .ok_or_else(|| ApiError::Unavailable("L'IA n'est pas configurée.".into()))?;
     if novelties && !ai.web_search() {
         return Err(ApiError::bad("les nouveautés demandent une IA avec recherche web"));
@@ -705,8 +793,7 @@ async fn shopping_list(st: &Shared, body: &Map<String, Value>) -> Result<Value, 
 /// same request. The rejected ones stay (struck out) so the next lists keep avoiding them.
 async fn shopping_refill(st: &Shared, id: i64, body: &Map<String, Value>) -> Result<Value, ApiError> {
     let ai = st
-        .ai
-        .clone()
+        .ai()
         .ok_or_else(|| ApiError::Unavailable("L'IA n'est pas configurée.".into()))?;
     let year = db::current_year();
     let (ask, ctx, taken) = with_tx(st, move |c| {
@@ -1003,9 +1090,12 @@ fn lang<'a>(st: &'a AppState, body: &'a Map<String, Value>) -> &'a str {
 
 async fn run_ai(st: &Shared, req: AiRequest) -> Result<String, ApiError> {
     let ai = st
-        .ai
-        .as_ref()
+        .ai()
         .ok_or_else(|| ApiError::Unavailable("L'IA n'est pas configurée.".into()))?;
+    ask_ai(st, ai.as_ref(), req).await
+}
+
+async fn ask_ai(st: &Shared, ai: &dyn AiProvider, req: AiRequest) -> Result<String, ApiError> {
     let _guard = st
         .ai_lock
         .try_lock()

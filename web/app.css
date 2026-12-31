@@ -313,6 +313,7 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .tab-user .who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-user .who small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 40px; margin-top: 10px; }
+#users { gap: 10px; }
 /* Review of the doubtful shop prices: the card keeps its height, so that the buttons stay in place. */
 .rv-marks { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
 .rv-marks i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px/1 var(--sans); color: var(--bg); background: var(--card-2); transition: background .2s; }

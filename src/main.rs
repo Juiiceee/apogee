@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use kve::ai::{self, AiProvider as Ai, ClaudeCli, HttpFlavor, HttpProvider};
+use kve::ai_settings::AiSettings;
 use kve::api::{self, AppState, Options};
 use kve::config::{AiProvider, Config};
 
@@ -25,20 +25,43 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_env()?;
-    // A misconfigured AI does not block the app: it starts without AI and explains why in the settings.
-    let (ai, ai_error) = match cfg.ai_error.clone().map_or_else(|| provider(&cfg), Err) {
-        Ok(ai) => (ai, None),
-        Err(e) => {
-            tracing::error!("IA désactivée : {e}");
-            (None, Some(e))
-        }
+    // The variables win; without them, what was chosen in the settings (`ai.json`).
+    let settings = if cfg.ai_from_env {
+        cfg.ai_error.clone().map_or_else(|| Ok(cfg.ai_settings()), Err)
+    } else {
+        AiSettings::load(&cfg.data_dir).map(|s| {
+            s.unwrap_or(AiSettings {
+                // An image that ships Claude Code (kve-claude) says where it is: it is the default there.
+                provider: if cfg.claude_bin_set {
+                    AiProvider::ClaudeCli
+                } else {
+                    AiProvider::None
+                },
+                ..AiSettings::NONE
+            })
+        })
     };
+    // A misconfigured AI does not block the app: it starts without AI and explains why in the settings.
+    let (ai_settings, ai_error) = match settings {
+        Ok(s) => (s, None),
+        Err(e) => (AiSettings::NONE, Some(e)),
+    };
+    let (ai, ai_error) = match ai_settings.build(&cfg.claude_bin, &cfg.data_dir) {
+        Ok(ai) => (ai, ai_error),
+        Err(e) => (None, Some(e)),
+    };
+    if let Some(e) = &ai_error {
+        tracing::error!("IA désactivée : {e}");
+    }
     let secure_cookie = cfg.base_url.as_deref().is_some_and(|u| u.starts_with("https://"));
     let state = Arc::new(AppState::open(
         cfg.data_dir.clone(),
         Options {
             ai,
             ai_error,
+            ai_from_env: cfg.ai_from_env,
+            ai_settings: ai_settings.clone(),
+            claude_bin: cfg.claude_bin.clone(),
             auth: cfg.auth.clone(),
             secure_cookie,
             stats_token: cfg.stats_token.clone(),
@@ -53,7 +76,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         "Kve sur :{} (données : {}, IA : {:?}, auth : {:?})",
         cfg.port,
         cfg.data_dir.display(),
-        cfg.ai_provider,
+        ai_settings.provider,
         cfg.auth
     );
     axum::serve(listener, api::router_shared(state))
@@ -102,43 +125,6 @@ fn healthcheck() -> Result<(), Box<dyn std::error::Error>> {
         Some("200") => Ok(()),
         other => Err(format!("/healthz a répondu {}", other.unwrap_or("rien")).into()),
     }
-}
-
-fn provider(cfg: &Config) -> Result<Option<Arc<dyn Ai>>, String> {
-    let p: Arc<dyn Ai> = match cfg.ai_provider {
-        AiProvider::None => return Ok(None),
-        AiProvider::ClaudeCli => Arc::new(ClaudeCli::new(cfg.claude_bin.clone(), cfg.data_dir.clone())),
-        AiProvider::Anthropic => {
-            let key = cfg
-                .ai_api_key
-                .clone()
-                .ok_or("KVE_AI_API_KEY manque : l'API Anthropic demande une clé (console.anthropic.com).")?;
-            Arc::new(
-                HttpProvider::new(
-                    HttpFlavor::Anthropic,
-                    cfg.ai_base_url.clone().unwrap_or_else(|| ai::ANTHROPIC_BASE_URL.into()),
-                    Some(key),
-                    cfg.ai_model.clone().unwrap_or_else(|| ai::ANTHROPIC_MODEL.into()),
-                )
-                .map_err(|e| e.to_string())?,
-            )
-        }
-        AiProvider::OpenAiCompat => Arc::new(
-            HttpProvider::new(
-                HttpFlavor::OpenAiCompat,
-                cfg.ai_base_url.clone().ok_or(
-                    "KVE_AI_BASE_URL manque pour openai_compat. Exemples : https://api.deepseek.com (DeepSeek), \
-                     http://host.docker.internal:11434/v1 (Ollama sur la même machine).",
-                )?,
-                cfg.ai_api_key.clone(),
-                cfg.ai_model
-                    .clone()
-                    .ok_or("KVE_AI_MODEL manque pour openai_compat (par ex. deepseek-flash, qwen2.5vl).")?,
-            )
-            .map_err(|e| e.to_string())?,
-        ),
-    };
-    Ok(Some(p))
 }
 
 /// Checks every hour that today's backup exists (and makes it otherwise).
