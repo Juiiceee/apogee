@@ -66,7 +66,7 @@ One ~3 MB Docker image, one data volume, runs fine on a Raspberry Pi. Your data 
 - **Daily backups** of the database and photos, 7 days kept.
 - **Mobile first**: installable on your phone's home screen; full desktop layout too.
 - **French and English** interface.
-- **Your currency**: pick it in the settings (euro by default). Your prices are converted at the day's rate of the European Central Bank (or one you type).
+- **Your currency**: pick it in the settings (euro by default). Your prices are converted at the day's rate (or one you type).
 - **Homepage widget**: a stable `/api/stats` endpoint for [gethomepage](https://gethomepage.dev).
 
 ## Quick start
