@@ -262,6 +262,8 @@ const EN = {
   "Prix en magasin trouvé pour {a} vins sur {b}. Ils sont en euros : ils ne comptent pas dans la valeur de la cave.": "Shop price found for {a} of {b} wines. They are in euros, so they do not count in the value of the cellar.",
 
   // Shop prices
+  "C'est le même vin ?": "Is it the same wine?", "{a} sur {b}": "{a} of {b}", "Dans ta cave": "In your cellar", "En magasin": "In the shop", "Oui": "Yes", "C'est tout vu": "All done",
+  "Pour les « non », Kve cherche une autre page.": "For each “no”, Kve looks for another page.",
   "Prix en magasin": "Shop price", "Prix d'achat": "Purchase price", "Voir la page": "See the page", "Pas trouvé": "Not found", "Recherche en cours…": "Looking it up…",
   "relevé le {d}": "seen on {d}", "épuisé, dernier prix relevé le {d}": "sold out, last price seen on {d}",
   "C'est celui-ci ?": "Is it this one?", "Kve n'est pas sûr que ce soit ton vin.": "Kve is not sure this is your wine.", "Oui, c'est lui": "Yes, that's it", "Non": "No",

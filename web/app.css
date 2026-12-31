@@ -314,6 +314,35 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .tab-user .who small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 40px; margin-top: 10px; }
 #users { gap: 10px; }
+/* Review of the doubtful shop prices: the card keeps its height, so that the buttons stay in place. */
+.rv-marks { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
+.rv-marks i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px/1 var(--sans); color: var(--bg); background: var(--card-2); transition: background .2s; }
+.rv-marks .now { box-shadow: inset 0 0 0 2px var(--ink); }
+.rv-marks .yes { background: var(--m-ready); }
+.rv-marks .no { background: var(--muted); }
+.rv-card { position: relative; border-radius: 22px; overflow: hidden; background: var(--card); box-shadow: inset 0 0 0 2px transparent; animation: rvIn .28s cubic-bezier(.2,.9,.25,1); }
+.rv-side { display: flex; align-items: center; gap: 14px; height: 128px; padding: 14px 18px; }
+.rv-side.market { border-top: 1px dashed var(--line); }
+.rv-side > div { min-width: 0; }
+.rv-side small { display: block; font-size: 12.5px; color: var(--muted); }
+.rv-side b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 2px 0 4px; font: 600 18px/1.2 var(--sans); letter-spacing: -.02em; }
+.rv-side div > span { display: block; font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-art { flex: none; width: 60px; height: 88px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--card-2); }
+.rv-art img { width: 100%; height: 100%; object-fit: cover; }
+.rv-stamp { position: absolute; right: 18px; top: 50%; padding: 8px 18px; border-radius: 999px; font: 700 20px/1 var(--sans); color: var(--bg); opacity: 0; transform: translateY(-50%) rotate(-8deg) scale(1.6); transition: opacity .15s, transform .22s cubic-bezier(.2,.9,.25,1); }
+.rv-card.yes { box-shadow: inset 0 0 0 2px var(--m-ready); }
+.rv-card.no { box-shadow: inset 0 0 0 2px var(--muted); }
+.rv-card.yes .rv-stamp { background: var(--m-ready); }
+.rv-card.no .rv-stamp { background: var(--muted); }
+.rv-card:is(.yes, .no) .rv-stamp { opacity: 1; transform: translateY(-50%) rotate(-8deg); }
+.rv-end { margin: 4px 0 12px; }
+.rv-end > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rv-end b, .rv-end small { display: block; }
+.rv-end small { font-size: 13px; color: var(--muted); }
+.rv-end em { flex: none; font-style: normal; font-weight: 600; color: var(--muted); }
+.rv-end em.yes { color: var(--m-ready); }
+@keyframes rvIn { from { opacity: 0; transform: translateX(36px); } }
+@media (prefers-reduced-motion: reduce) { .rv-card { animation: none; } .rv-stamp { transition: none; } }
 .row-wine { display: flex; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .row-wine .thumb { width: 52px; height: 64px; border-radius: 12px; flex: none; overflow: hidden; display: grid; place-items: center; background: var(--card); }
 .row-wine .thumb img { width: 100%; height: 100%; object-fit: cover; }
