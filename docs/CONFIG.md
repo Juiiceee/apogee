@@ -34,9 +34,13 @@ En mode `local` :
 
 ## IA (facultative)
 
+Le plus simple : **Réglages → Intelligence artificielle**, sans redémarrer. Avec les comptes Kve, c'est réservé à l'administrateur ; avec `KVE_AUTH=none` ou `proxy`, toute personne qui ouvre Kve peut le faire. La clé est gardée dans `ai.json`, dans le dossier de données (droits `0600`), hors des sauvegardes et de l'export.
+
+Les variables ci-dessous gardent la main : dès que `KVE_AI_PROVIDER` est définie, l'IA ne se change plus dans les Réglages.
+
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `KVE_AI_PROVIDER` | `none` | `none`, `anthropic`, `openai_compat` ou `claude_cli`. Avec `none`, le scan d'étiquette et « Ce soir » sont masqués. C'est le type d'API, pas le nom du modèle (qui va dans `KVE_AI_MODEL`). |
+| `KVE_AI_PROVIDER` | choix fait dans les Réglages | `none`, `anthropic`, `openai_compat` ou `claude_cli`. Avec `none`, le scan d'étiquette et « Ce soir » sont masqués. C'est le type d'API, pas le nom du modèle (qui va dans `KVE_AI_MODEL`). |
 | `KVE_AI_API_KEY` | — | Clé de l'API. Obligatoire pour `anthropic`, facultative pour `openai_compat` (inutile pour Ollama). |
 | `KVE_AI_BASE_URL` | Anthropic : `https://api.anthropic.com` | Obligatoire pour `openai_compat`. |
 | `KVE_AI_MODEL` | Anthropic : `claude-opus-5-5` | Obligatoire pour `openai_compat`. Pour le scan, le modèle doit accepter les images. |
@@ -71,7 +75,7 @@ Kve lance le programme `claude` (Claude Code) déjà installé sur la machine, a
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `KVE_CLAUDE_BIN` | `~/.local/bin/claude` s'il existe, sinon `claude` du `PATH` | Chemin du programme `claude`. |
+| `KVE_CLAUDE_BIN` | `~/.local/bin/claude` s'il existe, sinon `claude` du `PATH` | Chemin du programme `claude`. Si elle est définie et que rien d'autre n'est choisi, Kve utilise `claude_cli`. |
 
 ## Sauvegardes
 

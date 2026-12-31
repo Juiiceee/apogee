@@ -1,6 +1,7 @@
 //! Kve — self-hosted wine cellar manager (Rust port of « Cave »).
 
 pub mod ai;
+pub mod ai_settings;
 pub mod api;
 pub mod auth;
 pub mod backup;

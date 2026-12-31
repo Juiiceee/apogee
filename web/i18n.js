@@ -232,6 +232,23 @@ const EN = {
   "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image.": "Add a photo of the label (optional): click, paste or drop an image.",
   "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Kve.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
 
+  // AI settings
+  "Intelligence artificielle": "Artificial intelligence", "Elle est activée : lecture des étiquettes, accords et sommelier.": "It is on: label reading, pairings and sommelier.",
+  "Facultative : elle lit les étiquettes, propose des accords et des vins à acheter.": "Optional: it reads labels, suggests pairings and wines to buy.",
+  "Configurée par le serveur (variables KVE_AI_…) : elle se change là-bas.": "Set up by the server (KVE_AI_… variables): change it there.", "Configurer l'IA": "Set up the AI",
+  "Seul un administrateur peut la configurer.": "Only an administrator can set it up.", "Choisis de nouveau le fournisseur ci-dessous.": "Choose the provider again below.",
+  "Aucune": "None", "Autre (compatible OpenAI)": "Other (OpenAI-compatible)", "Fournisseur": "Provider", "Adresse de l'API": "API address", "Clé de l'API": "API key", "Modèle": "Model", "Par défaut": "Default",
+  "Utilise le programme claude installé à côté de Kve, connecté à ton compte.": "Uses the claude program installed next to Kve, signed in to your account.",
+  "La clé se crée sur console.anthropic.com. Sans modèle, Kve prend celui par défaut.": "Create the key at console.anthropic.com. Without a model, Kve uses the default one.",
+  "La clé se crée sur platform.deepseek.com.": "Create the key at platform.deepseek.com.",
+  "Gratuit, sur ta machine. Sans Docker, remplace host.docker.internal par localhost.": "Free, on your machine. Without Docker, replace host.docker.internal with localhost.",
+  "OpenRouter, Mistral… : l'adresse, le modèle et la clé donnés par le service.": "OpenRouter, Mistral…: the address, model and key given by the service.",
+  "Enregistrée (…{k}). Vide : on la garde.": "Saved (…{k}). Leave empty to keep it.", "Pour lire les étiquettes, le modèle doit accepter les images.": "To read labels, the model must accept images.",
+  "Une photo ou la liste de tes vins ne part vers le fournisseur que quand tu appuies sur un bouton.": "A photo or your wine list is sent to the provider only when you press a button.",
+  "Tester (un petit appel)": "Test (one small call)", "Test en cours…": "Testing…", "L'IA répond": "The AI answers",
+  "fournisseur d'IA inconnu": "unknown AI provider", "l'adresse doit commencer par http:// ou https://": "the address must start with http:// or https://", "il manque la clé de l'API": "the API key is missing",
+  "il manque l'adresse de l'API": "the API address is missing", "il manque le nom du modèle": "the model name is missing", "l'IA est configurée par le serveur": "the AI is set up by the server",
+
   "Devise": "Currency", "Celle des prix que tu saisis. En changer ne convertit rien : 40 € deviennent 40 CHF.": "The one of the prices you type. Changing it converts nothing: €40 becomes CHF 40.", "devise invalide": "invalid currency",
   "Prix en magasin trouvé pour {a} vins sur {b}. Ils sont en euros : ils ne comptent pas dans la valeur de la cave.": "Shop price found for {a} of {b} wines. They are in euros, so they do not count in the value of the cellar.",
 

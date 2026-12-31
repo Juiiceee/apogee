@@ -89,6 +89,14 @@ To install it on your phone, open the address in Safari (iPhone) or Chrome (Andr
 
 ## Enabling the AI (optional)
 
+Open **Settings → Artificial intelligence**, pick a provider, paste your key, press *Test*, save. No restart. With Kve accounts, only an administrator can do it; with `KVE_AUTH=none` or `proxy`, anyone who can open Kve can.
+
+The key is kept in `ai.json`, in the data folder, readable by Kve only. It is never sent back to the browser, and it is not in the backups or the JSON export: after restoring on a new machine, type it again.
+
+### With environment variables
+
+If you prefer variables, they win: as soon as `KVE_AI_PROVIDER` is set, Settings no longer lets you change the AI.
+
 `docker-compose.yml` has one ready-made block per provider. Uncomment **exactly one** block (all of its lines, by removing the leading `# `), put your key in it, then run `docker compose up -d` again.
 
 | Block | Provider | You need |
@@ -127,7 +135,7 @@ You sign in once inside the container (`docker exec -it kve claude`, then `/logi
 
 ## Configuration
 
-Everything is set through environment variables in `docker-compose.yml`.
+Set through environment variables in `docker-compose.yml`. The AI, the currency and the shop prices are chosen in the app.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -137,7 +145,7 @@ Everything is set through environment variables in `docker-compose.yml`.
 | `KVE_LANG` | `fr` | Default language, `fr` or `en`. Each device can switch in Settings. The AI answers in the chosen language. |
 | `KVE_AUTH` | `local` | `local`: Kve accounts. `none`: no login, only if access is already restricted (VPN, Tailscale). `proxy`: user name taken from a header set by your auth proxy. |
 | `KVE_AUTH_HEADER` | `Remote-User` | Header read in `proxy` mode. |
-| `KVE_AI_PROVIDER` | `none` | `none`, `anthropic` or `openai_compat`. |
+| `KVE_AI_PROVIDER` | chosen in Settings | `none`, `anthropic` or `openai_compat`. Once set, the AI can no longer be changed in Settings. |
 | `KVE_AI_API_KEY` | — | Required for `anthropic`, optional for `openai_compat`. |
 | `KVE_AI_BASE_URL` | Anthropic API | Required for `openai_compat`. |
 | `KVE_AI_MODEL` | `claude-opus-5-5` | Required for `openai_compat`. |
@@ -204,7 +212,7 @@ See [`docs/REVERSE_PROXY.md`](docs/REVERSE_PROXY.md) for Caddy, Traefik and ngin
 - **Nothing leaves your machine** unless you enable the AI: no analytics, no third-party fonts or scripts. With the AI on, data is sent only when you press a button (see [Enabling the AI](#enabling-the-ai-optional) for what each one sends).
 - **Passwords** are hashed with Argon2id. Five wrong attempts lock the user name for a minute.
 - **Sessions** use an HttpOnly, SameSite cookie (Secure when `KVE_BASE_URL` is HTTPS). The database stores only a SHA-256 hash of each session token, so a copy of the database cannot be used to sign in.
-- **Your API key** stays in your environment. It is never written to the database, the logs or the backups.
+- **Your API key** stays in `ai.json` in the data folder (readable by Kve only), or in your environment. It is never written to the database, the logs or the backups, and never sent back to the browser.
 
 Found a security issue? Please open a [private security advisory](https://github.com/Juiiceee/kve/security/advisories/new) rather than a public issue.
 

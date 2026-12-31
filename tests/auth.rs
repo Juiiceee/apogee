@@ -547,3 +547,26 @@ async fn account_routes_need_a_json_content_type() {
     // Nothing was created: the first account can still be.
     assert_eq!(a.call("GET", "/api/auth", None, &[]).await.json["setup"], true);
 }
+
+#[tokio::test]
+async fn only_admins_set_up_the_ai() {
+    let a = app(AuthMode::Local);
+    let account = json!({"username": "lou", "password": "motdepasse"});
+    let lou = session(&a.call("POST", "/api/auth/setup", Some(account), &[]).await);
+    let ana = json!({"username": "ana", "password": "motdepasse"});
+    a.as_user(&lou, "POST", "/api/users", Some(ana.clone())).await;
+    let ana = session(&a.call("POST", "/api/auth/login", Some(ana), &[]).await);
+    let none = || Some(json!({"provider": "none"}));
+    for (method, path, body) in [
+        ("GET", "/api/ai/settings", None),
+        ("PUT", "/api/ai/settings", none()),
+        ("POST", "/api/ai/settings/test", none()),
+    ] {
+        let r = a.call(method, path, body.clone(), &[]).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        let r = a.as_user(&ana, method, path, body).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+    let r = a.as_user(&lou, "PUT", "/api/ai/settings", none()).await;
+    assert_eq!(r.status, StatusCode::OK);
+}
