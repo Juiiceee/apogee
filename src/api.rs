@@ -381,9 +381,6 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
         "/api/export" => {
             return with_tx(st, db::export).await.map(|v| json_response(StatusCode::OK, &v));
         }
-        "/api/tidy" => {
-            return with_tx(st, db::tidy).await.map(|v| json_response(StatusCode::OK, &v));
-        }
         // Rate from the current currency to another; `null` if unknown or out of reach: the user types it.
         p if p.starts_with("/api/rate/") => {
             let to = p.trim_start_matches("/api/rate/");
@@ -491,6 +488,7 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
             let seg: Vec<&str> = seg.iter().map(String::as_str).collect();
             Ok(match (method.as_str(), seg.as_slice()) {
                 ("POST", ["wines"]) => Some(db::insert_wine(c, &body)?),
+                ("POST", ["tidy"]) => Some(db::tidy(c, &body)?),
                 ("POST", ["places"]) => db::suggest_places(c, &body)?,
                 ("PUT", ["settings"]) => Some(db::save_settings(c, &body)?),
                 ("PUT", ["prices"]) => Some(db::save_prices_enabled(c, &body)?),
@@ -566,6 +564,10 @@ async fn api_route(st: Shared, method: &Method, path: &str, body: Map<String, Va
                 ("POST", ["zones"]) => Some(db::insert_zone(c, &body)?),
                 ("PUT", ["zones", z]) => match id(z) {
                     Some(z) => Some(db::update_zone(c, z, &body)?),
+                    None => None,
+                },
+                ("PUT", ["zones", z, "order"]) => match id(z) {
+                    Some(z) => db::save_zone_order(c, z, &body)?,
                     None => None,
                 },
                 ("DELETE", ["zones", z]) => match id(z) {

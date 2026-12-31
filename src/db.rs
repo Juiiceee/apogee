@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde_json::{Map, Value, json};
 
 use crate::compat::{self, from_sql, get, py_float, py_int, require, sql_f64, sql_or, to_sql, truthy};
-use crate::domain::{self, Kind, Placed, Slot, StockedWine, ZoneDims};
+use crate::domain::{self, Criterion, Kind, Orders, Placed, Slot, StockedWine, ZoneDims};
 use crate::error::ApiError;
 use crate::prices::{Offer, Wanted};
 use crate::{shopping, stock, taste};
@@ -100,9 +100,13 @@ CREATE TABLE price_links (
 /// v10 = settings of the household chosen in the app, one row per setting.
 const SCHEMA_V10: &str = "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 
+/// v11 = what each zone is sorted by: criteria separated by commas, NULL = by likeness.
+const SCHEMA_V11: &str = "ALTER TABLE zones ADD COLUMN sort_by TEXT;";
+
 /// Migrations in order: migration at index i goes from version i to i + 1.
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10,
+    SCHEMA_V11,
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -659,7 +663,7 @@ pub fn add_bottles(
             let mut placed = placed_bottles(conn)?;
             placed.extend(chosen.iter().map(|&slot| Placed { kind: w.clone(), slot }));
             let rest = qty.saturating_sub(chosen.len());
-            slots.extend(domain::choose_slots(&mut free, &mut placed, &w, rest));
+            slots.extend(domain::place(&mut free, &mut placed, &w, rest, &zone_orders(conn)?));
         }
     }
     let added = now();
@@ -689,7 +693,7 @@ pub fn suggest_places(conn: &Connection, body: &Map<String, Value>) -> Result<Op
             Value::Null => {
                 let fields = clean_wine(item)?;
                 let f = |k: &str| fields.iter().find(|(n, _)| *n == k).map_or(&Sql::Null, |(_, v)| v);
-                kind(-new_id, ["color", "appellation", "region", "drink_until"].map(f))
+                kind(-new_id, KIND_FIELDS.map(f))
             }
             id => match wine_kind(conn, py_int(id)?)? {
                 Some(w) => w,
@@ -702,10 +706,11 @@ pub fn suggest_places(conn: &Connection, body: &Map<String, Value>) -> Result<Op
         let qty = usize::try_from(domain::clamp_quantity(quantity(item)?)).unwrap_or(1);
         todo.push((w, qty.saturating_sub(chosen.len())));
     }
+    let orders = zone_orders(conn)?;
     let mut out = Vec::new();
     for (w, n) in todo {
         let around = placed.len();
-        let slots = domain::choose_slots(&mut free, &mut placed, &w, n);
+        let slots = domain::place(&mut free, &mut placed, &w, n, &orders);
         let why = slots
             .first()
             .and_then(|&s| domain::slot_reason(&placed[..around], &w, s));
@@ -722,25 +727,51 @@ pub fn suggest_places(conn: &Connection, body: &Map<String, Value>) -> Result<Op
     }))
 }
 
-fn kind(wine: i64, [color, appellation, region, until]: [&Sql; 4]) -> Kind {
+/// The columns that `kind` reads, in its order.
+const KIND_FIELDS: [&str; 8] = [
+    "color",
+    "appellation",
+    "region",
+    "drink_until",
+    "drink_from",
+    "drink_peak",
+    "producer",
+    "vintage",
+];
+
+fn kind(wine: i64, [color, appellation, region, until, from, peak, producer, vintage]: [&Sql; 8]) -> Kind {
+    let int = |v: &Sql| match v {
+        Sql::Integer(y) => Some(*y),
+        _ => None,
+    };
+    let maturity = domain::maturity(int(from), int(peak), int(until), current_year());
     Kind {
         wine,
         color: opt_str(color).unwrap_or_else(|| "red".into()),
         appellation: opt_str(appellation),
         region: opt_str(region),
-        drink_until: match until {
-            Sql::Integer(y) => Some(*y),
-            _ => None,
-        },
+        drink_until: int(until),
+        stage: domain::stage(maturity),
+        producer: opt_str(producer),
+        vintage: int(vintage),
     }
+}
+
+/// The `kind` of a row that starts with the id of the wine, then `KIND_FIELDS`.
+fn row_kind(r: &rusqlite::Row<'_>) -> rusqlite::Result<Kind> {
+    let mut v = Vec::with_capacity(KIND_FIELDS.len());
+    for i in 1..=KIND_FIELDS.len() {
+        v.push(r.get::<_, Sql>(i)?);
+    }
+    Ok(kind(r.get(0)?, std::array::from_fn(|i| &v[i])))
 }
 
 fn wine_kind(conn: &Connection, id: i64) -> Result<Option<Kind>, ApiError> {
     Ok(conn
         .query_row(
-            "SELECT color, appellation, region, drink_until FROM wines WHERE id = ?",
+            &format!("SELECT id, {} FROM wines WHERE id = ?", KIND_FIELDS.join(", ")),
             [id],
-            |r| Ok(kind(id, [&r.get(0)?, &r.get(1)?, &r.get(2)?, &r.get(3)?])),
+            row_kind,
         )
         .optional()?)
 }
@@ -752,29 +783,67 @@ fn placed_bottles(conn: &Connection) -> Result<Vec<Placed>, ApiError> {
 /// The same with the id of each bottle.
 fn bottles_in_place(conn: &Connection) -> Result<Vec<(i64, Placed)>, ApiError> {
     Ok(conn
-        .prepare(
-            "SELECT w.id, w.color, w.appellation, w.region, w.drink_until, b.zone_id, b.row, b.col, b.id
+        .prepare(&format!(
+            "SELECT w.id, {}, b.zone_id, b.row, b.col, b.id
              FROM bottles b JOIN wines w ON w.id = b.wine_id
              WHERE b.status = 'in' AND b.zone_id IS NOT NULL AND b.row IS NOT NULL AND b.col IS NOT NULL
              ORDER BY b.id",
-        )?
+            KIND_FIELDS.map(|f| format!("w.{f}")).join(", ")
+        ))?
         .query_map([], |r| {
             let placed = Placed {
-                kind: kind(r.get(0)?, [&r.get(1)?, &r.get(2)?, &r.get(3)?, &r.get(4)?]),
+                kind: row_kind(r)?,
                 slot: Slot {
-                    zone_id: r.get(5)?,
-                    row: r.get(6)?,
-                    col: r.get(7)?,
+                    zone_id: r.get(9)?,
+                    row: r.get(10)?,
+                    col: r.get(11)?,
                 },
             };
-            Ok((r.get(8)?, placed))
+            Ok((r.get(12)?, placed))
         })?
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// `GET /api/tidy`: the moves that put each zone in its best order. A bottle never changes zone: the one it is in
+fn parse_order(text: &str) -> Vec<Criterion> {
+    text.split(',').filter_map(Criterion::parse).collect()
+}
+
+fn zone_orders(conn: &Connection) -> Result<Orders, ApiError> {
+    Ok(conn
+        .prepare("SELECT id, sort_by FROM zones WHERE sort_by IS NOT NULL")?
+        .query_map([], |r| Ok((r.get(0)?, parse_order(&r.get::<_, String>(1)?))))?
+        .filter(|r| !matches!(r, Ok((_, by)) if by.is_empty()))
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// `PUT /api/zones/:id/order`: `{"by": ["stage", "color"]}`; an empty list goes back to the likeness of the wines.
+pub fn save_zone_order(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let invalid = || ApiError::bad("critères de rangement invalides");
+    let by = get(body, "by").as_array().ok_or_else(invalid)?;
+    let names: Vec<&str> = by.iter().filter_map(Value::as_str).collect();
+    let once = names.iter().collect::<HashSet<_>>().len() == by.len();
+    if !once || !names.iter().all(|n| Criterion::parse(n).is_some()) {
+        return Err(invalid());
+    }
+    let text = (!names.is_empty()).then(|| names.join(","));
+    let n = conn.execute("UPDATE zones SET sort_by = ? WHERE id = ?", params![text, id])?;
+    Ok((n > 0).then(ok))
+}
+
+/// The order of an exported zone (`sort_by`), if it has one.
+pub fn import_zone_order(conn: &Connection, id: i64, zone: &Map<String, Value>) -> Result<(), ApiError> {
+    if let Some(text) = get(zone, "sort_by").as_str() {
+        let by: Vec<&str> = text.split(',').collect();
+        save_zone_order(conn, id, json!({"by": by}).as_object().unwrap_or(&Map::new()))?;
+    }
+    Ok(())
+}
+
+/// `POST /api/tidy`: the moves that put each zone in its best order. A bottle never changes zone: the one it is in
 /// may have been chosen (a wine fridge), and the bottles « to place » have their own button.
-pub fn tidy(conn: &Connection) -> Result<Value, ApiError> {
+/// `{"started": [1]}`: zones being tidied, to be finished as announced.
+pub fn tidy(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
+    let started = get(body, "started").as_array().cloned().unwrap_or_default();
     let zones = conn
         .prepare("SELECT id, rows, cols FROM zones ORDER BY sort, id")?
         .query_map([], |r| {
@@ -786,6 +855,7 @@ pub fn tidy(conn: &Connection) -> Result<Value, ApiError> {
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let bottles = bottles_in_place(conn)?;
+    let orders = zone_orders(conn)?;
     let mut moves = Vec::new();
     for zone in zones {
         let here: Vec<_> = bottles
@@ -793,7 +863,9 @@ pub fn tidy(conn: &Connection) -> Result<Value, ApiError> {
             .filter(|(_, p)| p.slot.zone_id == zone.id)
             .cloned()
             .collect();
-        for (id, to) in domain::tidy(zone, &here) {
+        let by = orders.get(&zone.id).map_or(&[][..], Vec::as_slice);
+        let finish = started.contains(&zone.id.into());
+        for (id, to) in domain::tidy(zone, &here, by, finish) {
             moves.push(json!({"bottle_id": id, "zone_id": to.zone_id, "row": to.row, "col": to.col}));
         }
     }
@@ -979,9 +1051,10 @@ pub fn autoplace(conn: &Connection, body: &Map<String, Value>) -> Result<Value, 
     let zone = get(body, "zone_id");
     let filter = if truthy(zone) { Some(to_sql(zone)?) } else { None };
     let (mut free, mut placed) = (free_slots(conn, filter.as_ref())?, placed_bottles(conn)?);
+    let orders = zone_orders(conn)?;
     for same in loose.chunk_by(|a, b| a.1 == b.1) {
         let Some(w) = wine_kind(conn, same[0].1)? else { continue };
-        let slots = domain::choose_slots(&mut free, &mut placed, &w, same.len());
+        let slots = domain::place(&mut free, &mut placed, &w, same.len(), &orders);
         for (&(bid, _), slot) in same.iter().zip(slots) {
             set_place(conn, bid, Some(slot))?;
         }

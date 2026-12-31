@@ -3,7 +3,7 @@
 //! `maturity` and `guess_garde` are exact copies of the front-end functions (`web/app.js`), which keeps
 //! its own version since phase 1. Tests compare them with the JS outputs (`tests/fixtures/js_domain.json`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 /// Accepted colours. Any other value becomes `red` when written.
@@ -285,6 +285,70 @@ pub struct Kind {
     pub appellation: Option<String>,
     pub region: Option<String>,
     pub drink_until: Option<i64>,
+    /// How soon to drink it, 0 = now (see `stage`).
+    pub stage: i64,
+    pub producer: Option<String>,
+    pub vintage: Option<i64>,
+}
+
+/// The soonest to drink first; the wines without a window last.
+pub fn stage(m: Maturity) -> i64 {
+    use Maturity::*;
+    [Past, Soon, Peak, Ready, Wait, Unknown]
+        .iter()
+        .position(|&x| x == m)
+        .map_or(0, |i| i as i64)
+}
+
+/// What a zone can be sorted by. The user picks several, in order: each one sorts inside the groups of the previous.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Criterion {
+    Color,
+    Stage,
+    Region,
+    Producer,
+    Vintage,
+}
+
+impl Criterion {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "color" => Self::Color,
+            "stage" => Self::Stage,
+            "region" => Self::Region,
+            "producer" => Self::Producer,
+            "vintage" => Self::Vintage,
+            _ => return None,
+        })
+    }
+
+    /// (unknown, number, text): the wines without this information come last.
+    fn key(self, k: &Kind) -> (bool, i64, String) {
+        let text = |v: &Option<String>| {
+            let v = v.as_deref().unwrap_or_default().trim().to_lowercase();
+            (v.is_empty(), 0, v)
+        };
+        match self {
+            Self::Color => {
+                let rank = ["red", "rose", "white", "sparkling", "sweet", "fortified"];
+                let i = rank.iter().position(|c| *c == k.color).unwrap_or(rank.len());
+                (false, i as i64, String::new())
+            }
+            Self::Stage => (false, k.stage, String::new()),
+            Self::Region => text(&k.region),
+            Self::Producer => text(&k.producer),
+            Self::Vintage => (k.vintage.is_none(), k.vintage.unwrap_or(0), String::new()),
+        }
+    }
+}
+
+/// The criteria chosen for each zone; the others follow the likeness of the wines.
+pub type Orders = HashMap<i64, Vec<Criterion>>;
+
+type SortKey = Vec<(bool, i64, String)>;
+
+fn sort_key(k: &Kind, by: &[Criterion]) -> SortKey {
+    by.iter().map(|c| c.key(k)).collect()
 }
 
 #[derive(Debug, Clone)]
@@ -392,6 +456,63 @@ pub fn choose_slots(free: &mut Vec<Slot>, placed: &mut Vec<Placed>, w: &Kind, n:
     out
 }
 
+/// Like `choose_slots`, but in a zone with an order of its own, the slot is the one that breaks this order the least.
+pub fn place(free: &mut Vec<Slot>, placed: &mut Vec<Placed>, w: &Kind, n: usize, orders: &Orders) -> Vec<Slot> {
+    let mut slots = choose_slots(free, placed, w, n);
+    for slot in &mut slots {
+        let Some(by) = orders.get(&slot.zone_id) else { continue };
+        let key = sort_key(w, by);
+        let others: Vec<(Slot, SortKey)> = placed
+            .iter()
+            .filter(|p| p.slot.zone_id == slot.zone_id && p.slot != *slot)
+            .map(|p| (p.slot, sort_key(&p.kind, by)))
+            .collect();
+        let rank = |s: Slot| {
+            let at = (s.row, s.col);
+            let wrong = |(o, k): &&(Slot, SortKey)| if (o.row, o.col) < at { *k > key } else { *k < key };
+            (others.iter().filter(wrong).count(), at)
+        };
+        let here = |f: &&mut Slot| f.zone_id == slot.zone_id;
+        if let Some(best) = free.iter_mut().filter(here).min_by_key(|f| rank(**f))
+            && rank(*best) < rank(*slot)
+        {
+            if let Some(p) = placed.iter_mut().find(|p| p.slot == *slot) {
+                p.slot = *best;
+            }
+            std::mem::swap(best, slot);
+        }
+    }
+    slots
+}
+
+/// Slots of a zone sorted by `by`, read like a page. Each group of the first criterion starts a row if they all can.
+fn sorted_target(zone: ZoneDims, wines: &[(&Kind, usize)], by: &[Criterion]) -> Vec<Placed> {
+    let mut groups: Vec<Vec<&Kind>> = Vec::new();
+    for &(k, n) in wines {
+        let same = |g: &&mut Vec<&Kind>| g.first().is_some_and(|f| by[0].key(f) == by[0].key(k));
+        match groups.last_mut().filter(same) {
+            Some(g) => g.extend(vec![k; n]),
+            None => groups.push(vec![k; n]),
+        }
+    }
+    let cols = usize::try_from(zone.cols).unwrap_or(1).max(1);
+    let rows: usize = groups.iter().map(|g| g.len().div_ceil(cols)).sum();
+    let own_rows = i64::try_from(rows).is_ok_and(|r| r <= zone.rows);
+    let (slots, mut i) = (free_slots(&[zone], &HashSet::new()), 0);
+    let mut out = Vec::new();
+    for g in groups {
+        for k in g {
+            let Some(&slot) = slots.get(i) else { return out };
+            out.push(Placed { kind: k.clone(), slot });
+            i += 1;
+        }
+        if own_rows {
+            i = i.next_multiple_of(cols);
+        }
+    }
+    out
+}
+
 /// How well a zone is arranged, by the rules of `choose_slots`: the higher, the closer the bottles that go together.
 fn layout_score(placed: &[Placed]) -> i64 {
     let pairs = placed
@@ -412,11 +533,12 @@ fn layout_score(placed: &[Placed]) -> i64 {
         .sum()
 }
 
-/// Moves (bottle, new slot) that put one zone in its best order; none if it is as good already.
+/// Moves (bottle, new slot) that put one zone in order: by the criteria `by`, or by likeness if there are none.
+/// Nothing moves if it is as good already; with `finish`, a sorted zone still goes to the exact places announced.
 ///
 /// The target depends on which bottles are there, not on where they are: moves made one at a time, and stopped
 /// at any point, lead to the same end.
-pub fn tidy(zone: ZoneDims, bottles: &[(i64, Placed)]) -> Vec<(i64, Slot)> {
+pub fn tidy(zone: ZoneDims, bottles: &[(i64, Placed)], by: &[Criterion], finish: bool) -> Vec<(i64, Slot)> {
     let mut wines: Vec<(&Kind, usize)> = Vec::new();
     for (_, p) in bottles {
         match wines.iter_mut().find(|(k, _)| k.wine == p.kind.wine) {
@@ -424,23 +546,30 @@ pub fn tidy(zone: ZoneDims, bottles: &[(i64, Placed)]) -> Vec<(i64, Slot)> {
             None => wines.push((&p.kind, 1)),
         }
     }
-    let name = |v: &Option<String>| v.as_deref().unwrap_or_default().trim().to_lowercase();
-    wines.sort_by_cached_key(|(k, _)| {
-        (
-            k.color.clone(),
-            name(&k.region),
-            name(&k.appellation),
-            k.drink_until,
-            k.wine,
-        )
-    });
-    let (mut free, mut target) = (free_slots(&[zone], &HashSet::new()), Vec::new());
-    for (k, n) in wines {
-        choose_slots(&mut free, &mut target, k, n);
-    }
     let now: Vec<Placed> = bottles.iter().map(|(_, p)| p.clone()).collect();
-    if layout_score(&now) >= layout_score(&target) {
-        return Vec::new();
+    let mut target = Vec::new();
+    if by.is_empty() {
+        wines.sort_by_cached_key(|(k, _)| {
+            let region = sort_key(k, &[Criterion::Region]);
+            let appellation = k.appellation.as_deref().unwrap_or_default().trim().to_lowercase();
+            (k.color.clone(), region, appellation, k.drink_until, k.wine)
+        });
+        let mut free = free_slots(&[zone], &HashSet::new());
+        for (k, n) in wines {
+            choose_slots(&mut free, &mut target, k, n);
+        }
+        if layout_score(&now) >= layout_score(&target) {
+            return Vec::new();
+        }
+    } else {
+        let mut read: Vec<&Placed> = now.iter().collect();
+        read.sort_by_key(|p| (p.slot.row, p.slot.col));
+        // A hole left by a bottle that was drunk is not a reason to move all the others.
+        if !finish && read.is_sorted_by_key(|p| sort_key(&p.kind, by)) {
+            return Vec::new();
+        }
+        wines.sort_by_cached_key(|(k, _)| (sort_key(k, by), k.drink_until, k.wine));
+        target = sorted_target(zone, &wines, by);
     }
     // The bottles of a wine are interchangeable: those already on one of its slots stay.
     let mut moving = Vec::new();
@@ -543,6 +672,19 @@ mod tests {
 
     #[test]
     fn tidy_can_stop_and_resume() {
+        use Criterion::*;
+        for by in [
+            &[][..],
+            &[Color, Region],
+            &[Region, Color],
+            &[Producer],
+            &[Stage, Color],
+        ] {
+            stop_and_resume(by);
+        }
+    }
+
+    fn stop_and_resume(by: &[Criterion]) {
         let zone = ZoneDims {
             id: 1,
             rows: 3,
@@ -552,8 +694,12 @@ mod tests {
         for pick in 0..3 {
             let mut bottles = zone_of(zone, &MIXED);
             let start: Vec<Placed> = bottles.iter().map(|(_, p)| p.clone()).collect();
-            let mut left = tidy(zone, &bottles);
-            assert!(!left.is_empty());
+            let mut left = tidy(zone, &bottles, by, false);
+            assert_eq!(
+                left.is_empty(),
+                by == [Criterion::Producer],
+                "nothing to sort by: nothing moves"
+            );
             while let Some(&(id, to)) = left.get(pick % left.len().max(1)) {
                 let at = |s: Slot| move |(_, p): &(i64, Placed)| p.slot == s;
                 let i = bottles.iter().position(|b| b.0 == id).unwrap();
@@ -562,15 +708,68 @@ mod tests {
                     bottles[j].1.slot = from;
                 }
                 bottles[i].1.slot = to;
-                let next = tidy(zone, &bottles);
+                let next = tidy(zone, &bottles, by, false);
                 assert!(next.len() < left.len(), "a step never undoes another");
                 left = next;
             }
             let end: Vec<Placed> = bottles.iter().map(|(_, p)| p.clone()).collect();
-            assert!(layout_score(&end) > layout_score(&start));
+            if by.is_empty() {
+                assert!(layout_score(&end) > layout_score(&start));
+            }
             let used: HashSet<Slot> = end.iter().map(|p| p.slot).collect();
             assert_eq!(used.len(), MIXED.len());
         }
+    }
+
+    #[test]
+    fn criteria_sort_like_a_page() {
+        use Criterion::*;
+        let zone = ZoneDims {
+            id: 1,
+            rows: 3,
+            cols: 4,
+        };
+        let mut bottles = zone_of(zone, &MIXED[..8]);
+        for (id, to) in tidy(zone, &bottles, &[Color, Region], false) {
+            bottles[usize::try_from(id - 1).unwrap()].1.slot = to;
+        }
+        let read = |bottles: &[(i64, Placed)]| {
+            let mut all: Vec<_> = bottles.iter().map(|(_, p)| p).collect();
+            all.sort_by_key(|p| (p.slot.row, p.slot.col));
+            all.iter().map(|p| (p.kind.wine, p.slot.row)).collect::<Vec<_>>()
+        };
+        // Reds (Bordeaux, then Rhône) over two rows, whites (Alsace, then Loire) on their own.
+        let sorted = [(1, 0), (1, 0), (5, 0), (3, 0), (3, 1), (4, 2), (2, 2), (2, 2)];
+        assert_eq!(read(&bottles), sorted);
+
+        // A new bottle goes with its group without moving the others; a drunk one leaves a hole.
+        let orders = Orders::from([(1, vec![Color, Region])]);
+        let mut placed: Vec<Placed> = bottles.iter().map(|(_, p)| p.clone()).collect();
+        let used = placed.iter().map(|p| p.slot).collect();
+        let mut free = free_slots(&[zone], &used);
+        let w = Kind {
+            wine: 9,
+            color: "red".into(),
+            region: Some("Rhône".into()),
+            ..Kind::default()
+        };
+        assert_eq!(
+            place(&mut free, &mut placed, &w, 1, &orders),
+            [Slot {
+                zone_id: 1,
+                row: 1,
+                col: 1
+            }]
+        );
+        assert!(
+            !free.contains(&Slot {
+                zone_id: 1,
+                row: 1,
+                col: 1
+            }) && free.len() == 3
+        );
+        bottles.remove(0);
+        assert_eq!(tidy(zone, &bottles, &[Color, Region], false), []);
     }
 
     #[test]
@@ -665,6 +864,7 @@ mod tests {
             appellation: Some(appellation.into()),
             region: None,
             drink_until: Some(until),
+            ..Kind::default()
         }
     }
 

@@ -233,9 +233,12 @@ const EN = {
   "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Kve.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
 
   // Guided tidy-up
-  "Remettre la cave en ordre": "Put the cellar in order", "Ta cave est en ordre": "Your cellar is in order", "Les bouteilles qui vont ensemble sont côte à côte.": "The bottles that go together are side by side.",
-  "bouteille à déplacer": "bottle to move", "bouteilles à déplacer": "bottles to move", "Rien ne change tant que tu ne commences pas.": "Nothing changes until you start.", "Avant": "Before", "Après": "After",
-  "Chaque bouteille reste dans sa zone.": "Each bottle stays in its zone.", "Commencer": "Start", "Encore {n}": "{n} left", "Prends-la en {a}, pose-la en {b}.": "Take it from {a}, put it in {b}.",
+  "Remettre la cave en ordre": "Put the cellar in order", "Ta cave est en ordre": "Your cellar is in order", "Chaque bouteille est à sa place.": "Every bottle is in its place.",
+  "bouteille à déplacer": "bottle to move", "bouteilles à déplacer": "bottles to move", "Aucune ne bouge tant que tu ne commences pas.": "None moves until you start.", "Rien à déplacer : elle est déjà en ordre.": "Nothing to move: it is already in order.", "Avant": "Before", "Après": "After",
+  "Chaque bouteille reste dans sa zone. Les prochaines que tu ajoutes suivront le même rangement.": "Each bottle stays in its zone. The next ones you add will follow the same order.",
+  "Ranger cette zone": "Sort this zone", "Les vins qui se ressemblent": "Similar wines together", "À boire d'abord": "Drink first", "Par couleur": "By colour", "Par région": "By region", "Sur mesure": "Custom",
+  "Domaine": "Producer", "critères de rangement invalides": "invalid sorting criteria",
+  "Touche les critères dans l'ordre : le premier fait les groupes, le suivant range à l'intérieur.": "Tap the criteria in order: the first one makes the groups, the next one sorts inside them.", "Commencer": "Start", "Encore {n}": "{n} left", "Prends-la en {a}, pose-la en {b}.": "Take it from {a}, put it in {b}.",
   "« {w} », qui s'y trouve, va en {a}.": "“{w}”, which is there, goes to {a}.", "Tu peux toucher une autre bouteille pour commencer par elle.": "You can tap another bottle to start with it.",
   "C'est fait": "Done", "Continuer plus tard": "Continue later",
 

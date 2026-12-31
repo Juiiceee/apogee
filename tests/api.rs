@@ -146,7 +146,7 @@ async fn fresh_db_has_default_zone_and_empty_cellar() {
     let s = a.state().await;
     assert_eq!(
         s["zones"],
-        json!([{"id": 1, "name": "Casier", "kind": "grid", "rows": 4, "cols": 6, "sort": 0}])
+        json!([{"id": 1, "name": "Casier", "kind": "grid", "rows": 4, "cols": 6, "sort": 0, "sort_by": null}])
     );
     assert_eq!(s["wines"], json!([]));
     assert_eq!(s["ai"], json!(true));
@@ -1678,7 +1678,7 @@ async fn tidy_guides_one_move_at_a_time() {
     let before = a.state().await["bottles"].clone();
     let mut left = usize::MAX;
     loop {
-        let plan = a.send("GET", "/api/tidy", None).await.json();
+        let plan = a.ok("POST", "/api/tidy", json!({})).await;
         let moves = plan["moves"].as_array().expect("moves").clone();
         if left == usize::MAX {
             assert!(!moves.is_empty());
@@ -1697,4 +1697,73 @@ async fn tidy_guides_one_move_at_a_time() {
             .iter()
             .all(|b| b["zone_id"] == 1)
     );
+}
+
+#[tokio::test]
+async fn each_zone_has_its_own_order() {
+    let a = app();
+    a.ok(
+        "POST",
+        "/api/zones",
+        json!({"name": "Frigo", "kind": "shelves", "rows": 2, "cols": 3}),
+    )
+    .await;
+    for bad in [
+        json!({}),
+        json!({"by": ["price"]}),
+        json!({"by": ["color", "color"]}),
+        json!({"by": [1]}),
+    ] {
+        assert_eq!(
+            a.send("PUT", "/api/zones/2/order", Some(bad)).await.status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let r = a
+        .send("PUT", "/api/zones/99/order", Some(json!({"by": ["color"]})))
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    a.ok("PUT", "/api/zones/2/order", json!({"by": ["stage", "color"]}))
+        .await;
+
+    // To drink in ten years, then now, side by side in both zones.
+    let y = year();
+    for (from, until) in [(y + 10, y + 20), (y - 5, y - 1), (y + 10, y + 20), (y - 5, y - 1)] {
+        a.ok(
+            "POST",
+            "/api/wines",
+            json!({"name": from, "color": "red", "drink_from": from, "drink_until": until, "quantity": 1}),
+        )
+        .await;
+    }
+    for (id, zone, col) in [(1, 2, 0), (2, 2, 1), (3, 1, 0), (4, 1, 1)] {
+        a.ok(
+            "POST",
+            &format!("/api/bottles/{id}/move"),
+            json!({"zone_id": zone, "row": 0, "col": col}),
+        )
+        .await;
+    }
+    let plan = a.ok("POST", "/api/tidy", json!({})).await;
+    assert_eq!(
+        plan["moves"],
+        json!([{"bottle_id": 2, "zone_id": 2, "row": 0, "col": 0}, {"bottle_id": 1, "zone_id": 2, "row": 1, "col": 0}])
+    );
+
+    // Once the first bottle is moved the zone is sorted, but the plan announced is followed to its end.
+    a.ok("POST", "/api/bottles/2/move", json!({"zone_id": 2, "row": 0, "col": 0}))
+        .await;
+    assert_eq!(a.ok("POST", "/api/tidy", json!({})).await["moves"], json!([]));
+    assert_eq!(
+        a.ok("POST", "/api/tidy", json!({"started": [2]})).await["moves"][0]["row"],
+        1
+    );
+
+    // The order goes with the export.
+    let export = a.send("GET", "/api/export", None).await.json();
+    let b = app();
+    b.ok("POST", "/api/import/apogee", export).await;
+    assert_eq!(b.state().await["zones"][1]["sort_by"], "stage,color");
+    a.ok("PUT", "/api/zones/2/order", json!({"by": []})).await;
+    assert_eq!(a.state().await["zones"][1]["sort_by"], Value::Null);
 }

@@ -102,6 +102,7 @@ pub fn import_native(
                 )?;
                 if empty {
                     db::update_zone(conn, t.0, z).map_err(|e| at_line(i, e))?;
+                    db::import_zone_order(conn, t.0, z)?;
                     read(t.0)?
                 } else {
                     t
@@ -109,7 +110,9 @@ pub fn import_native(
             }
             None => {
                 db::insert_zone(conn, z).map_err(|e| at_line(i, e))?;
-                read(conn.last_insert_rowid())?
+                let id = conn.last_insert_rowid();
+                db::import_zone_order(conn, id, z)?;
+                read(id)?
             }
         };
         if let Some(old) = int(get(z, "id")) {

@@ -515,6 +515,9 @@ label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-
 .place-line svg { width: 18px; height: 18px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
 .place-line[aria-expanded=true] svg { transform: rotate(180deg); }
 .slot.goal { outline: 3px solid var(--brass); outline-offset: 2px; }
+.tidy > .f { margin: 14px 0 0; }
+.tidy > .f ~ .zone { margin-top: 26px; }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sheet .tidy .zone-head h2 { font-size: 18px; margin: 0; }
 /* The buttons stay at the bottom of the panel, whatever the length of the text: « Done » can be pressed again and again. */
 #sheetBody:has(.tidy-step) { height: 100%; }
