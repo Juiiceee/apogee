@@ -233,6 +233,8 @@ const EN = {
   "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Kve.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
 
   // Shop prices
+  "C'est le même vin ?": "Is it the same wine?", "{a} sur {b}": "{a} of {b}", "Dans ta cave": "In your cellar", "En magasin": "In the shop", "Oui": "Yes", "C'est tout vu": "All done",
+  "Pour les « non », Kve cherche une autre page.": "For each “no”, Kve looks for another page.",
   "Prix en magasin": "Shop price", "Prix d'achat": "Purchase price", "Voir la page": "See the page", "Pas trouvé": "Not found", "Recherche en cours…": "Looking it up…",
   "relevé le {d}": "seen on {d}", "épuisé, dernier prix relevé le {d}": "sold out, last price seen on {d}",
   "C'est celui-ci ?": "Is it this one?", "Kve n'est pas sûr que ce soit ton vin.": "Kve is not sure this is your wine.", "Oui, c'est lui": "Yes, that's it", "Non": "No",
