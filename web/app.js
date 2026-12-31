@@ -918,7 +918,7 @@ async function askRate(to) {
   const { rate } = await api(`/api/rate/${to}`);
   const yes = await ask(t("Convertir tes prix en {c} ?", { c: to }),
     t(rate ? "Taux du jour de la Banque centrale européenne. Vide le champ pour garder les montants tels quels." : "Pas de taux connu pour cette devise : saisis-le, ou laisse vide pour garder les montants tels quels."), t("Changer"),
-    { more: `<label class="f">${t("1 {a} en {b}", { a: currency(), b: to })}<input type="number" id="askRate" inputmode="decimal" step="any" min="0" value="${rate ? Number(rate.toPrecision(6)) : ""}"></label>` });
+    { more: `<label class="f mt">${t("1 {a} en {b}", { a: currency(), b: to })}<input type="number" id="askRate" inputmode="decimal" step="any" min="0" value="${rate ? Number(rate.toPrecision(6)) : ""}"></label>` });
   return yes ? Number($("#askRate").value) || null : false;
 }
 function currencies() {
