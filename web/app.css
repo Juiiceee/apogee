@@ -313,6 +313,7 @@ h2.section small { font: 500 13px var(--sans); letter-spacing: 0; color: var(--m
 .tab-user .who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-user .who small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 40px; margin-top: 10px; }
+#users { gap: 10px; }
 .row-wine { display: flex; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .row-wine .thumb { width: 52px; height: 64px; border-radius: 12px; flex: none; overflow: hidden; display: grid; place-items: center; background: var(--card); }
 .row-wine .thumb img { width: 100%; height: 100%; object-fit: cover; }
