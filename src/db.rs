@@ -1439,7 +1439,7 @@ pub fn save_settings(conn: &Connection, body: &Map<String, Value>) -> Result<Val
         Value::Null => None,
         v => Some(
             v.as_f64()
-                .filter(|r| (1e-6..=1e6).contains(r))
+                .filter(|r| (1e-9..=1e9).contains(r))
                 .ok_or_else(|| ApiError::bad("taux invalide"))?,
         ),
     };
