@@ -493,7 +493,7 @@ label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-
 /* The close button floats: without this, the whole step would be squeezed beside it. */
 .sheet:has(.tidy-step) .sheet-close { margin-bottom: -44px; }
 .tidy-step > .eyebrow, .tidy-step > h2 { padding-right: 56px; }
-.tidy-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding-top: 12px; background: var(--bg-2); }
+.tidy-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding-top: 12px; background: var(--bg-2); box-shadow: 0 60px 0 var(--bg-2); }
 .slot.picked { background: var(--ink); }
 .slot.picked .yr { color: var(--bg); }
 
