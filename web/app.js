@@ -1471,30 +1471,72 @@ async function onSlot(el) {
 }
 
 /* ---------- Guided tidy-up ---------- */
+const CRITERIA = {
+  stage: ["Quand la boire", "les plus pressées d'abord, celles qui attendent à la fin"],
+  color: ["Couleur", "rouges, rosés, blancs, bulles, liquoreux, puis mutés"],
+  region: ["Région", "par ordre alphabétique"],
+  producer: ["Domaine", "par ordre alphabétique"],
+  vintage: ["Millésime", "du plus vieux au plus jeune"],
+};
+const ORDERS = {
+  "": ["Par ressemblance", "Kve met côte à côte les vins proches : le même vin d'abord, puis la couleur, la garde et la région. Les rouges et les blancs partent chacun d'un bout."],
+  "stage,color,region": ["À boire d'abord", "Ce qu'il faut ouvrir bientôt est en haut à gauche, ce qui doit attendre est en bas. Ensuite par couleur, puis par région."],
+  "color,region,producer": ["Par couleur", "Les rouges, puis les rosés, les blancs, les bulles… Dans chaque couleur, par région, puis par domaine."],
+  "region,producer,stage": ["Par région", "Une région après l'autre. Dans chaque région, par domaine, puis les plus pressées d'abord."],
+  own: ["Sur mesure", "Tu choisis les critères et leur ordre."],
+};
 // Each move is saved as soon as it is made, and the server works out what is left from where the bottles are:
 // stopping and coming back later needs nothing more.
 async function openTidy() {
-  let { moves } = await api("/api/tidy");
+  let started = [];
+  const left = () => api("/api/tidy", "POST", { started });
+  let { moves } = await left();
   const placeOf = (b) => { const z = S.zones.find((x) => x.id === b.zone_id); return `${slotName(z, b.row, b.col)}${S.zones.length > 1 ? ` (${esc(z.name)})` : ""}`; };
   const bottle = (id) => S.bottles.find((b) => b.id === id);
   const at = (m) => S.bottles.find((b) => b.zone_id === m.zone_id && b.row === m.row && b.col === m.col);
   const still = (r, c, b) => slotHTML(b, "", "span");
-  const good = () => `<h2>${t("Ta cave est en ordre")}</h2><div class="sub">${t("Les bouteilles qui vont ensemble sont côte à côte.")}</div>
+  const custom = new Set();
+  // What the zone is sorted by: a ready-made order, or criteria picked one after the other.
+  const orderHTML = (z) => {
+    const by = z.sort_by || "", own = custom.has(z.id) || !(by in ORDERS), now = own ? "own" : by, list = by.split(",").filter(Boolean);
+    return `<details class="modes"><summary><span><small>${t("Rangement de cette zone")}</small><b>${t(ORDERS[now][0])}</b></span><em>${t("Changer")}</em></summary>
+      ${Object.entries(ORDERS).map(([k, [name, why]]) => `<button type="button" class="${k === now ? "on" : ""}" aria-pressed="${k === now}" data-order="${k}" data-zone="${z.id}"><b>${t(name)}</b><small>${t(why)}</small></button>`).join("")}</details>
+      ${own ? `<div class="picks" data-picks="${z.id}">${Object.entries(CRITERIA).map(([k, [name]]) => { const n = list.indexOf(k) + 1; return `<button type="button" class="chip ${n ? "on" : ""}" aria-pressed="${!!n}" data-by="${k}">${n ? `<b>${n}</b>` : ""}${t(name)}</button>`; }).join("")}</div>
+      ${list.length ? `<ol class="sub">${list.map((k) => `<li><b>${t(CRITERIA[k][0])}</b> : ${t(CRITERIA[k][1])}</li>`).join("")}</ol>` : ""}
+      <p class="sub">${t("Touche les critères dans l'ordre : le premier fait les groupes, le suivant range à l'intérieur.")}</p>` : `<p class="sub">${t(ORDERS[now][1])}</p>`}`;
+  };
+  const setOrder = async (id, by) => {
+    try { await api(`/api/zones/${id}/order`, "PUT", { by }); await reload(); ({ moves } = await left()); } catch (e) { toast(e.message, true); }
+    redraw(true);
+  };
+  // The panel stays where it was scrolled.
+  const redraw = (after) => { const top = $("#sheet").scrollTop; plan(after); $("#sheet").scrollTop = top; };
+  const good = () => `<h2>${t("Ta cave est en ordre")}</h2><div class="sub">${t("Chaque bouteille est à sa place.")}</div>
     <div class="form mt"><button class="btn primary" type="button" id="tidyEnd">${t("Fermer")}</button></div>`;
 
   function plan(after) {
     const target = new Map(moves.map((m) => [m.bottle_id, m]));
     const shown = after ? S.bottles.map((b) => ({ ...b, ...target.get(b.id) })) : S.bottles;
-    const zones = S.zones.filter((z) => moves.some((m) => m.zone_id === z.id));
-    $("#sheetBody").innerHTML = !moves.length ? good() : `<h2>${t("Remettre la cave en ordre")}</h2>
-      <div class="sub">${moves.length} ${pl(moves.length, "bouteille à déplacer", "bouteilles à déplacer")}. ${t("Rien ne change tant que tu ne commences pas.")}</div>
-      <div class="seg two mt">${[[false, "Avant"], [true, "Après"]].map(([k, l]) => `<button type="button" data-after="${k ? 1 : ""}" aria-pressed="${after === k}" class="${after === k ? "on" : ""}">${t(l)}</button>`).join("")}</div>
-      <div class="tidy mt">${zones.map((z) => zoneHTML(z, shown, still)).join("")}</div>
-      <p class="sub">${t("Chaque bouteille reste dans sa zone.")}</p>
-      <div class="form mt"><button class="btn primary" type="button" id="tidyGo">${t("Commencer")}</button></div>`;
-    $$("[data-after]").forEach((b) => b.onclick = () => plan(!!b.dataset.after));
-    $("#tidyGo")?.addEventListener("click", () => step(moves[0].bottle_id));
-    $("#tidyEnd")?.addEventListener("click", () => closeSheet());
+    const zones = S.zones.filter((z) => S.bottles.some((b) => b.zone_id === z.id));
+    $("#sheetBody").innerHTML = `<h2>${t("Remettre la cave en ordre")}</h2>
+      <div class="sub">${moves.length ? `${moves.length} ${pl(moves.length, "bouteille à déplacer", "bouteilles à déplacer")}. ${t("Aucune ne bouge tant que tu ne commences pas.")}` : t("Rien à déplacer : elle est déjà en ordre.")}</div>
+      <div class="tidy-top"><div class="seg two">${[[false, "Avant"], [true, "Après"]].map(([k, l]) => `<button type="button" data-after="${k ? 1 : ""}" aria-pressed="${after === k}" class="${after === k ? "on" : ""}">${t(l)}</button>`).join("")}</div></div>
+      <div class="tidy mt">${zones.map((z) => zoneHTML(z, shown, still) + orderHTML(z)).join("")}</div>
+      <p class="sub">${t("Chaque bouteille reste dans sa zone. Les prochaines que tu ajoutes suivront le même rangement.")}</p>
+      <div class="form tidy-foot"><button class="btn primary" type="button" id="tidyGo" ${moves.length ? "" : "disabled"}>${t("Commencer")}</button></div>`;
+    $$("[data-order]").forEach((o) => o.onclick = () => {
+      const id = Number(o.dataset.zone), own = o.dataset.order === "own";
+      own ? custom.add(id) : custom.delete(id);
+      own ? redraw(after) : setOrder(id, o.dataset.order.split(",").filter(Boolean));
+    });
+    $$("[data-by]").forEach((c) => c.onclick = () => {
+      const id = Number(c.parentElement.dataset.picks), k = c.dataset.by;
+      const list = (S.zones.find((z) => z.id === id).sort_by || "").split(",").filter(Boolean);
+      custom.add(id);
+      setOrder(id, list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
+    });
+    $$("[data-after]").forEach((b) => b.onclick = () => redraw(!!b.dataset.after));
+    $("#tidyGo").onclick = () => { started = [...new Set(moves.map((m) => m.zone_id))]; step(moves[0].bottle_id); };
   }
 
   function step(id) {
@@ -1518,9 +1560,10 @@ async function openTidy() {
     $("#tidyDone").onclick = (e) => send(e.currentTarget, async () => {
       await api(`/api/bottles/${id}/move`, "POST", { zone_id: m.zone_id, row: m.row, col: m.col });
       await reload();
-      ({ moves } = await api("/api/tidy"));
+      ({ moves } = await left());
       route(true);
-      moves.length ? step(moves[0].bottle_id) : plan(true);
+      if (moves.length) step(moves[0].bottle_id);
+      else { $("#sheetBody").innerHTML = good(); $("#tidyEnd").onclick = () => closeSheet(); }
       $("#tidyDone")?.focus({ preventScroll: true });
       $("#sheet").scrollTop = 0;
     });
