@@ -260,7 +260,7 @@ const EN = {
   "il manque l'adresse de l'API": "the API address is missing", "il manque le nom du modèle": "the model name is missing", "l'IA est configurée par le serveur": "the AI is set up by the server",
 
   "Devise": "Currency", "Celle des prix que tu saisis. Quand tu en changes, Kve les convertit au taux du jour.": "The one of the prices you type. When you change it, Kve converts them at today's rate.", "taux invalide": "invalid rate",
-  "Convertir tes prix en {c} ?": "Convert your prices to {c}?", "Taux du jour. Vide le champ pour garder les montants tels quels.": "Today's rate. Empty the field to keep the amounts as they are.",
+  "Convertir tes prix en {c} ?": "Convert your prices to {c}?", "Taux du jour. Si tes montants sont déjà dans cette devise, vide le champ : ils ne changeront pas.": "Today's rate. If your amounts are already in this currency, empty the field: they will not change.", "Toujours depuis ta devise de référence : 1 {a} = {r} {b}.": "Always from your reference currency: 1 {a} = {r} {b}.",
   "Taux introuvable pour le moment : saisis-le, ou laisse vide pour garder les montants tels quels.": "No rate found for now: type it, or leave it empty to keep the amounts as they are.", "Changer": "Change", "1 {a} en {b}": "1 {a} in {b}", "devise invalide": "invalid currency",
   "Prix en magasin trouvé pour {a} vins sur {b}. Ils sont en euros : ils ne comptent pas dans la valeur de la cave.": "Shop price found for {a} of {b} wines. They are in euros, so they do not count in the value of the cellar.",
 

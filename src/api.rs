@@ -381,10 +381,10 @@ async fn get_route(st: &Shared, path: &str) -> Result<Response, ApiError> {
         "/api/export" => {
             return with_tx(st, db::export).await.map(|v| json_response(StatusCode::OK, &v));
         }
-        // Rate from the current currency to another; `null` if unknown or out of reach: the user types it.
+        // Rate from the reference currency to another; `null` if unknown or out of reach: the user types it.
         p if p.starts_with("/api/rate/") => {
             let to = p.trim_start_matches("/api/rate/");
-            let from = with_tx(st, db::currency).await?;
+            let (from, _) = with_tx(st, db::reference).await?;
             let rate = st.shop.rate(&st.rates_url, &from, to).await.unwrap_or_else(|e| {
                 tracing::warn!("taux de change : {e}");
                 None

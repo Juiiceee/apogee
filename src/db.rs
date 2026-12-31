@@ -214,9 +214,10 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
     let taste = taste_profile(conn)?;
     let shopping = shopping_lists(conn)?;
     let stock = stock_rules(conn)?;
+    let (reference, rate) = reference(conn)?;
     Ok(
         json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year(),
-              "taste": taste, "shopping": shopping, "stock": stock, "prices": prices_enabled(conn)?, "currency": currency(conn)?}),
+              "taste": taste, "shopping": shopping, "stock": stock, "prices": prices_enabled(conn)?, "currency": currency(conn)?, "reference": reference, "rate": rate}),
     )
 }
 
@@ -1529,14 +1530,29 @@ pub fn insert_shopping_list(
 
 // ---------- Settings ----------
 
-/// ISO code of the currency of every price typed in the app.
-pub fn currency(conn: &Connection) -> Result<String, ApiError> {
-    let code = conn.query_row("SELECT value FROM settings WHERE key = 'currency'", [], |r| r.get(0));
-    Ok(code.optional()?.unwrap_or_else(|| "EUR".into()))
+fn setting(conn: &Connection, key: &str) -> Result<Option<String>, ApiError> {
+    Ok(conn
+        .query_row("SELECT value FROM settings WHERE key = ?", [key], |r| r.get(0))
+        .optional()?)
 }
 
-/// `PUT /api/settings`: `{"currency": "CHF", "rate": 0.92}`. The prices typed and the budget are multiplied by `rate`;
-/// without it, only the sign changes.
+/// ISO code of the currency of every price typed in the app.
+pub fn currency(conn: &Connection) -> Result<String, ApiError> {
+    Ok(setting(conn, "currency")?.unwrap_or_else(|| "EUR".into()))
+}
+
+/// The currency that every conversion starts from, and how many of the current one it is worth.
+/// Going through several currencies therefore loses nothing, and coming back gives the first amounts.
+pub fn reference(conn: &Connection) -> Result<(String, f64), ApiError> {
+    let rate = setting(conn, "rate")?.and_then(|r| r.parse().ok());
+    Ok(match (setting(conn, "reference")?, rate) {
+        (Some(code), Some(rate)) => (code, rate),
+        _ => (currency(conn)?, 1.0),
+    })
+}
+
+/// `PUT /api/settings`: `{"currency": "CHF", "rate": 0.92}`, the rate from the reference currency. The prices typed and
+/// the budget are converted; without a rate they are kept as they are, and the new currency becomes the reference.
 pub fn save_settings(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
     let code = get(body, "currency")
         .as_str()
@@ -1550,19 +1566,28 @@ pub fn save_settings(conn: &Connection, body: &Map<String, Value>) -> Result<Val
                 .ok_or_else(|| ApiError::bad("taux invalide"))?,
         ),
     };
-    conn.execute(
-        "INSERT INTO settings(key, value) VALUES ('currency', ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        [code],
-    )?;
+    let (mut from, now) = reference(conn)?;
+    let rate = if code == from { Some(1.0) } else { rate };
     if let Some(rate) = rate {
+        // Not rounded to the cent: the next conversion starts from these amounts.
+        for sql in [
+            "UPDATE wines SET price = ROUND(price * ?, 6) WHERE price IS NOT NULL",
+            "UPDATE taste_prefs SET budget = ROUND(budget * ?, 6) WHERE budget IS NOT NULL",
+        ] {
+            conn.execute(sql, [rate / now])?;
+        }
+    } else {
+        code.clone_into(&mut from);
+    }
+    for (key, value) in [
+        ("currency", code),
+        ("reference", &from),
+        ("rate", &rate.unwrap_or(1.0).to_string()),
+    ] {
         conn.execute(
-            "UPDATE wines SET price = ROUND(price * ?, 2) WHERE price IS NOT NULL",
-            [rate],
-        )?;
-        conn.execute(
-            "UPDATE taste_prefs SET budget = ROUND(budget * ?) WHERE budget IS NOT NULL",
-            [rate],
+            "INSERT INTO settings(key, value) VALUES (?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [key, value],
         )?;
     }
     Ok(ok())
