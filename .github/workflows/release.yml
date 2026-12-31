@@ -1,18 +1,52 @@
 name: Release
 
+# Every push to main updates the « release » pull request (version, CHANGELOG.md), from the commit messages:
+# `fix:` → patch, `feat:` or a breaking change (`!`) → minor, as long as the version is 0.x.
+# Merging that pull request creates the tag and the GitHub release, then the jobs below publish the image and the binaries.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  image:
+  release-please:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+    outputs:
+      created: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v5
+      # GitHub starts no workflow for a pull request opened with GITHUB_TOKEN, but main requires the CI: start it here.
+      - name: CI on the release pull request
+        if: steps.rp.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.rp.outputs.pr }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$(jq -r .headBranchName <<< "$PR")"
+
+  image:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -27,8 +61,8 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/kve
             ghcr.io/${{ github.repository_owner }}/apogee
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag }}
             type=raw,value=latest
       - uses: docker/build-push-action@v6
         with:
@@ -41,9 +75,15 @@ jobs:
           cache-to: type=gha,mode=max
 
   binaries:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
       - uses: docker/setup-buildx-action@v3
       - name: Static binaries (musl)
         uses: docker/build-push-action@v6
@@ -53,12 +93,13 @@ jobs:
           platforms: linux/amd64,linux/arm64
           outputs: type=local,dest=out
           cache-from: type=gha
-      - name: Publish the release
+      - name: Add them to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
         run: |
           mkdir dist
           cp out/linux_amd64/kve dist/kve-x86_64-linux
           cp out/linux_arm64/kve dist/kve-aarch64-linux
           (cd dist && sha256sum kve-* > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --verify-tag
+          gh release upload "$TAG" dist/* --clobber
