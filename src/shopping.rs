@@ -49,6 +49,8 @@ pub struct Ask {
 /// What the cellar and the journal say, already summarised in lines for the prompt.
 #[derive(Default)]
 pub struct Context {
+    /// « € », or the ISO code of the currency chosen in the settings.
+    pub currency: String,
     pub profile: Value,
     /// One line per wine in the cellar.
     pub cellar: Vec<String>,
@@ -78,7 +80,7 @@ fn bullet(lines: &[String]) -> String {
 }
 
 /// The profile as plain lines, rather than raw JSON: shorter, and what the model needs.
-fn profile_lines(p: &Value) -> String {
+fn profile_lines(p: &Value, cur: &str) -> String {
     let list = |k: &str| -> String {
         p[k].as_array()
             .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
@@ -101,12 +103,12 @@ fn profile_lines(p: &Value) -> String {
         })
         .unwrap_or_default();
     let price = match (p["price"]["median"].as_f64(), p["price"]["high"].as_f64()) {
-        (Some(m), Some(h)) => format!("{m:.0} € en général, jusqu'à {h:.0} €"),
+        (Some(m), Some(h)) => format!("{m:.0} {cur} en général, jusqu'à {h:.0} {cur}"),
         _ => String::new(),
     };
     let budget = prefs["budget"]
         .as_f64()
-        .map(|b| format!("{b:.0} € maximum par bouteille"));
+        .map(|b| format!("{b:.0} {cur} maximum par bouteille"));
     let style = match prefs["style"].as_str() {
         Some("adventurous") => "plutôt aventureux",
         Some("classic") => "plutôt classique",
@@ -196,16 +198,17 @@ Déjà proposés, encore à acheter (ne les repropose pas) :
 
 Règles :
 - Des vins réels, qu'on trouve chez un caviste. Un ou deux producteurs en exemple par vin.
-- Respecte mon budget. Le prix est une ESTIMATION par bouteille, sous forme de fourchette (« 25–35 € »).
+- Respecte mon budget. Le prix est une ESTIMATION par bouteille, sous forme de fourchette (« 25–35 {cur} »).
 - « why » : UNE phrase {lang}, rattachée à mon carnet ou à ma cave quand c'est possible (« tu as mis 18/20 au Musar 1999 : ce Bandol a le même côté épicé »). Pas de superlatifs creux.
 - « kind » : « safe » (valeur sûre), « discovery » (découverte) ou « keeper » (pour la garde, pour combler un trou).
 - « color » : red, white, rose, sparkling, sweet ou fortified.
 - drink_from / drink_until : fenêtre de garde indicative (années) pour les millésimes conseillés.
 
 Réponds UNIQUEMENT par un JSON :
-{{\"items\": [{{\"name\": \"<cuvée, ou vide>\", \"appellation\": \"\", \"region\": \"\", \"country\": \"\", \"color\": \"red\", \"producers\": [\"\"], \"vintages\": \"<ex. 2019, 2020>\", \"price\": \"<ex. 25–35 €>\", \"why\": \"\", \"kind\": \"safe\", \"drink_from\": 2026, \"drink_until\": 2034}}]}}",
+{{\"items\": [{{\"name\": \"<cuvée, ou vide>\", \"appellation\": \"\", \"region\": \"\", \"country\": \"\", \"color\": \"red\", \"producers\": [\"\"], \"vintages\": \"<ex. 2019, 2020>\", \"price\": \"<ex. 25–35 {cur}>\", \"why\": \"\", \"kind\": \"safe\", \"drink_from\": 2026, \"drink_until\": 2034}}]}}",
         count = ask.count,
-        profile = profile_lines(&ctx.profile),
+        cur = ctx.currency,
+        profile = profile_lines(&ctx.profile, &ctx.currency),
         cellar = bullet(&ctx.cellar),
         gaps = bullet(&ctx.gaps),
         pending = bullet(&ctx.pending),
@@ -386,6 +389,7 @@ mod tests {
     #[test]
     fn prompt_follows_mode_and_options() {
         let ctx = Context {
+            currency: "CHF".into(),
             profile: json!({"source": "journal", "rated": 5, "regions": ["Bordeaux"], "favorites": [{"label": "Musar", "rating": 18.0}],
                             "prefs": {"budget": 40.0, "avoids": ["Muscadet"]}, "price": {"median": 30.0, "high": 60.0}}),
             cellar: vec!["Batailley 2011".into()],
@@ -406,7 +410,7 @@ mod tests {
         assert!(!taste.contains("NOUVEAUTÉS"));
         assert!(taste.contains("- Régions aimées : Bordeaux"));
         assert!(taste.contains("Musar (18/20)"));
-        assert!(taste.contains("40 € maximum"));
+        assert!(taste.contains("40 CHF maximum") && !taste.contains('€'));
         assert!(taste.contains("- Batailley 2011"));
         assert!(taste.contains("en français"));
         let far = prompt(

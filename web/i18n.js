@@ -59,7 +59,7 @@ const EN = {
   "D'après tes {n} dégustations notées.": "Based on your {n} rated tastings.",
   "D'après ta cave. Note tes prochaines bouteilles pour l'affiner.": "Based on your cellar. Rate your next bottles to refine it.",
   "Ajuster mon profil": "Adjust my profile", "Le carnet fait le reste : chaque bouteille notée affine le profil.": "The journal does the rest: every rated bottle refines the profile.",
-  "Couleurs préférées": "Favourite colours", "Budget par bouteille (€)": "Budget per bottle (€)", "Sans limite": "No limit",
+  "Couleurs préférées": "Favourite colours", "Budget par bouteille ({c})": "Budget per bottle ({c})", "Sans limite": "No limit",
   "Plutôt…": "Rather…", "Classique": "Classic", "Aventureux": "Adventurous", "J'aime (appellations, cépages, régions)": "I like (appellations, grapes, regions)", "Syrah, Jura, Champagne": "Syrah, Jura, Champagne",
   "J'évite": "I avoid", "Sauvignon blanc, vins boisés": "Sauvignon blanc, oaky wines", "Profil enregistré": "Profile saved",
   // Shopping list
@@ -211,7 +211,7 @@ const EN = {
   "Nouveau vin": "New wine", "Ajouter à la cave": "Add to cellar", "Lire l'étiquette": "Read the label",
   "Touche la photo pour la changer.": "Tap the photo to change it.", "Lecture en cours…": "Reading…",
   "Photographie l'étiquette (facultatif).": "Take a photo of the label (optional).", "Domaine / Château": "Producer / Château",
-  "Garde": "Drinking window", "Suggestion": "Suggest", "Dès": "From", "Jusqu'à": "Until", "Achat": "Purchase", "Prix (€ / btl)": "Price (€ / btl)",
+  "Garde": "Drinking window", "Suggestion": "Suggest", "Dès": "From", "Jusqu'à": "Until", "Achat": "Purchase", "Prix ({c} / btl)": "Price ({c} / btl)",
   "Où": "Where", "Quand": "When", "Conseil du caviste, occasion prévue…": "Merchant's advice, planned occasion…",
   "Nombre de bouteilles": "Number of bottles", "Place": "Slot", "Automatique": "Automatic",
   "avec les mêmes bouteilles": "with the same bottles", "à côté de tes {x}": "next to your {x}", "Plus de place libre": "No free slot left",
@@ -231,6 +231,11 @@ const EN = {
   "Importer une photo": "Upload a photo", "Scanner": "Scan",
   "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image.": "Add a photo of the label (optional): click, paste or drop an image.",
   "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Kve.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
+
+  "Devise": "Currency", "Celle des prix que tu saisis. Quand tu en changes, Kve les convertit au taux du jour.": "The one of the prices you type. When you change it, Kve converts them at today's rate.", "taux invalide": "invalid rate",
+  "Convertir tes prix en {c} ?": "Convert your prices to {c}?", "Taux du jour. Si tes montants sont déjà dans cette devise, vide le champ : ils ne changeront pas.": "Today's rate. If your amounts are already in this currency, empty the field: they will not change.", "Toujours depuis ta devise de référence : 1 {a} = {r} {b}.": "Always from your reference currency: 1 {a} = {r} {b}.",
+  "Taux introuvable pour le moment : saisis-le, ou laisse vide pour garder les montants tels quels.": "No rate found for now: type it, or leave it empty to keep the amounts as they are.", "Changer": "Change", "1 {a} en {b}": "1 {a} in {b}", "devise invalide": "invalid currency",
+  "Prix en magasin trouvé pour {a} vins sur {b}. Ils sont en euros : ils ne comptent pas dans la valeur de la cave.": "Shop price found for {a} of {b} wines. They are in euros, so they do not count in the value of the cellar.",
 
   // Shop prices
   "C'est le même vin ?": "Is it the same wine?", "{a} sur {b}": "{a} of {b}", "Dans ta cave": "In your cellar", "En magasin": "In the shop", "Oui": "Yes", "C'est tout vu": "All done",

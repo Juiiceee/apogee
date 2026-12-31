@@ -39,6 +39,7 @@ async fn app() -> App {
     let dir = tempfile::tempdir().expect("tempdir");
     let opts = Options {
         auth: AuthMode::None,
+        rates_url: format!("{base}/rates.json"),
         shop_url: base,
         ..Options::default()
     };
@@ -58,6 +59,7 @@ fn answer(fake: &Mutex<Fake>, base: &str, path: &str) -> Response {
     match path {
         "/sitemap.xml" => format!("<sitemapindex><loc>{base}/1.xml.gz</loc><loc>http://elsewhere.invalid/2.xml</loc></sitemapindex>")
             .into_response(),
+        "/rates.json" => r#"{"date": "2026-12-30", "eur": {"eur": 1, "usd": 1.25, "chf": 0.5}}"#.into_response(),
         "/1.xml.gz" => {
             use std::io::Write;
             let xml = format!("<urlset><loc>{base}/chateau-exemple-2015/1</loc><loc>{base}/chateau-exemple-2016/2</loc><loc>{base}/chateau-voisin-la-parcelle-2022/3</loc><loc>{base}/chateau-voisin-la-tres-vieille-parcelle-2022/4</loc><loc>{base}/blog/</loc></urlset>");
@@ -243,4 +245,52 @@ async fn adding_a_wine_wakes_the_watcher() {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     panic!("no price after 5 s");
+}
+
+#[tokio::test]
+async fn changing_currency_converts_the_prices() {
+    let a = app().await;
+    a.send("POST", "/api/wines", json!({"name": "A", "price": 40.1})).await;
+    a.send("POST", "/api/wines", json!({"name": "B"})).await;
+    a.send("PUT", "/api/taste", json!({"budget": 30})).await;
+    let state = || async { a.send("GET", "/api/state", json!({})).await.1 };
+
+    assert_eq!(a.send("GET", "/api/rate/CHF", json!({})).await.1, json!({"rate": 0.5}));
+    assert_eq!(a.send("GET", "/api/rate/PEN", json!({})).await.1, json!({"rate": null}));
+    for bad in [json!(0), json!(-1), json!("2")] {
+        let (status, _) = a
+            .send("PUT", "/api/settings", json!({"currency": "CHF", "rate": bad}))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    a.send("PUT", "/api/settings", json!({"currency": "CHF", "rate": 0.5}))
+        .await;
+    let s = state().await;
+    let price = |s: &Value, name: &str| {
+        let wines = s["wines"].as_array().expect("wines");
+        wines.iter().find(|w| w["name"] == name).expect("wine")["price"].clone()
+    };
+    assert_eq!((price(&s, "A"), price(&s, "B")), (json!(20.05), Value::Null));
+    assert_eq!(s["taste"]["prefs"]["budget"], 15.0);
+
+    // The next conversion starts from the euro again, and coming back gives the first amounts.
+    assert_eq!((&s["reference"], &s["rate"]), (&json!("EUR"), &json!(0.5)));
+    assert_eq!(a.send("GET", "/api/rate/USD", json!({})).await.1, json!({"rate": 1.25}));
+    a.send("PUT", "/api/settings", json!({"currency": "USD", "rate": 1.25}))
+        .await;
+    assert_eq!(price(&state().await, "A"), 50.125);
+    a.send("PUT", "/api/settings", json!({"currency": "JPY", "rate": 171.239}))
+        .await;
+    a.send("PUT", "/api/settings", json!({"currency": "EUR"})).await;
+    let s = state().await;
+    assert_eq!(
+        (price(&s, "A"), &s["taste"]["prefs"]["budget"]),
+        (json!(40.1), &json!(30.0))
+    );
+
+    // Without a rate the amounts are kept, and the new currency becomes the reference.
+    a.send("PUT", "/api/settings", json!({"currency": "CHF"})).await;
+    let s = state().await;
+    assert_eq!((price(&s, "A"), &s["reference"]), (json!(40.1), &json!("CHF")));
+    assert_eq!(a.send("GET", "/api/rate/USD", json!({})).await.1, json!({"rate": 2.5}));
 }
