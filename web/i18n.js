@@ -18,7 +18,7 @@ const EN = {
 
   // Home
   "bouteille": "bottle", "bouteilles": "bottles", "Année": "Year", "Voir ces vins": "See these wines", "À boire avant {y}": "Drink before {y}", "Leur fenêtre de garde se ferme avant.": "Their drinking window closes before then.", "Aucune bouteille prête cette année-là.": "No bottle ready that year.", "prête à boire en": "ready to drink in", "prêtes à boire en": "ready to drink in", "À leur apogée : {l}": "At their peak: {l}", "Aucun vin à son apogée cette année-là.": "No wine at its peak that year.", "référence": "wine", "références": "wines",
-  "valeur estimée": "estimated value", "Ta cave est vide": "Your cellar is empty",
+  "valeur estimée": "estimated value", "prix d'achat": "purchase price", "Ta cave est vide": "Your cellar is empty",
   "Scanne l'étiquette de ta première bouteille": "Scan the label of your first bottle",
   "Ajoute ta première bouteille": "Add your first bottle", "avec le bouton": "with the button",
   "Scanner une étiquette": "Scan a label", "Saisir à la main": "Enter manually",
@@ -231,6 +231,17 @@ const EN = {
   "Importer une photo": "Upload a photo", "Scanner": "Scan",
   "Ajoute une photo de l'étiquette (facultatif) : clique, colle ou glisse une image.": "Add a photo of the label (optional): click, paste or drop an image.",
   "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Kve.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
+
+  // Shop prices
+  "C'est le même vin ?": "Is it the same wine?", "{a} sur {b}": "{a} of {b}", "Dans ta cave": "In your cellar", "En magasin": "In the shop", "Oui": "Yes", "C'est tout vu": "All done",
+  "Pour les « non », Kve cherche une autre page.": "For each “no”, Kve looks for another page.",
+  "Prix en magasin": "Shop price", "Prix d'achat": "Purchase price", "Voir la page": "See the page", "Pas trouvé": "Not found", "Recherche en cours…": "Looking it up…",
+  "relevé le {d}": "seen on {d}", "épuisé, dernier prix relevé le {d}": "sold out, last price seen on {d}",
+  "C'est celui-ci ?": "Is it this one?", "Kve n'est pas sûr que ce soit ton vin.": "Kve is not sure this is your wine.", "Oui, c'est lui": "Yes, that's it", "Non": "No",
+  "{n} vin à confirmer": "{n} wine to confirm", "{n} vins à confirmer": "{n} wines to confirm", "C'est noté": "Got it",
+  "Chercher les prix": "Look up prices", "Encore {n} à chercher.": "{n} still to look up.",
+  "Prix en magasin trouvé pour {a} vins sur {b}. Pour les autres : prix d'achat, s'il est connu.": "Shop price found for {a} of {b} wines. The others count at their purchase price, when known.",
+  "Kve cherche le prix de tes vins sur wineandco.com, à chaque ajout puis chaque semaine. Seules les pages de tes vins sont consultées.": "Kve looks up your wines on wineandco.com, when you add one and then every week. Only the pages of your wines are opened.",
 
   // Server errors
   "non connecté": "not signed in", "réservé aux administrateurs": "admins only", "introuvable": "not found", "erreur interne": "internal error",

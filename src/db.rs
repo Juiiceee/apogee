@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::compat::{self, from_sql, get, py_float, py_int, require, sql_f64, sql_or, to_sql, truthy};
 use crate::domain::{self, Kind, Placed, Slot, StockedWine, ZoneDims};
 use crate::error::ApiError;
+use crate::prices::{Offer, Wanted};
 use crate::{shopping, stock, taste};
 
 /// v1 = the Python version's schema, unchanged (no indexes).
@@ -77,9 +78,28 @@ CREATE TABLE stock_rules (
 /// v7 = account photo: name of a file in `photos/`, like a wine's photo.
 const SCHEMA_V7: &str = "ALTER TABLE users ADD COLUMN avatar TEXT;";
 
+/// v8 = current shop prices: the switch (a single row), one price per wine and per day, and when each wine was
+/// last looked up, found or not.
+const SCHEMA_V8: &str = "
+CREATE TABLE price_watch (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL);
+CREATE TABLE market_prices (
+  id INTEGER PRIMARY KEY, wine_id INTEGER NOT NULL REFERENCES wines(id) ON DELETE CASCADE,
+  date TEXT NOT NULL, price REAL NOT NULL, url TEXT NOT NULL, in_stock INTEGER NOT NULL,
+  UNIQUE (wine_id, date));
+ALTER TABLE wines ADD COLUMN price_checked_at TEXT;
+";
+
+/// v9 = shop pages looked at with the user: suggested (`maybe`, one per wine at most), confirmed (`yes`) or refused (`no`).
+const SCHEMA_V9: &str = "
+CREATE TABLE price_links (
+  wine_id INTEGER NOT NULL REFERENCES wines(id) ON DELETE CASCADE, url TEXT NOT NULL, status TEXT NOT NULL,
+  name TEXT NOT NULL, date TEXT NOT NULL, price REAL NOT NULL, in_stock INTEGER NOT NULL,
+  PRIMARY KEY (wine_id, url));
+";
+
 /// Migrations in order: migration at index i goes from version i to i + 1.
 const MIGRATIONS: &[&str] = &[
-    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7,
+    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9,
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -173,8 +193,13 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
         "
             SELECT w.*, (SELECT COUNT(*) FROM bottles b WHERE b.wine_id = w.id AND b.status = 'in') AS in_cellar,
                    (SELECT COUNT(*) FROM bottles b WHERE b.wine_id = w.id AND b.status != 'in') AS drunk,
-                   (SELECT ROUND(AVG(rating), 1) FROM tastings t WHERE t.wine_id = w.id) AS avg_rating
-            FROM wines w ORDER BY w.created_at DESC",
+                   (SELECT ROUND(AVG(rating), 1) FROM tastings t WHERE t.wine_id = w.id) AS avg_rating,
+                   p.price AS market_price, p.date AS market_date, p.url AS market_url, p.in_stock AS market_in_stock,
+                   l.url AS suggested_url, l.name AS suggested_name, l.price AS suggested_price
+            FROM wines w LEFT JOIN market_prices p
+              ON p.id = (SELECT id FROM market_prices WHERE wine_id = w.id ORDER BY date DESC LIMIT 1)
+            LEFT JOIN price_links l ON l.wine_id = w.id AND l.status = 'maybe'
+            ORDER BY w.created_at DESC",
         [],
     )?;
     let bottles = query_json(conn, "SELECT * FROM bottles WHERE status = 'in' ORDER BY id", [])?;
@@ -184,7 +209,7 @@ pub fn state(conn: &Connection) -> Result<Value, ApiError> {
     let stock = stock_rules(conn)?;
     Ok(
         json!({"zones": zones, "wines": wines, "bottles": bottles, "tastings": tastings, "year": current_year(),
-              "taste": taste, "shopping": shopping, "stock": stock}),
+              "taste": taste, "shopping": shopping, "stock": stock, "prices": prices_enabled(conn)?}),
     )
 }
 
@@ -479,6 +504,7 @@ pub fn taste_wine(conn: &Connection, wine_id: i64, body: &Map<String, Value>) ->
 pub fn update_wine(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Value, ApiError> {
     let w = clean_wine(body)?;
     if !w.is_empty() {
+        let before = wanted(conn, id)?;
         let sets: Vec<String> = w.iter().map(|(k, _)| format!("{k} = ?")).collect();
         let mut values: Vec<Sql> = w.into_iter().map(|(_, v)| v).collect();
         values.push(Sql::Integer(id));
@@ -486,6 +512,12 @@ pub fn update_wine(conn: &Connection, id: i64, body: &Map<String, Value>) -> Res
             &format!("UPDATE wines SET {} WHERE id = ?", sets.join(", ")),
             params_from_iter(values),
         )?;
+        // Another vintage or another cuvée now: the prices found were for something else.
+        if wanted(conn, id)? != before {
+            conn.execute("DELETE FROM market_prices WHERE wine_id = ?", [id])?;
+            conn.execute("DELETE FROM price_links WHERE wine_id = ?", [id])?;
+            conn.execute("UPDATE wines SET price_checked_at = NULL WHERE id = ?", [id])?;
+        }
     }
     Ok(ok())
 }
@@ -516,6 +548,14 @@ pub fn merge_wines(conn: &Connection, id: i64, body: &Map<String, Value>) -> Res
     for table in ["bottles", "tastings", "shopping_items"] {
         conn.execute(&format!("UPDATE {table} SET wine_id = ? WHERE wine_id = ?"), [id, from])?;
     }
+    conn.execute(
+        "UPDATE OR IGNORE market_prices SET wine_id = ? WHERE wine_id = ?",
+        [id, from],
+    )?;
+    conn.execute(
+        "UPDATE OR IGNORE price_links SET wine_id = ? WHERE wine_id = ? AND status != 'maybe'",
+        [id, from],
+    )?;
     // One minimum stock per wine: the one of the page kept, if it has one.
     conn.execute(
         "UPDATE stock_rules SET wine_id = ?1 WHERE wine_id = ?2
@@ -1371,6 +1411,153 @@ pub fn insert_shopping_list(
         insert_shopping_item(conn, list, i as i64, it)?;
     }
     Ok(list)
+}
+
+// ---------- Shop prices ----------
+
+pub fn prices_enabled(conn: &Connection) -> Result<bool, ApiError> {
+    let on = conn.query_row("SELECT enabled FROM price_watch", [], |r| r.get(0));
+    Ok(on.optional()?.unwrap_or(false))
+}
+
+/// `PUT /api/prices`: turns the price lookup on or off. The prices already found are kept.
+pub fn save_prices_enabled(conn: &Connection, body: &Map<String, Value>) -> Result<Value, ApiError> {
+    let on = get(body, "enabled")
+        .as_bool()
+        .ok_or_else(|| ApiError::bad("« enabled » : booléen attendu"))?;
+    conn.execute(
+        "INSERT INTO price_watch(id, enabled) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled",
+        [on],
+    )?;
+    Ok(ok())
+}
+
+fn wanted(conn: &Connection, id: i64) -> Result<Option<Wanted>, ApiError> {
+    let row = conn.query_row(
+        "SELECT producer, name, appellation, grapes, color, vintage, COALESCE(size_ml, 750) FROM wines WHERE id = ?",
+        [id],
+        |r| {
+            let text = |i: usize| Ok::<_, rusqlite::Error>(sql_or(&r.get(i)?, ""));
+            Ok(Wanted {
+                producer: text(0)?,
+                name: text(1)?,
+                appellation: text(2)?,
+                grapes: text(3)?,
+                color: text(4)?,
+                vintage: r.get(5)?,
+                size_ml: r.get(6)?,
+            })
+        },
+    );
+    Ok(row.optional()?)
+}
+
+/// A wine to look up, and what the user already said about the shop's pages.
+pub struct ToPrice {
+    pub id: i64,
+    pub wine: Wanted,
+    pub confirmed: Option<String>,
+    pub refused: Vec<String>,
+}
+
+/// Next wine to look up: in the cellar, never checked or not since `EVERY_DAYS`. `None` when all is up to date or off.
+pub fn next_to_price(conn: &Connection) -> Result<Option<ToPrice>, ApiError> {
+    if !prices_enabled(conn)? {
+        return Ok(None);
+    }
+    let old = chrono::Local::now() - chrono::Duration::days(crate::prices::EVERY_DAYS);
+    let id = conn
+        .query_row(
+            "SELECT id FROM wines w WHERE (price_checked_at IS NULL OR price_checked_at < ?)
+             AND EXISTS (SELECT 1 FROM bottles b WHERE b.wine_id = w.id AND b.status = 'in')
+             ORDER BY price_checked_at IS NOT NULL, price_checked_at, id DESC LIMIT 1",
+            [old.format("%Y-%m-%dT%H:%M:%S").to_string()],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(id) = id else { return Ok(None) };
+    let links = |status: &str| {
+        conn.prepare("SELECT url FROM price_links WHERE wine_id = ? AND status = ? ORDER BY date DESC")?
+            .query_map(params![id, status], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()
+    };
+    let (confirmed, refused) = (links("yes")?.into_iter().next(), links("no")?);
+    Ok(wanted(conn, id)?.map(|wine| ToPrice {
+        id,
+        wine,
+        confirmed,
+        refused,
+    }))
+}
+
+fn insert_price(conn: &Connection, id: i64, date: &str, url: &str, price: f64, in_stock: bool) -> Result<(), ApiError> {
+    conn.execute(
+        "INSERT INTO market_prices(wine_id, date, price, url, in_stock) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(wine_id, date) DO UPDATE SET price = excluded.price, url = excluded.url,
+           in_stock = excluded.in_stock",
+        params![id, date, price, url, in_stock],
+    )?;
+    Ok(())
+}
+
+/// `PUT /api/wines/:id/suggestion`: is the page suggested this wine? Yes: its price counts, and it is the page
+/// followed from now on. No: the next closest page is looked for.
+pub fn answer_suggestion(conn: &Connection, id: i64, body: &Map<String, Value>) -> Result<Option<Value>, ApiError> {
+    let url = get(body, "url")
+        .as_str()
+        .ok_or_else(|| ApiError::bad("« url » : texte attendu"))?;
+    let yes = get(body, "ok")
+        .as_bool()
+        .ok_or_else(|| ApiError::bad("« ok » : booléen attendu"))?;
+    let found = conn
+        .query_row(
+            "SELECT date, price, in_stock FROM price_links WHERE wine_id = ? AND url = ? AND status = 'maybe'",
+            params![id, url],
+            |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((date, price, in_stock)) = found else {
+        return Ok(None);
+    };
+    conn.execute(
+        "UPDATE price_links SET status = ? WHERE wine_id = ? AND url = ?",
+        params![if yes { "yes" } else { "no" }, id, url],
+    )?;
+    if yes {
+        insert_price(conn, id, &date, url, price, in_stock)?;
+    } else {
+        conn.execute("UPDATE wines SET price_checked_at = NULL WHERE id = ?", [id])?;
+    }
+    Ok(Some(ok()))
+}
+
+/// Records a lookup, with the page and its offer when there is one; `sure`: no need to ask the user. Nothing is written if the wine was edited or
+/// deleted in the meantime: it will be looked up again.
+pub fn save_price(
+    conn: &Connection,
+    id: i64,
+    looked_up: &Wanted,
+    found: Option<(&str, &Offer)>,
+    sure: bool,
+) -> Result<(), ApiError> {
+    if wanted(conn, id)?.as_ref() != Some(looked_up) {
+        return Ok(());
+    }
+    conn.execute("DELETE FROM price_links WHERE wine_id = ? AND status = 'maybe'", [id])?;
+    match found {
+        Some((url, o)) if sure => insert_price(conn, id, &today(), url, o.price, o.in_stock)?,
+        Some((url, o)) => {
+            // Answered while the page was loading: the answer stands.
+            conn.execute(
+                "INSERT INTO price_links(wine_id, url, status, name, date, price, in_stock)
+                 VALUES (?, ?, 'maybe', ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                params![id, url, o.name, today(), o.price, o.in_stock],
+            )?;
+        }
+        None => {}
+    }
+    conn.execute("UPDATE wines SET price_checked_at = ? WHERE id = ?", params![now(), id])?;
+    Ok(())
 }
 
 #[cfg(test)]

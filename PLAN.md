@@ -17,7 +17,7 @@ Objectif : la réécrire en Rust et la publier en open source pour que n'importe
 
 ## Hors périmètre (pour l'instant)
 
-App iOS native, SaaS hébergé, sync cloud, notifs Telegram, cotes du marché.
+App iOS native, SaaS hébergé, sync cloud, notifs Telegram.
 
 ---
 
