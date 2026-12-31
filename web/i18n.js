@@ -233,7 +233,7 @@ const EN = {
   "Astuce : tu peux aussi coller (⌘V / Ctrl+V) ou glisser une image d'étiquette n'importe où dans Kve.": "Tip: you can also paste (⌘V / Ctrl+V) or drop a label image anywhere in Kve.", "37,5 cl": "37.5 cl", "Magnum 1,5 L": "Magnum 1.5 L", "Jéroboam 3 L": "Jeroboam 3 L",
 
   // AI settings
-  "Intelligence artificielle": "Artificial intelligence", "Elle est activée : lecture des étiquettes, accords et sommelier.": "It is on: label reading, pairings and sommelier.",
+  "IA": "AI", "Elle est activée : lecture des étiquettes, accords et sommelier.": "It is on: label reading, pairings and sommelier.",
   "Facultative : elle lit les étiquettes, propose des accords et des vins à acheter.": "Optional: it reads labels, suggests pairings and wines to buy.",
   "Configurée par le serveur (variables KVE_AI_…) : elle se change là-bas.": "Set up by the server (KVE_AI_… variables): change it there.", "Configurer l'IA": "Set up the AI",
   "Seul un administrateur peut la configurer.": "Only an administrator can set it up.", "Choisis de nouveau le fournisseur ci-dessous.": "Choose the provider again below.",

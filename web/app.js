@@ -940,7 +940,7 @@ function renderSettings() {
   <p class="sub">${t("Ce que tu veux toujours avoir en cave. Quand il en manque, l'accueil te le dit.")}</p>
   ${(S.stock || []).length ? `<div class="stock-rules">${S.stock.map((r) => `<button type="button" class="stock-rule" data-rule="${r.id}"><span>${esc(stockLabel(r))}</span><span class="${r.have < r.min_qty ? "low" : ""}">${t("{a} sur {b}", { a: r.have, b: r.min_qty })}</span></button>`).join("")}</div>` : ""}
   <div class="actions"><button class="btn wide" id="addRule"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>${t("Ajouter une règle")}</button></div>
-  <h2 class="section">${t("Intelligence artificielle")}</h2>
+  <h2 class="section">${t("IA")}</h2>
   <p class="sub">${t(S.ai ? "Elle est activée : lecture des étiquettes, accords et sommelier." : "Facultative : elle lit les étiquettes, propose des accords et des vins à acheter.")}</p>
   ${S.ai_from_env ? `<p class="sub hint">${t("Configurée par le serveur (variables KVE_AI_…) : elle se change là-bas.")}</p>`
     : AUTH.mode !== "local" || AUTH.user?.is_admin ? `<div class="actions"><button class="btn wide" id="aiSetup">${t(S.ai ? "Modifier" : "Configurer l'IA")}</button></div>`
@@ -988,7 +988,7 @@ async function openAiSetup() {
       ${has("model") ? `<label class="f">${t("Modèle")}<input type="text" name="model" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc((mine && saved.model) || c.model || "")}" placeholder="${k === "anthropic" ? t("Par défaut") : ""}"></label>
         <p class="sub hint">${t("Pour lire les étiquettes, le modèle doit accepter les images.")}</p>` : ""}`;
   };
-  openSheet(`<h2>${t("Intelligence artificielle")}</h2>
+  openSheet(`<h2>${t("IA")}</h2>
     <div class="sub">${t("Une photo ou la liste de tes vins ne part vers le fournisseur que quand tu appuies sur un bouton.")}</div>
     <form class="form mt" id="aiForm">
       <label class="f">${t("Fournisseur")}<select name="choice">${Object.entries(AI_CHOICES).filter(([k]) => k !== "claude" || saved.claude || current === k).map(([k, c]) => `<option value="${k}" ${k === current ? "selected" : ""}>${t(c.label)}</option>`).join("")}</select></label>

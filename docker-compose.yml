@@ -24,7 +24,7 @@ services:
       # KVE_STATS_TOKEN: change-me
 
       # ─── AI (optional): label scan and food pairing ───────────────────────────────────────
-      # Simplest: Settings > Artificial intelligence, in the app. Or, to fix it here, uncomment ONE of the blocks below
+      # Simplest: Settings > AI, in the app. Or, to fix it here, uncomment ONE of the blocks below
       # (all of its lines), put your key in it, then run again: docker compose up -d
       # If the configuration is wrong, Kve starts without AI and explains why in Settings.
 
