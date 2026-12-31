@@ -343,7 +343,7 @@ function pricesLine(wines) {
   return t(shopCounts() ? "Prix en magasin trouvé pour {a} vins sur {b}. Pour les autres : prix d'achat, s'il est connu."
     : "Prix en magasin trouvé pour {a} vins sur {b}. Ils sont en euros : ils ne comptent pas dans la valeur de la cave.", { a: found, b: wines.length })
     + (wait ? ` ${t("Encore {n} à chercher.", { n: wait })}` : "")
-    + (ask.length ? ` <a class="link" href="#/vin/${ask[0].id}">${pl(ask.length, "{n} vin à confirmer", "{n} vins à confirmer")}</a>` : "");
+    + (ask.length ? ` <button type="button" class="link" data-review>${pl(ask.length, "{n} vin à confirmer", "{n} vins à confirmer")}</button>` : "");
 }
 // While the server is still looking, the page fills in by itself, unless something is open or being typed.
 function followPrices() {
@@ -522,6 +522,43 @@ function marketFact(w) {
     <span>${t(w.market_in_stock ? "relevé le {d}" : "épuisé, dernier prix relevé le {d}", { d: fmtDate(w.market_date) })}</span>`);
   if (!w.in_cellar || priceAsk(w)) return "";
   return out(`<b>${t(w.price_checked_at ? "Pas trouvé" : "Recherche en cours…")}</b>`);
+}
+// The doubtful wines one after the other, with what was answered so far.
+function openPriceReview() {
+  const list = S.wines.filter(priceAsk), said = [];
+  const marks = () => `<div class="rv-marks" aria-hidden="true">${list.map((_, i) => `<i class="${said[i] === undefined ? (i === said.length ? "now" : "") : said[i] ? "yes" : "no"}">${said[i] === undefined ? "" : said[i] ? "✓" : "✕"}</i>`).join("")}</div>`;
+  const art = (w) => `<span class="rv-art">${w.photo ? `<img src="/photos/${w.photo}" alt="">` : bottleArt(w, 44)}</span>`;
+  const draw = (html) => { $("#sheetBody").innerHTML = `<div class="rv">${html}</div>`; };
+  const next = () => {
+    const w = list[said.length];
+    if (!w) return end();
+    draw(`<div class="eyebrow">${t("{a} sur {b}", { a: said.length + 1, b: list.length })}</div><h2>${t("C'est le même vin ?")}</h2>${marks()}
+      <div class="rv-card"><div class="rv-side">${art(w)}<div><small>${t("Dans ta cave")}</small><b>${esc(wineTitle(w))} ${w.vintage || ""}</b><span>${esc([w.appellation, w.region].filter(Boolean).join(" · "))}</span></div></div>
+        <div class="rv-side market"><div><small>${t("En magasin")}</small><b>${esc(w.suggested_name || t("Vin sans nom"))}</b><span>${moneyExact(w.suggested_price)} · <a class="link" href="${esc(w.suggested_url)}" target="_blank" rel="noopener noreferrer">${t("Voir la page")}</a></span></div></div>
+        <div class="rv-stamp" role="status"></div></div>
+      <div class="actions"><button type="button" class="btn" data-say="">${t("Non")}</button><button type="button" class="btn primary" data-say="1">${t("Oui, c'est lui")}</button></div>`);
+    const root = $(".rv"), buttons = $$("[data-say]", root);
+    buttons.forEach((b) => b.onclick = async () => {
+      const yes = !!b.dataset.say;
+      buttons.forEach((x) => (x.disabled = true));
+      try { await api(`/api/wines/${w.id}/suggestion`, "PUT", { url: w.suggested_url, ok: yes }); }
+      catch (e) { buttons.forEach((x) => (x.disabled = false)); return toast(e.message, true); }
+      said.push(yes);
+      $(".rv-marks", root).outerHTML = marks();
+      $(".rv-stamp", root).textContent = t(yes ? "Oui" : "Non");
+      $(".rv-card", root).classList.add(yes ? "yes" : "no");
+      setTimeout(() => root.isConnected && next(), 650);
+    });
+  };
+  const end = () => {
+    draw(`<h2>${t("C'est tout vu")}</h2>${marks()}<div class="rv-end">${list.map((w, i) => `<div><span><b>${esc(wineTitle(w))} ${w.vintage || ""}</b><small>${esc(w.suggested_name || "")}</small></span><em class="${said[i] ? "yes" : "no"}">${said[i] ? moneyExact(w.suggested_price) : t("Non")}</em></div>`).join("")}</div>
+      ${said.includes(false) ? `<p class="sub">${t("Pour les « non », Kve cherche une autre page.")}</p>` : ""}
+      <div class="actions"><button type="button" class="btn primary" id="rvEnd">${t("Fermer")}</button></div>`);
+    $("#rvEnd").onclick = () => closeSheet();
+  };
+  openSheet("", next);
+  $("#sheet").setAttribute("aria-label", t("C'est le même vin ?"));
+  SHEET_ONCLOSE = async () => { if (!said.length) return; try { await reload(); } catch { return; } route(true); };
 }
 function suggestionHTML(w) {
   return `<section class="card mt"><div class="fieldset-title" style="margin:0 0 6px">${t("C'est celui-ci ?")}</div>
@@ -1291,6 +1328,7 @@ function bindView(name, arg) {
     $("#manualAdd").onclick = () => openWineForm(null);
     $("#scanAdd")?.addEventListener("click", openAddChooser);
   }
+  $("[data-review]")?.addEventListener("click", openPriceReview);
   if (name === "vin") {
     const w = wineById(Number(arg));
     if (!w) return;
