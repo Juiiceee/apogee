@@ -3,7 +3,7 @@
 //! `AiProvider` trait, which also lets the tests fake it.
 
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
 use std::time::Duration;
@@ -65,16 +65,16 @@ pub trait AiProvider: Send + Sync {
 /// `claude -p` on the host, signed in by the user themselves. Kve never handles credentials.
 pub struct ClaudeCli {
     pub bin: PathBuf,
-    /// Working directory without an image (the data folder, as in Python).
+    /// Working directory without an image: an empty folder, because Claude Code may read the one it runs in.
     pub workdir: PathBuf,
     pub timeout: Duration,
 }
 
 impl ClaudeCli {
-    pub fn new(bin: PathBuf, workdir: PathBuf) -> Self {
+    pub fn new(bin: PathBuf, data_dir: &Path) -> Self {
         Self {
             bin,
-            workdir,
+            workdir: data_dir.join("claude-vide"),
             timeout: TIMEOUT,
         }
     }
@@ -109,8 +109,15 @@ impl AiProvider for ClaudeCli {
             }
             None => {
                 cmd.args(["-p", &req.prompt, "--model", "sonnet", "--output-format", "text"]);
+                // No other tool: the prompt holds text typed by the user, which could ask to read files.
                 if req.web_search {
-                    cmd.args(["--allowedTools", "WebSearch"]);
+                    cmd.args(["--tools", "WebSearch", "--allowedTools", "WebSearch"]);
+                } else {
+                    cmd.args(["--tools", ""]);
+                }
+                if let Err(e) = std::fs::create_dir_all(&self.workdir) {
+                    let msg = format!("impossible de créer {} : {e}", self.workdir.display());
+                    return Box::pin(async move { Err(AiError::Failed(msg)) });
                 }
                 cmd.current_dir(&self.workdir);
             }
@@ -706,7 +713,7 @@ mod tests {
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).expect("chmod");
         let photos = dir.path().join("photos");
         std::fs::create_dir(&photos).expect("mkdir");
-        let cli = ClaudeCli::new(bin, dir.path().to_path_buf());
+        let cli = ClaudeCli::new(bin, dir.path());
         let real = |p: &std::path::Path| std::fs::canonicalize(p).expect("path").display().to_string();
 
         let out = cli
@@ -732,9 +739,22 @@ mod tests {
             .await
             .expect("output");
         let expected = format!(
-            "{}\n[-p]\n[Plat]\n[--model]\n[sonnet]\n[--output-format]\n[text]\n",
-            real(dir.path())
+            "{}\n[-p]\n[Plat]\n[--model]\n[sonnet]\n[--output-format]\n[text]\n[--tools]\n[]\n",
+            real(&dir.path().join("claude-vide"))
         );
         assert_eq!(out, expected);
+
+        let out = cli
+            .complete(AiRequest {
+                prompt: "Nouveautés".into(),
+                image: None,
+                web_search: true,
+            })
+            .await
+            .expect("output");
+        assert!(
+            out.ends_with("[--tools]\n[WebSearch]\n[--allowedTools]\n[WebSearch]\n"),
+            "{out}"
+        );
     }
 }

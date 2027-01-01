@@ -224,6 +224,7 @@ const routes = {
 };
 // `quiet`: redraw the same page in place (no entrance fade, which would flash the page blank).
 async function route(quiet = false) {
+  if (!AUTH.user) return showAuth();
   hidePeek();
   const [name, arg] = location.hash.replace(/^#\/?/, "").split("/");
   const fn = routes[name] || renderHome;
@@ -1091,6 +1092,8 @@ function renderUserTab() {
 /* ---------- Sign-in ---------- */
 function showAuth() {
   closeSheet();
+  // Signed out: nothing of the cellar stays in the page.
+  S = { zones: [], wines: [], bottles: [], tastings: [], year: new Date().getFullYear() };
   $("#tabbar").hidden = true;
   const setup = AUTH.setup;
   $("#view").innerHTML = `<div class="auth"><img src="icon.svg" alt="" width="56" height="56">
@@ -1149,7 +1152,7 @@ async function bindAccount() {
     } catch (err) { toast(err.message, true); }
   };
   $("[data-noavatar]", acc)?.addEventListener("click", () => setAvatar(null).catch((err) => toast(err.message, true)));
-  $("[data-logout]", acc).onclick = async () => { await api("/api/auth/logout", "POST", {}).catch(() => {}); AUTH.user = null; showAuth(); };
+  $("[data-logout]", acc).onclick = (e) => send(e.currentTarget, async () => { await api("/api/auth/logout", "POST", {}); AUTH.user = null; showAuth(); });
   $("[data-pw]", acc).onclick = async () => {
     try {
       await api("/api/auth/password", "POST", { current: $("[name=current]", acc).value, new: $("[name=new]", acc).value });

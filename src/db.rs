@@ -121,7 +121,22 @@ pub fn open(path: &Path) -> Result<Connection, DbError> {
     let conn = Connection::open(path)?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     migrate(&conn)?;
+    keep_private(path, 0o600);
     Ok(conn)
+}
+
+/// Closes a file or folder to the other accounts of the machine: the database and its backups hold the password hashes.
+/// Some file systems (network shares) have no such rights: not worth refusing to start.
+pub fn keep_private(path: &Path, mode: u32) {
+    #[cfg(unix)]
+    {
+        let rights = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        if let Err(e) = std::fs::set_permissions(path, rights) {
+            tracing::warn!("droits de {} inchangés : {e}", path.display());
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (path, mode);
 }
 
 /// Applies missing migrations, then creates the default zone if none exists (like `init()`).
@@ -454,7 +469,12 @@ pub fn clean_wine(body: &Map<String, Value>) -> Result<Vec<(&'static str, Sql)>,
             other => other.clone(),
         };
         if INT_FIELDS.contains(&f) && !v.is_null() {
-            v = Value::from(compat::py_int_via_float(&v)?);
+            let n = compat::py_int_via_float(&v)?;
+            // The browser draws the drinking window year by year: an absurd one would freeze it.
+            if f != "size_ml" && !(0..=9999).contains(&n) {
+                return Err(ApiError::bad("année invalide"));
+            }
+            v = Value::from(n);
         }
         if f == "price" && !v.is_null() {
             v = match &v {

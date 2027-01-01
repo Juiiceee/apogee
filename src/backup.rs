@@ -38,6 +38,7 @@ pub fn backups_dir(data_dir: &Path) -> PathBuf {
 pub fn run(conn: &Connection, data_dir: &Path, date: &str) -> Result<Option<PathBuf>, BackupError> {
     let dir = backups_dir(data_dir);
     std::fs::create_dir_all(&dir)?;
+    crate::db::keep_private(&dir, 0o700);
     let target = dir.join(format!("{PREFIX}{date}{SUFFIX}"));
     if target.exists() {
         return Ok(None);

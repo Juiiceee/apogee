@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use axum::Router;
 use axum::body::to_bytes;
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, Method, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
@@ -68,6 +68,8 @@ pub struct Options {
     pub auth: AuthMode,
     /// `Secure` cookie (app served over HTTPS).
     pub secure_cookie: bool,
+    /// Public address: without a login, the only domain name that opens Kve besides the local ones.
+    pub base_url: Option<String>,
     /// Token that opens `/api/stats` without a session (homepage widget).
     pub stats_token: Option<String>,
     /// Default UI language (`fr` or `en`).
@@ -88,6 +90,7 @@ impl Default for Options {
             claude_bin: "claude".into(),
             auth: AuthMode::Local,
             secure_cookie: false,
+            base_url: None,
             stats_token: None,
             lang: "fr".into(),
             shop_url: prices::SHOP_URL.into(),
@@ -114,9 +117,13 @@ pub struct AppState {
     ai_lock: tokio::sync::Mutex<()>,
     auth: AuthMode,
     secure_cookie: bool,
+    /// Host name of the public address.
+    public_host: Option<String>,
     stats_token: Option<String>,
     lang: String,
     throttle: Throttle,
+    /// Same for the current password asked to change it, by account.
+    password_throttle: Throttle,
     shop: Shop,
     rates_url: String,
     /// The shop's product pages, and when they were listed.
@@ -150,9 +157,13 @@ impl AppState {
             ai_lock: tokio::sync::Mutex::new(()),
             auth: opts.auth,
             secure_cookie: opts.secure_cookie,
+            public_host: opts
+                .base_url
+                .and_then(|u| Some(u.parse::<Uri>().ok()?.host()?.to_lowercase())),
             stats_token: opts.stats_token,
             lang: opts.lang,
             throttle: Throttle::default(),
+            password_throttle: Throttle::default(),
             shop: Shop::new(&opts.shop_url)?,
             rates_url: opts.rates_url,
             products: tokio::sync::Mutex::default(),
@@ -221,6 +232,9 @@ async fn handle(st: State<Shared>, req: Request) -> Response {
 async fn route_request(State(st): State<Shared>, req: Request) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
+    if (path.starts_with("/api/") || path.starts_with("/photos/")) && !known_host(&st, &req) {
+        return ApiError::UnknownHost.into_response();
+    }
     // Another website can make the browser POST a form or plain text here, but not JSON (nor PUT or DELETE).
     // Checked before any route, the account ones included.
     if method == Method::POST && !is_json(req.headers()) {
@@ -849,6 +863,40 @@ fn session_token(headers: &HeaderMap) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Without a login, nothing but the address tells Kve from a website that makes its own name point here
+/// (DNS rebinding): only IP addresses, local names and the public address are accepted.
+fn known_host(st: &AppState, req: &Request) -> bool {
+    if st.auth != AuthMode::None {
+        return true;
+    }
+    let host = match (req.uri().host(), req.headers().get(header::HOST)) {
+        (Some(h), _) => h,
+        (None, Some(h)) => h.to_str().unwrap_or_default(),
+        // Every browser sends it.
+        (None, None) => return true,
+    };
+    // `[::1]:8096` or `name:8096`
+    let host = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => host.split(':').next().unwrap_or_default(),
+    };
+    let host = host.to_lowercase();
+    const LOCAL: [&str; 8] = [
+        ".localhost",
+        ".local",
+        ".lan",
+        ".home",
+        ".home.arpa",
+        ".internal",
+        ".localdomain",
+        ".ts.net",
+    ];
+    host.parse::<std::net::IpAddr>().is_ok()
+        || (!host.is_empty() && !host.contains('.'))
+        || LOCAL.iter().any(|suffix| host.ends_with(suffix))
+        || st.public_host.as_deref() == Some(&host)
+}
+
 /// The request's user according to the auth mode, `None` if not signed in.
 async fn current_user(st: &Shared, headers: &HeaderMap) -> Result<Option<User>, ApiError> {
     match &st.auth {
@@ -1020,11 +1068,15 @@ async fn auth_route(st: &Shared, req: Request) -> Result<Response, ApiError> {
         ("POST", "/api/auth/password") if local => {
             let user_id = me.and_then(|u| u.id).ok_or(ApiError::Unauthorized)?;
             let current = get(&body, "current").as_str().unwrap_or_default().to_owned();
-            let new_hash = hash(auth::clean_password(get(&body, "new"))?).await?;
+            let new = auth::clean_password(get(&body, "new"))?;
+            let account = user_id.to_string();
+            st.password_throttle.attempt(&account)?;
+            let new_hash = hash(new).await?;
             let stored = with_tx(st, move |c| auth::password_hash_of(c, user_id)).await?;
             if !verify(current, stored).await? {
                 return Err(ApiError::bad("mot de passe actuel incorrect"));
             }
+            st.password_throttle.forget(&account);
             let token = session_token(&headers).unwrap_or_default();
             with_tx(st, move |c| {
                 auth::set_password(c, user_id, &new_hash)?;

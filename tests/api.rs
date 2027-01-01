@@ -9,6 +9,7 @@ use http_body_util::BodyExt;
 use kve::ai::{AiError, AiFuture, AiProvider, AiRequest};
 use kve::api::{self, AppState, Options};
 use kve::auth::AuthMode;
+use kve::import::{MAX_ENTRIES, MAX_ROWS, MAX_ZONES};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -1766,4 +1767,81 @@ async fn each_zone_has_its_own_order() {
     assert_eq!(b.state().await["zones"][1]["sort_by"], "stage,color");
     a.ok("PUT", "/api/zones/2/order", json!({"by": []})).await;
     assert_eq!(a.state().await["zones"][1]["sort_by"], Value::Null);
+}
+
+#[tokio::test]
+async fn impossible_years_are_refused() {
+    let a = app();
+    for field in ["vintage", "drink_from", "drink_peak", "drink_until"] {
+        for year in [json!(9_000_000_000_000_000_i64), json!(-1), json!("10000")] {
+            let mut wine = json!({"producer": "X", "quantity": 0});
+            wine[field] = year;
+            let r = a.send("POST", "/api/wines", Some(wine.clone())).await;
+            assert_eq!(r.status, StatusCode::BAD_REQUEST, "{wine}");
+            for (path, body) in [
+                ("/api/import/wines", json!({"wines": [wine]})),
+                ("/api/import/apogee", json!({"wines": [wine]})),
+            ] {
+                assert_eq!(a.send("POST", path, Some(body)).await.status, StatusCode::BAD_REQUEST);
+            }
+        }
+    }
+    a.ok(
+        "POST",
+        "/api/wines",
+        json!({"producer": "Vieux", "vintage": 1865, "drink_until": 2100}),
+    )
+    .await;
+}
+
+/// The whole import holds the only database lock: it must stay short.
+#[tokio::test]
+async fn imports_are_bounded() {
+    let a = app();
+    let rows = |n: usize, quantity: i64| vec![json!({"producer": "X", "quantity": quantity}); n];
+    let many = |n: usize| vec![json!({}); n];
+    for (path, body) in [
+        ("/api/import/wines", json!({"wines": rows(MAX_ROWS + 1, 0)})),
+        ("/api/import/wines", json!({"wines": rows(MAX_ROWS, 120)})),
+        ("/api/import/apogee", json!({"wines": many(MAX_ENTRIES + 1)})),
+        (
+            "/api/import/apogee",
+            json!({"wines": [{}], "bottles": many(MAX_ENTRIES + 1)}),
+        ),
+        (
+            "/api/import/apogee",
+            json!({"wines": [{}], "zones": many(MAX_ZONES + 1)}),
+        ),
+        (
+            "/api/import/apogee",
+            json!({"wines": [{}], "stock": many(MAX_ZONES + 1)}),
+        ),
+    ] {
+        let r = a.send("POST", path, Some(body)).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            r.json()["error"],
+            json!("fichier trop gros : importe-le en plusieurs fois")
+        );
+    }
+    assert_eq!(a.state().await["wines"], json!([]));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn database_and_backups_are_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mode = |name: &str| {
+        let meta = std::fs::metadata(dir.path().join(name)).expect(name);
+        meta.permissions().mode() & 0o777
+    };
+    let open = || AppState::open(dir.path().to_path_buf(), Options::default()).expect("open");
+    // Those of an older Kve are closed too.
+    open().backup().expect("backup");
+    for (name, old) in [("cave.db", 0o644), ("backups", 0o755)] {
+        std::fs::set_permissions(dir.path().join(name), std::fs::Permissions::from_mode(old)).expect("chmod");
+    }
+    open().backup().expect("backup");
+    assert_eq!((mode("cave.db"), mode("backups")), (0o600, 0o700));
 }

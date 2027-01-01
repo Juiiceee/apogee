@@ -264,6 +264,8 @@ const EN = {
   "Tester (un petit appel)": "Test (one small call)", "Test en cours…": "Testing…", "L'IA répond": "The AI answers",
   "fournisseur d'IA inconnu": "unknown AI provider", "l'adresse doit commencer par http:// ou https://": "the address must start with http:// or https://", "il manque la clé de l'API": "the API key is missing",
   "il manque l'adresse de l'API": "the API address is missing", "il manque le nom du modèle": "the model name is missing", "l'IA est configurée par le serveur": "the AI is set up by the server",
+  "Kve ne connaît pas cette adresse : indique-la dans KVE_BASE_URL, ou ouvre Kve par son adresse IP.": "Kve does not know this address: set it in KVE_BASE_URL, or open Kve by its IP address.",
+  "année invalide": "invalid year", "fichier trop gros : importe-le en plusieurs fois": "file too big: import it in several parts",
 
   "Devise": "Currency", "Celle des prix que tu saisis. Quand tu en changes, Kve les convertit au taux du jour.": "The one of the prices you type. When you change it, Kve converts them at today's rate.", "taux invalide": "invalid rate",
   "Convertir tes prix en {c} ?": "Convert your prices to {c}?", "Taux du jour. Si tes montants sont déjà dans cette devise, vide le champ : ils ne changeront pas.": "Today's rate. If your amounts are already in this currency, empty the field: they will not change.", "Toujours depuis ta devise de référence : 1 {a} = {r} {b}.": "Always from your reference currency: 1 {a} = {r} {b}.",
