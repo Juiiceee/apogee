@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/Juiiceee/kve/compare/v0.6.0...v0.6.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* close the flaws found by a security audit ([6856e6e](https://github.com/Juiiceee/kve/commit/6856e6edc172400e82fc5aa125fb1ba4fc90c740))
+
 ## [0.6.0](https://github.com/Juiiceee/kve/compare/v0.5.1...v0.6.0) (2026-12-31)
 
 
