@@ -142,9 +142,9 @@ Set through environment variables in `docker-compose.yml`. The AI, the currency 
 |---|---|---|
 | `KVE_PORT` | `8096` | HTTP port. |
 | `KVE_DATA_DIR` | `/data` | Database, photos and backups. |
-| `KVE_BASE_URL` | — | Public URL, e.g. `https://cave.example.org`. If it starts with `https://`, the session cookie is marked `Secure`. |
+| `KVE_BASE_URL` | — | Public URL, e.g. `https://cave.example.org`. If it starts with `https://`, the session cookie is marked `Secure`. Needed with `KVE_AUTH=none` if you open Kve by a domain name of your own. |
 | `KVE_LANG` | `fr` | Default language, `fr` or `en`. Each device can switch in Settings. The AI answers in the chosen language. |
-| `KVE_AUTH` | `local` | `local`: Kve accounts. `none`: no login, only if access is already restricted (VPN, Tailscale). `proxy`: user name taken from a header set by your auth proxy. |
+| `KVE_AUTH` | `local` | `local`: Kve accounts. `none`: no login, only if access is already restricted (VPN, Tailscale); Kve then answers only on an IP address, a local name (`nas`, `nas.local`, `*.ts.net`…) or the name in `KVE_BASE_URL`. `proxy`: user name taken from a header set by your auth proxy. |
 | `KVE_AUTH_HEADER` | `Remote-User` | Header read in `proxy` mode. |
 | `KVE_AI_PROVIDER` | chosen in Settings | `none`, `anthropic` or `openai_compat`. Once set, the AI can no longer be changed in Settings. |
 | `KVE_AI_API_KEY` | — | Required for `anthropic`, optional for `openai_compat`. |

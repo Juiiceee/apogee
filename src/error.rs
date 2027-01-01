@@ -24,6 +24,9 @@ pub enum ApiError {
     /// 403: admins only.
     #[error("réservé aux administrateurs")]
     Forbidden,
+    /// 403: no login, and a domain name that could be another website's.
+    #[error("Kve ne connaît pas cette adresse : indique-la dans KVE_BASE_URL, ou ouvre Kve par son adresse IP.")]
+    UnknownHost,
     /// 429: too many sign-in attempts, or the AI is already busy with another request (worth trying again, unlike a 503).
     #[error("{0}")]
     TooManyRequests(String),
@@ -81,7 +84,7 @@ impl IntoResponse for ApiError {
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Timeout => StatusCode::GATEWAY_TIMEOUT,
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::UnknownHost => StatusCode::FORBIDDEN,
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal(msg) => {
                 tracing::error!(error = %msg, "erreur interne");

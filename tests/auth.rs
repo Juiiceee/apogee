@@ -22,11 +22,16 @@ struct Resp {
 }
 
 fn app(mode: AuthMode) -> App {
+    app_at(mode, None)
+}
+
+fn app_at(mode: AuthMode, base_url: Option<&str>) -> App {
     let dir = tempfile::tempdir().expect("tempdir");
     let state = AppState::open(
         dir.path().to_path_buf(),
         Options {
             auth: mode,
+            base_url: base_url.map(str::to_owned),
             ..Options::default()
         },
     )
@@ -568,5 +573,56 @@ async fn only_admins_set_up_the_ai() {
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{method} {path}");
     }
     let r = a.as_user(&lou, "PUT", "/api/ai/settings", none()).await;
+    assert_eq!(r.status, StatusCode::OK);
+}
+
+/// Without a login, a website whose name suddenly points to Kve (DNS rebinding) must not reach the cellar.
+#[tokio::test]
+async fn without_login_unknown_host_names_are_refused() {
+    let a = app_at(AuthMode::None, Some("https://cave.example.org"));
+    for (host, expected) in [
+        ("192.168.1.20:8096", StatusCode::OK),
+        ("[fd7a::1]:8096", StatusCode::OK),
+        ("localhost:8096", StatusCode::OK),
+        ("nas:8096", StatusCode::OK),
+        ("nas.local:8096", StatusCode::OK),
+        ("nas.tail1234.ts.net", StatusCode::OK),
+        ("CAVE.example.org", StatusCode::OK),
+        ("evil.example:8096", StatusCode::FORBIDDEN),
+        ("cave.example.org.evil.example", StatusCode::FORBIDDEN),
+        ("192.168.1.20.evil.example", StatusCode::FORBIDDEN),
+        ("evil.example.", StatusCode::FORBIDDEN),
+        ("", StatusCode::FORBIDDEN),
+    ] {
+        for path in ["/api/state", "/api/auth", "/api/ai/settings"] {
+            let r = a.call("GET", path, None, &[("host", host)]).await;
+            assert_eq!(r.status, expected, "{host} {path}");
+        }
+    }
+    let photo = "/photos/0123456789abcdef0123456789abcdef.jpg";
+    let r = a.call("GET", photo, None, &[("host", "evil.example")]).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+
+    // With accounts, the session cookie already protects: any name works, as before.
+    let a = app(AuthMode::Local);
+    let r = a.call("GET", "/api/auth", None, &[("host", "cave.example.org")]).await;
+    assert_eq!(r.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn password_change_is_throttled() {
+    let a = app(AuthMode::Local);
+    let account = json!({"username": "lou", "password": "motdepasse"});
+    let me = session(&a.call("POST", "/api/auth/setup", Some(account.clone()), &[]).await);
+    let change = |current: &str| Some(json!({"current": current, "new": "nouveau-mdp"}));
+    for _ in 0..5 {
+        let r = a.as_user(&me, "POST", "/api/auth/password", change("mauvais!")).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
+    // Even the right password is refused while locked.
+    let r = a.as_user(&me, "POST", "/api/auth/password", change("motdepasse")).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    // Signing in is counted apart: a stolen session cannot lock the owner out.
+    let r = a.call("POST", "/api/auth/login", Some(account), &[]).await;
     assert_eq!(r.status, StatusCode::OK);
 }

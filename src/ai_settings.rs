@@ -118,7 +118,7 @@ impl AiSettings {
         };
         Ok(Some(match self.provider {
             AiProvider::None => return Ok(None),
-            AiProvider::ClaudeCli => Arc::new(ClaudeCli::new(claude_bin.to_owned(), data_dir.to_owned())),
+            AiProvider::ClaudeCli => Arc::new(ClaudeCli::new(claude_bin.to_owned(), data_dir)),
             AiProvider::Anthropic => {
                 if self.api_key.is_none() {
                     return Err(

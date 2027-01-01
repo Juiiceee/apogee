@@ -16,20 +16,20 @@ L'image `ghcr.io/juiiceee/kve` (amd64 et arm64) ne contient que le binaire : pas
 |---|---|---|
 | `KVE_PORT` | `8096` | Port HTTP. `PORT` est aussi accepté (anciennes installations). |
 | `KVE_DATA_DIR` | `/data` | Dossier des données : `cave.db`, `photos/`, `backups/`. |
-| `KVE_BASE_URL` | — | URL publique (ex. `https://cave.example.org`). Si elle commence par `https://`, le cookie de session est marqué `Secure`. |
+| `KVE_BASE_URL` | — | URL publique (ex. `https://cave.example.org`). Si elle commence par `https://`, le cookie de session est marqué `Secure`. Nécessaire avec `KVE_AUTH=none` si tu ouvres Kve par un nom de domaine à toi. |
 | `KVE_LANG` | `fr` | Langue par défaut de l'interface et des réponses de l'IA (`fr` ou `en`). Chaque appareil peut en choisir une autre dans les réglages. |
 
 ## Authentification
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `KVE_AUTH` | `local` | `local` : comptes Kve (le premier lancement demande de créer l'administrateur). `none` : aucune connexion, pour un accès déjà restreint (Tailscale, VPN). `proxy` : l'utilisateur est fourni par un proxy d'authentification (Authelia, Authentik…). |
+| `KVE_AUTH` | `local` | `local` : comptes Kve (le premier lancement demande de créer l'administrateur). `none` : aucune connexion, pour un accès déjà restreint (Tailscale, VPN) ; Kve ne répond alors que sur une adresse IP, un nom local (`nas`, `nas.local`, `*.ts.net`…) ou le nom de `KVE_BASE_URL`, pour qu'un site web ne puisse pas se faire passer pour lui. `proxy` : l'utilisateur est fourni par un proxy d'authentification (Authelia, Authentik…). |
 | `KVE_AUTH_HEADER` | `Remote-User` | En mode `proxy`, en-tête qui contient le nom de l'utilisateur. Le proxy doit être le seul chemin vers Kve, sinon n'importe qui peut forger cet en-tête. |
 
 En mode `local` :
 - mots de passe hachés avec argon2, 8 caractères minimum ;
 - session d'un an dans un cookie `HttpOnly`, `SameSite=Lax` ; seule une empreinte du jeton est stockée en base ;
-- après 5 échecs, le nom d'utilisateur est bloqué une minute ;
+- après 5 échecs, le nom d'utilisateur est bloqué une minute (de même pour le changement de mot de passe) ;
 - l'administrateur ajoute et supprime les membres du foyer dans les réglages. Tout le monde partage la même cave.
 
 ## IA (facultative)
@@ -79,7 +79,7 @@ Kve lance le programme `claude` (Claude Code) déjà installé sur la machine, a
 
 ## Sauvegardes
 
-Chaque jour, Kve écrit `backups/kve-AAAA-MM-JJ.tar` dans le dossier de données (base + photos) et garde les 7 dernières. La vérification a lieu au démarrage puis toutes les heures.
+Chaque jour, Kve écrit `backups/kve-AAAA-MM-JJ.tar` dans le dossier de données (base + photos) et garde les 7 dernières. Seul le compte qui lance Kve (ou root) peut lire ce dossier et la base. La vérification a lieu au démarrage puis toutes les heures.
 
 Restauration : arrêter Kve, extraire l'archive dans le dossier de données (`tar -xf backups/kve-….tar -C /data`), relancer.
 

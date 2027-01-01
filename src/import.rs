@@ -14,6 +14,22 @@ use crate::domain::Slot;
 use crate::error::ApiError;
 use crate::shopping;
 
+/// Most rows in a spreadsheet import.
+pub const MAX_ROWS: usize = 2_000;
+/// Most wines, bottles or tastings in an export.
+pub const MAX_ENTRIES: usize = 20_000;
+/// Most zones, minimum stock rules or shopping lists in an export.
+pub const MAX_ZONES: usize = 1_000;
+/// Most bottles added by a spreadsheet import.
+const MAX_BOTTLES: i64 = 10_000;
+/// Finding a slot costs more as the cellar grows: after this time, the bottles left are imported « to place ».
+const PLACING: std::time::Duration = std::time::Duration::from_secs(2);
+
+// The import holds the only database lock from start to end: without a limit, one file blocks everyone.
+fn too_big() -> ApiError {
+    ApiError::bad("fichier trop gros : importe-le en plusieurs fois")
+}
+
 fn at_line(i: usize, e: ApiError) -> ApiError {
     match e {
         ApiError::BadRequest(msg) => ApiError::BadRequest(format!("ligne {} : {msg}", i + 1)),
@@ -35,6 +51,10 @@ fn insert_wine_row(conn: &Connection, obj: &Map<String, Value>, created_at: Sql)
 
 /// Rows `{wine fields…, quantity}`. Missing `quantity` = 1, 0 = wine with no bottle in the cellar.
 pub fn import_wines(conn: &Connection, rows: &[Value]) -> Result<Value, ApiError> {
+    if rows.len() > MAX_ROWS {
+        return Err(too_big());
+    }
+    let start = std::time::Instant::now();
     let mut bottles = 0;
     for (i, row) in rows.iter().enumerate() {
         let obj = row
@@ -45,12 +65,15 @@ pub fn import_wines(conn: &Connection, rows: &[Value]) -> Result<Value, ApiError
             let q = if q.is_null() { 1 } else { py_int(q)?.clamp(0, 120) };
             let wid = insert_wine_row(conn, obj, Sql::Text(now()))?;
             if q > 0 {
-                add_bottles(conn, wid, q, &[], true)?;
+                add_bottles(conn, wid, q, &[], start.elapsed() < PLACING)?;
             }
             Ok(q)
         })()
         .map_err(|e| at_line(i, e))?;
         bottles += qty;
+        if bottles > MAX_BOTTLES {
+            return Err(too_big());
+        }
     }
     Ok(json!({"wines": rows.len(), "bottles": bottles}))
 }
@@ -72,6 +95,15 @@ pub fn import_native(
     let (zones, wines, bottles, tastings) = (list("zones"), list("wines"), list("bottles"), list("tastings"));
     if wines.is_empty() && zones.is_empty() {
         return Err(ApiError::bad("fichier vide ou qui n'est pas un export Kve"));
+    }
+    let longer = |keys: &[&str], max: usize| {
+        keys.iter()
+            .any(|k| get(data, k).as_array().is_some_and(|l| l.len() > max))
+    };
+    if longer(&["wines", "bottles", "gone_bottles", "tastings"], MAX_ENTRIES)
+        || longer(&["zones", "stock", "shopping"], MAX_ZONES)
+    {
+        return Err(too_big());
     }
 
     // Zones: same name → same zone, but two zones of the export never end up in one. An empty zone found here

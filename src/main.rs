@@ -64,6 +64,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             claude_bin: cfg.claude_bin.clone(),
             auth: cfg.auth.clone(),
             secure_cookie,
+            base_url: cfg.base_url.clone(),
             stats_token: cfg.stats_token.clone(),
             lang: cfg.lang.clone(),
             ..Options::default()
